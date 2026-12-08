@@ -764,6 +764,7 @@ let manifest = SymbolProjectManifest {
     reference_projects: Vec::new(),
     conditional_constants: Default::default(),
     conditional_compilation_target: Default::default(),
+    codepage: None,
 };
 let program = calcvba_bind::bind_program(&manifest, &calcvba_symbol::CatalogTypeLibResolver)
     .map_err(|err| format!("bind headless project: {err:?}"))?;
@@ -777,6 +778,7 @@ let manifest = SymbolProjectManifest {
     reference_projects: Vec::new(),
     conditional_constants: Default::default(),
     conditional_compilation_target: Default::default(),
+    codepage: None,
 };
 let program = calcvba_bind::bind_program(&manifest, &calcvba_symbol::CatalogTypeLibResolver)
     .map_err(|err| BootstrapError::Project(format!("bind: {err:?}")))?;
@@ -834,8 +836,8 @@ let mut rt = OxRuntime::attach_with_host_services_and_args(
 # Comments/whitespace may move without changing these identities; executable
 # token changes require a deliberate generator + evidence review.
 _LOADER_REVIEWED_TOKEN_SHA256 = {
-    "headless_runner_forced": "c11f6b4825b5da445295ff0adc9409007318d0e075ffce5a2b78224745a1c910",
-    "bootstrap_forced": "fac3cf09cf87d39c1e043f9d28937ce37e76e8dd99f0843969e8e900d015d5c8",
+    "headless_runner_forced": "9eb65772f33b1731db145f56b10420f672ee661edfbfd81693915587c4aec34c",
+    "bootstrap_forced": "2ec0a535b2194afed77c4b4de8c777fe35cbb6ec5c02108d895b46c39dbe063f",
 }
 
 _ADAPTER_REVIEWED_TOKEN_SHA256 = {
@@ -863,7 +865,7 @@ _LOADER_CARGO_TARGETS = {
 }
 
 _REVIEWED_OXVBA_REPO = "https://github.com/DnaCalc/CalcVBA.git"
-_REVIEWED_OXVBA_REV = "4cbe8b9c1ccc74c18dd76102b25b658cada4e625"
+_REVIEWED_OXVBA_REV = "1be365b231e243318dd8289fc71f05e7163116ea"
 _REVIEWED_LOADER_OXVBA_DEPENDENCIES = (
     "calcvba-bind",
     "calcvba-bundle",
