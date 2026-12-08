@@ -203,9 +203,12 @@ impl WorkbookForm {
                 project_name: "MSForms".into(),
                 project_kind: calcvba_symbol::manifest::ProjectKind::Library,
                 modules: library.clone(),
+                conditional_constants: Default::default(),
+                conditional_compilation_target: None,
             }],
             conditional_constants: Default::default(),
             conditional_compilation_target: Default::default(),
+            codepage: None,
         };
         let library_manifest = calcvba_symbol::manifest::SymbolProjectManifest {
             project_name: "MSForms".into(),
@@ -215,6 +218,7 @@ impl WorkbookForm {
             reference_projects: vec![],
             conditional_constants: Default::default(),
             conditional_compilation_target: Default::default(),
+            codepage: None,
         };
         // Project event ids include private events in compiler source order.
         // Resolve the generated capability by symbol identity: an application
@@ -266,16 +270,19 @@ impl WorkbookForm {
             .map_err(|error| format!("prepare UserForm VM3: {error}"))?;
         // This same-thread callback can clear the exact compiler-owned slot
         // without resolving (and accidentally constructing) its default object.
-        let defaults = session.default_instances();
+        let defaults = session
+            .default_instances()
+            .map_err(|error| format!("default UserForm instances: {error}"))?;
         let form_class = format!("CalcFormsWorkbook.{}", self.name);
         let form_name = self.name.clone();
         session.set_project_event_sink(move |owner, event_id, arguments| {
-            let owned_form = owner.try_class_descriptor().is_some_and(|descriptor| {
-                descriptor.name.eq_ignore_ascii_case(&form_name)
-                    && descriptor.project_identity.is_some_and(|identity| {
-                        identity.unit_name.eq_ignore_ascii_case("CalcFormsWorkbook")
-                    })
-            });
+            let owned_form = calcvba_runtime::ObjectRefExt::try_class_descriptor(&owner)
+                .is_some_and(|descriptor| {
+                    descriptor.name.eq_ignore_ascii_case(&form_name)
+                        && descriptor.project_identity.is_some_and(|identity| {
+                            identity.unit_name.eq_ignore_ascii_case("CalcFormsWorkbook")
+                        })
+                });
             if event_id == unload_event_id
                 && owned_form
                 && arguments.len() == 1

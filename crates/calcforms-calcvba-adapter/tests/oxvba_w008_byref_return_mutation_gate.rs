@@ -75,6 +75,7 @@ fn prepare_session() -> calcvba_engine::ProjectRuntimeSession {
         reference_projects: Vec::new(),
         conditional_constants: Default::default(),
         conditional_compilation_target: Default::default(),
+        codepage: None,
     };
     let program = calcvba_bind::bind_program(&manifest, &calcvba_symbol::CatalogTypeLibResolver)
         .expect("bind W008 ByRef return mutation gate fixture");

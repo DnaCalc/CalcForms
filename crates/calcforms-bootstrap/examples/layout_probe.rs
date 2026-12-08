@@ -39,6 +39,7 @@ fn run() -> Result<(), String> {
         reference_projects: vec![],
         conditional_constants: Default::default(),
         conditional_compilation_target: Default::default(),
+        codepage: None,
     };
     let program = calcvba_bind::bind_program(&manifest, &calcvba_symbol::CatalogTypeLibResolver)
         .map_err(|e| format!("bind authored layout: {e}"))?;

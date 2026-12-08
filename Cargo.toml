@@ -14,7 +14,7 @@ edition = "2021"
 
 [workspace.metadata.calcforms.calcvba_baseline]
 repo = "https://github.com/DnaCalc/CalcVBA.git"
-rev = "4cbe8b9c1ccc74c18dd76102b25b658cada4e625"
+rev = "1be365b231e243318dd8289fc71f05e7163116ea"
 branch = "master"
-note = "Published CalcVBA master 4cbe8b9c; VM3 object sessions use calcvba-engine. calcvba-host is the separate procedure embedding API. Historical September evidence retains its original baseline."
-policy = "Committed manifests use pinned git dependencies for CalcVBA crates; mutable ../OxVba path overrides are local-only."
+note = "Published CalcVBA master 1be365b2, the rev DNA Calc pins; VM3 object sessions use calcvba-engine. calcvba-host is the separate procedure embedding API. Historical September evidence retains its original baseline."
+policy = "Committed manifests use pinned git dependencies for CalcVBA crates; mutable ../CalcVBA path overrides are local-only."

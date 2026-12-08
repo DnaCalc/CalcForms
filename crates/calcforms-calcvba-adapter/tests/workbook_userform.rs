@@ -228,7 +228,7 @@ fn application_event_cannot_impersonate_the_private_unload_event() {
         .unwrap();
     let held = runtime.form();
     let session = runtime.session_mut();
-    let defaults = session.default_instances();
+    let defaults = session.default_instances().unwrap();
     assert!(defaults.peek("WorkbookGreeter").unwrap().is_some());
     session
         .invoke_member_values(
@@ -264,7 +264,7 @@ fn explicit_unload_never_constructs_an_absent_default() {
         .unwrap();
     let held = runtime.form();
     let session = runtime.session_mut();
-    let defaults = session.default_instances();
+    let defaults = session.default_instances().unwrap();
     assert!(defaults.reset_if_same("WorkbookGreeter", &held).unwrap());
     let explicit = session.create_class_instance("WorkbookGreeter").unwrap();
     session

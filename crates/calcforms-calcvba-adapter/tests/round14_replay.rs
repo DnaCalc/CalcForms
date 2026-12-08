@@ -123,10 +123,10 @@ fn check(key: &str, expected: &[(&str, usize)]) {
     assert_eq!(found, expected);
 }
 
-/// Differences kept visible (115 of 414 lines): every line about the UserForm's own Font (the runtime form has none; native
-/// holds its size in whole pixels and its weight at 400 or 700, 103 lines including the form column of each `snap`), and
-/// `Null` written to a Font name or size, which the runtime refuses with 94 where Excel gives 13 (CalcVBA, below). Every
-/// control line agrees: defaults, ranges, coercions, the Weight and Bold link, independence, and copy by `Set`.
+/// Differences kept visible (109 of 414 lines): every line about the UserForm's own Font (the runtime form has none; native
+/// holds its size in whole pixels and its weight at 400 or 700): 93 reads and writes of the form's Font and the form column
+/// of 16 snapshots. Every control line agrees: defaults, ranges, coercions, `Null` written to a Font name or size (13),
+/// the Weight and Bold link, independence, and copy by `Set`.
 #[test]
 fn font_object_matches_native() {
     check(
@@ -143,8 +143,8 @@ fn font_object_matches_native() {
             ("let Font.Bold", 2),
             ("let Font.Charset", 6),
             ("let Font.Italic", 2),
-            ("let Font.Name", 8),
-            ("let Font.Size", 16),
+            ("let Font.Name", 5),
+            ("let Font.Size", 13),
             ("let Font.Strikethrough", 2),
             ("let Font.Underline", 2),
             ("let Font.Weight", 9),
@@ -160,42 +160,37 @@ fn font_object_matches_native() {
     );
 }
 
-/// Differences kept visible (19 of 110 lines): `Null` written to Tag, ControlTipText, HelpContextID or TabIndex gives 94
-/// here and 13 natively, and to TabStop it is accepted here (CalcVBA); the text "1" written to the Integer TabIndex gives
-/// 13 here and is accepted natively (CalcVBA); a MultiPage from `Controls.Add` has two pages natively and none here, so
+/// Differences kept visible (9 of 110 lines): a MultiPage from `Controls.Add` has two pages natively and none here, so
 /// the three page-child lines and the lines that follow them differ; `Controls.Remove` of a name raised 13 in Excel on this
 /// call path and the control stayed, which the runtime does not reproduce, and the snapshots after it differ by that.
-/// Every TabIndex line before those (defaults, the move, the clamp, the negative error, rounding, Frame children) agrees.
+/// Every TabIndex line before those (defaults, the move, the clamp, the negative error, rounding, Frame children) agrees,
+/// as do `Null` written to Tag, ControlTipText, HelpContextID, TabIndex or TabStop (13) and the text "1" written to the
+/// Integer TabIndex (accepted).
 #[test]
 fn tab_order_and_common_properties_match_native() {
     check(
         "tab",
         &[
             ("add", 3),
-            ("let ControlTipText", 1),
-            ("let HelpContextID", 1),
-            ("let TabIndex", 3),
-            ("let TabStop", 1),
-            ("let Tag", 1),
+            ("let TabIndex", 1),
             ("remove", 1),
-            ("snap TabIndex", 8),
+            ("snap TabIndex", 4),
         ],
     );
 }
 
-/// Differences kept visible (2 of 390 lines): `Null` written to Left gives 94 here and 13 natively, and the text "150"
-/// written to the Integer Zoom gives 13 here and is accepted natively (CalcVBA). Twip rounding, negative Left and Top, the
-/// 380 for a negative Width or Height, large values, the default TextBox size and the UserForm's size, inside size,
-/// minimum and Zoom range all agree.
+/// No differences (0 of 390 lines): twip rounding, negative Left and Top, the 380 for a negative Width or Height, large
+/// values, the default TextBox size and the UserForm's size, inside size, minimum and Zoom range, `Null` written to Left
+/// (13) and the text "150" written to the Integer Zoom (accepted) all agree.
 #[test]
 fn geometry_readback_matches_native() {
-    check("geometry", &[("let Left", 1), ("let Zoom", 1)]);
+    check("geometry", &[]);
 }
 
 // ---- typed members -------------------------------------------------------------------------
-// CalcVBA behaviours behind the pinned differences above, for the report: a Null argument to a ByVal String, Currency,
-// Single or Long parameter raises 94 (Excel: 13) and to a Boolean is accepted (Excel: 13); a late-bound call
-// (`CallByName ... VbLet`) converts text to Long and Single but not to Integer.
+// CalcVBA 1be365b2 raises 13 for a Null argument to a ByVal String, Currency, Single, Long or Boolean parameter and
+// converts text to Integer in a late-bound call (`CallByName ... VbLet`), as Excel does; CalcVBA 4cbe8b9c raised 94,
+// accepted the Boolean and refused the Integer, which the earlier pinned differences recorded.
 
 struct Kind {
     ty: &'static str,

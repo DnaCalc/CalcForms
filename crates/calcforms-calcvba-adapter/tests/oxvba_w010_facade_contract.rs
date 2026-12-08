@@ -82,6 +82,7 @@ fn projects(body: &str) -> Vec<SymbolProjectManifest> {
             reference_projects: vec![],
             conditional_constants: Default::default(),
             conditional_compilation_target: Default::default(),
+            codepage: None,
         },
         SymbolProjectManifest {
             project_name: "UnchangedClient".into(),
@@ -94,9 +95,12 @@ fn projects(body: &str) -> Vec<SymbolProjectManifest> {
                 project_name: "MSForms".into(),
                 project_kind: ProjectKind::Library,
                 modules,
+                conditional_constants: Default::default(),
+                conditional_compilation_target: None,
             }],
             conditional_constants: Default::default(),
             conditional_compilation_target: Default::default(),
+            codepage: None,
         },
     ]
 }

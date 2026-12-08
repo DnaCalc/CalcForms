@@ -266,63 +266,52 @@ non-claims are in
 and
 [`evidence/W010_complete_msforms_object_model_parity/beads/oxforms-jbjp.43/README.md`](evidence/W010_complete_msforms_object_model_parity/beads/oxforms-jbjp.43/README.md).
 
-## OxVba Development Baseline
+## CalcVBA Development Baseline
 
-OxForms depends on OxVba, but the sibling `../OxVba` checkout is under active
-development and may contain unrelated local artifacts. Do not use a floating
+CalcForms depends on CalcVBA (formerly OxVba; the GitHub repositories were renamed
+to `DnaCalc/CalcVBA` and `DnaCalc/CalcForms`). A sibling CalcVBA checkout is under
+active development and may contain unrelated local artifacts. Do not use a floating
 sibling path as a shared stable input.
 
-Current committed OxForms baseline (authoritative in workspace manifests):
+Current committed CalcForms baseline (authoritative in workspace manifests and
+`[workspace.metadata.calcforms.calcvba_baseline]` in `Cargo.toml`):
 
-- Repo: `https://github.com/DnaCalc/OxVba.git`
-- Commit: `8f1aeccc683c4d41621bf137574b8a4d11bd9845`
-- Commit subject: `clippy: document unsafe blocks in oxvba-hal native ByRef marshaling`
-- Commit date: 2026-07-01
-- Branch relation observed on 2026-07-15: the pinned commit is an ancestor of
-  `origin/master`.
-- The sibling checkout was at `870ff78f39d241a9b150703a370927f8ca4eafef`
-  with an unrelated untracked `artifacts/windows-x64/excel-vba-oracle/`
-  directory. That mutable checkout is context only and is not the committed
-  dependency baseline.
-
-Why this baseline rather than a release tag:
-
-- The workspace package version alone is not a sufficient compatibility
-  baseline; the exact git revision is pinned in every consuming manifest.
-- This revision includes the VM3/OxIR, project/reference, COM, event,
-  default-member, native-body, array-performance, and host-object work used by
-  the current OxForms runtime.
+- Repo: `https://github.com/DnaCalc/CalcVBA.git`
+- Commit: `1be365b231e243318dd8289fc71f05e7163116ea` (2026-12-08), the revision
+  DNA Calc's `calc-vba` and `calc-doc` crates pin, so both hosts build one CalcVBA.
+- Previous baseline: `4cbe8b9c1ccc74c18dd76102b25b658cada4e625` (2026-11-07), 608
+  commits earlier on the same line. Earlier: `1590c089` (the CalcForms crate
+  rename, `oxforms-jbjp.73`) and OxVba `8f1aeccc` (2026-07-01).
+- Moving from `4cbe8b9c` needed: `SymbolProjectManifest.codepage`,
+  `ReferencedProjectManifest.conditional_constants` and
+  `.conditional_compilation_target` in manifests; `default_instances()` now
+  returns a `Result`; `try_class_descriptor` is reached through
+  `calcvba_runtime::ObjectRefExt`; module source no longer accepts the
+  `VERSION 1.0 CLASS` export header (CalcVBA's own folder loader strips it), so
+  `vba/calcforms/CalcFormsSmokeForm.cls` starts at its `Attribute` lines like its
+  siblings. The round 14 replay (`round14_replay.rs`) agrees with native on 16
+  more lines at this baseline: `Null` to a typed property raises 13 and text
+  converts to Integer, as native does.
 
 Committed Rust manifests use pinned git dependencies:
 
 ```toml
 [dependencies]
-oxvba-project = { git = "https://github.com/DnaCalc/OxVba.git", rev = "8f1aeccc683c4d41621bf137574b8a4d11bd9845" }
-oxvba-host = { git = "https://github.com/DnaCalc/OxVba.git", rev = "8f1aeccc683c4d41621bf137574b8a4d11bd9845" }
-oxvba-symbol = { git = "https://github.com/DnaCalc/OxVba.git", rev = "8f1aeccc683c4d41621bf137574b8a4d11bd9845" }
-oxvba-bind = { git = "https://github.com/DnaCalc/OxVba.git", rev = "8f1aeccc683c4d41621bf137574b8a4d11bd9845" }
-oxvba-bundle = { git = "https://github.com/DnaCalc/OxVba.git", rev = "8f1aeccc683c4d41621bf137574b8a4d11bd9845" }
-oxvba-runtime = { git = "https://github.com/DnaCalc/OxVba.git", rev = "8f1aeccc683c4d41621bf137574b8a4d11bd9845" }
+calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "1be365b231e243318dd8289fc71f05e7163116ea" }
+calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "1be365b231e243318dd8289fc71f05e7163116ea" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "1be365b231e243318dd8289fc71f05e7163116ea" }
 ```
 
-Use local `../OxVba` path overrides only for explicitly coordinated cross-repo
+Use local `../CalcVBA` path overrides only for explicitly coordinated cross-repo
 development and keep them out of committed shared manifests unless that bead is
 about the coordinated dependency change.
 
-Known forms integration boundary in this baseline:
-
-- `../OxVba/docs/evidence/language/MS_VBAL_MODULE_PROJECT_REQUIREMENTS.csv` row
-  `MODPROJ-030` still marks form-module lifecycle and UserForm integration as
-  `planned` / `forms-deferred`.
-- `oxvba-symbol` has `ModuleKind::Form`, but `oxvba-project` `.basproj` parsing
-  currently exposes `<Module>`, `<ClassModule>`, and `<DocumentModule>` only.
-- OxForms should track form-module materialization, default-instance exposure,
-  designer-declared control members, and event handler wiring as OxVba
-  integration closure work rather than papering over the gap locally. W010 now
-  owns a precise handover in `oxforms-jbjp.44` and a separate production
-  integration gate in `oxforms-jbjp.57`; local `.frm` parsing/serialization can
-  proceed, but `.57` stays open or precisely blocked until the upstream contract
-  is actually delivered and consumed.
+Form-module integration with CalcVBA (form-module materialization,
+default-instance exposure, designer-declared control members and event handler
+wiring) stays tracked by the handover `oxforms-jbjp.44` and the integration bead
+`oxforms-jbjp.57`; `.57` stays open until the upstream contract is delivered and
+consumed. At this baseline CalcVBA's `calcvba-office` folder loader reads
+`FormModule` items as `ModuleKind::Form`.
 
 ## Baseline Update Procedure
 
