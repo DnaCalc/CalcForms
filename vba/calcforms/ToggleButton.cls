@@ -257,8 +257,15 @@ Private Property Get IOxControl_IsCancel() As Boolean
     IOxControl_IsCancel = False
 End Property
 
+Public Property Get Accelerator() As String
+    Accelerator = mCore.Accelerator
+End Property
+Public Property Let Accelerator(ByVal Value As String)
+    mCore.Accelerator = Value
+End Property
+
 Private Property Get IOxControl_AcceleratorKey() As String
-    IOxControl_AcceleratorKey = ""
+    IOxControl_AcceleratorKey = UCase$(mCore.Accelerator)
 End Property
 
 Private Function IOxControl_TryKeyboardActivate(ByVal KeyCode As Integer, ByVal Shift As Integer, ByVal HasDefaultButton As Boolean) As Boolean

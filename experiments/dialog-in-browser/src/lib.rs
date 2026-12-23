@@ -52,12 +52,6 @@ impl Runtime {
     pub fn new(shaper: SharedShaper) -> Result<Self> {
         let mut library = library::modules();
         for module in &mut library {
-            // Two test switches read the environment, which a browser refuses. An empty text leaves them off.
-            for switch in ["CALCFORMS_PROFILE_TIMINGS", "CALCFORMS_AUDIT_INVALIDATION"] {
-                module.source = module
-                    .source
-                    .replace(&format!("Environ(\"{switch}\")"), "\"\"");
-            }
             if module.module_kind == m::ModuleKind::Class {
                 module.attributes.vb_exposed = true;
                 module.attributes.vb_creatable = true;

@@ -3072,7 +3072,7 @@ fn capability_catalog_is_the_single_policy_source_for_current_controls() {
         "CommandButton descriptor missing click/default/accelerator policy:\n{catalog}"
     );
     assert!(
-        catalog.contains("Chk:kind=CheckBox;focusable=True;tabstop=True;click=True;pressed=True;text=False;paste=False;value=True;toggle=True;accelerator=False;default=False;cancel=False;cursor=0"),
+        catalog.contains("Chk:kind=CheckBox;focusable=True;tabstop=True;click=True;pressed=True;text=False;paste=False;value=True;toggle=True;accelerator=True;default=False;cancel=False;cursor=0"),
         "CheckBox descriptor missing toggle/value policy:\n{catalog}"
     );
 }

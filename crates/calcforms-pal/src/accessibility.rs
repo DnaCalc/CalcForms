@@ -109,6 +109,9 @@ pub struct AccessibilityNode {
     pub role: String,
     pub name: String,
     pub value: String,
+    /// The words a person sees on the control: `name` is its name in code.
+    #[serde(default)]
+    pub caption: String,
     pub enabled: bool,
     pub visible: bool,
     pub focused: bool,
@@ -150,6 +153,7 @@ impl AccessibilityNode {
             role: required("role")?,
             name: required("name")?,
             value: optional("value"),
+            caption: optional("caption"),
             enabled: parse_bool(&optional("enabled")),
             visible: parse_bool(&optional("visible")),
             focused: parse_bool(&optional("focused")),
@@ -192,7 +196,11 @@ impl UiaProviderNode {
     pub fn from_accessibility_node(node: &AccessibilityNode) -> Self {
         Self {
             automation_id: node.name.clone(),
-            name: node.name.clone(),
+            name: if node.caption.is_empty() {
+                node.name.clone()
+            } else {
+                node.caption.clone()
+            },
             control_type: UiaControlType::from_role(&node.role),
             value: node.value.clone(),
             is_enabled: node.enabled,

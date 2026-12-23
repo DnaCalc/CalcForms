@@ -71,7 +71,17 @@ Private Function ControlRow( _
         ";row_count=" & CStr(Control.AccessibilityRowCount) & _
         ";column_count=" & CStr(Control.AccessibilityColumnCount) & _
         ";focusable=" & BoolText(Control.Core.Focusable) & _
-        ";tabstop=" & BoolText(Control.Core.TabStop)
+        ";tabstop=" & BoolText(Control.Core.TabStop) & _
+        ";caption=" & Encode(CaptionText(Control))
+End Function
+
+' The words a person sees on the control. A text or list control shows its value instead.
+Private Function CaptionText(ByVal Control As IOxControl) As String
+    Select Case Control.Core.Kind
+        Case oxControlLabel, oxControlCommandButton, oxControlCheckBox, oxControlOptionButton, _
+             oxControlToggleButton, oxControlFrame, oxControlPage
+            CaptionText = Control.Core.DisplayText
+    End Select
 End Function
 
 Private Function BoolText(ByVal Value As Boolean) As String

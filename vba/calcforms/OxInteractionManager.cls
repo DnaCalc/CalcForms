@@ -572,7 +572,11 @@ End Sub
 
 ' TabIndex is local to each container. Sort siblings, then enter each container
 ' at its own position; a child's index must not reorder the parent's siblings.
-Private Sub CollectTabControls(ByVal List As Controls, ByVal TabNames As Collection)
+' LabelName adds that one Label, which is no stop itself, so that a caller can find its place.
+Private Sub CollectTabControls( _
+        ByVal List As Controls, _
+        ByVal TabNames As Collection, _
+        Optional ByVal LabelName As String = "")
     Dim Names As Collection, Keys As Collection
     Set Names = New Collection
     Set Keys = New Collection
@@ -580,7 +584,7 @@ Private Sub CollectTabControls(ByVal List As Controls, ByVal TabNames As Collect
     For I = 1 To List.Count
         Set Ctl = List.Item(I)
         If Ctl.Core.Visible And Ctl.Core.Enabled Then
-            If Participates(Ctl) Or Ctl.HasChildren Then
+            If Participates(Ctl) Or Ctl.HasChildren Or Ctl.Core.Name = LabelName Then
                 AddSortedTabParticipant Names, Keys, Ctl.Core.Name, Ctl.Core.TabIndex
             End If
         End If
@@ -589,8 +593,8 @@ Private Sub CollectTabControls(ByVal List As Controls, ByVal TabNames As Collect
     For I = 1 To Names.Count
         Set Ctl = List.Item(CStr(Names.Item(I)))
         Before = TabNames.Count
-        If Participates(Ctl) Then TabNames.Add Ctl.Core.Name
-        If Ctl.HasChildren Then CollectTabControls Ctl.Children, TabNames
+        If Participates(Ctl) Or Ctl.Core.Name = LabelName Then TabNames.Add Ctl.Core.Name
+        If Ctl.HasChildren Then CollectTabControls Ctl.Children, TabNames, LabelName
         ' Header stop, then the selected page's tab-stop controls; a page with none gives one
         ' page-client stop (native round 13, .133).
         If Ctl.Core.Kind = oxControlMultiPage And Participates(Ctl) And TabNames.Count = Before + 1 Then
@@ -1013,11 +1017,18 @@ Private Sub ActivateAccelerator(ByVal KeyCode As Integer)
     Name = AcceleratorName(Slot)
     If Len(Name) = 0 Then Exit Sub
 
+    Dim RoutedControl As IOxControl
+    Set RoutedControl = mForm.ControlByName(Name)
+    ' A Label cannot hold the focus: its key goes to the next control in the tab order.
+    If RoutedControl.Core.Kind = oxControlLabel Then
+        Name = TabTargetAfterLabel(Name)
+        If Len(Name) > 0 Then MoveTabFocus Name
+        Exit Sub
+    End If
+
     If Name <> mFocusName Then
         If Not TransferFocusTo(Name) Then Exit Sub
     End If
-    Dim RoutedControl As IOxControl
-    Set RoutedControl = mForm.ControlByName(Name)
     RoutedControl.OnClick
     Emit "click:" & Name
 End Sub
@@ -1090,6 +1101,14 @@ Private Function TabTarget(ByVal CurrentName As String, ByVal Shift As Boolean) 
     Else
         TabTarget = mTabNextByName.Item(Token)
     End If
+End Function
+
+' The stop that follows a Label in the tab order, or "" when the form has none.
+Private Function TabTargetAfterLabel(ByVal LabelName As String) As String
+    Dim Names As Collection
+    Set Names = New Collection
+    CollectTabControls mForm.Controls, Names, LabelName
+    If Names.Count > 1 Then TabTargetAfterLabel = TabNeighbor(Names, LabelName, False)
 End Function
 
 ' Move focus to a tab-list token: a control name, or a MultiPage name with TAB_PAGE_CLIENT. Moving

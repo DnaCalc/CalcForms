@@ -149,6 +149,7 @@ Public Sub Init(ByVal Kind As OxControlKind)
             mFocusable = False
             mTabStop = False
             mSupportsClick = True
+            mAcceleratorEligible = True
             mSpecialEffect = fmSpecialEffectFlat
         Case oxControlCommandButton
             mFocusable = True
@@ -221,6 +222,7 @@ Public Sub Init(ByVal Kind As OxControlKind)
             mFocusable = True
             mTabStop = True
             mSupportsClick = True
+            mAcceleratorEligible = True
             mHasPressedVisual = True
             mValueEditable = True
             mToggleable = True
@@ -229,6 +231,7 @@ Public Sub Init(ByVal Kind As OxControlKind)
             mFocusable = True
             mTabStop = True
             mSupportsClick = True
+            mAcceleratorEligible = True
             mHasPressedVisual = True
             mValueEditable = True
             mToggleable = True
@@ -237,6 +240,7 @@ Public Sub Init(ByVal Kind As OxControlKind)
             mFocusable = True
             mTabStop = True
             If Kind = oxControlCheckBox Then
+                mAcceleratorEligible = True
                 mSupportsClick = True
                 mHasPressedVisual = True
                 mValueEditable = True

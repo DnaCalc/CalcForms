@@ -260,8 +260,9 @@ The crossings (flat Variants, serde-shaped payload):
   separate Accelerator string; the adapter resolves its first matching display
   character to a generic optional index in TextKey. The shaper never interprets
   ampersand markup. The content key includes that index, and the painter still
-  controls whether keyboard cues are shown. CommandButton stores Accelerator
-  separately and truncates assignments to their first character, as observed.
+  controls whether keyboard cues are shown. CommandButton, CheckBox, OptionButton,
+  ToggleButton and Label store Accelerator
+  separately and truncate assignments to their first character, as observed.
   As of `oxforms-zhz.11`, results also carry the shaped run's
   caret stops as a milli-point CSV field; as of `oxforms-zhz.16`, VBA `OxTextService`
   consumes those results for TextBox caret placement, selection geometry, x-to-index

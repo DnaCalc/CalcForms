@@ -177,7 +177,7 @@ End Function
 ' CALCFORMS_PROFILE_TIMINGS.
 Public Function OxProfileEnabled() As Boolean
     If Not gOxProfileChecked Then
-        gOxProfileEnabled = (Len(Environ("CALCFORMS_PROFILE_TIMINGS")) > 0)
+        gOxProfileEnabled = OxSwitchIsSet("CALCFORMS_PROFILE_TIMINGS")
         gOxProfileChecked = True
     End If
     OxProfileEnabled = gOxProfileEnabled
@@ -189,10 +189,16 @@ End Function
 ' Surface.ProfileMark as "audit-stale:..." (a dirty link some setter did not follow).
 Public Function OxAuditEnabled() As Boolean
     If Not gOxAuditChecked Then
-        gOxAuditEnabled = (Len(Environ("CALCFORMS_AUDIT_INVALIDATION")) > 0)
+        gOxAuditEnabled = OxSwitchIsSet("CALCFORMS_AUDIT_INVALIDATION")
         gOxAuditChecked = True
     End If
     OxAuditEnabled = gOxAuditEnabled
+End Function
+
+' A browser host has no environment and refuses Environ: there the switches stay off.
+Private Function OxSwitchIsSet(ByVal Name As String) As Boolean
+    On Error Resume Next
+    OxSwitchIsSet = (Len(Environ(Name)) > 0)
 End Function
 
 Public Sub OxProfileMark(ByVal Name As String)
