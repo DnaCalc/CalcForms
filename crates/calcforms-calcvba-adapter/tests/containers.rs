@@ -157,7 +157,11 @@ Public Function TextBars() As String
     Box.SelStart = 0
     F.Render 96, 96
     ClickAt 10, 5
-    TextBars = TextBars & Box.SelStart & " | "
+    TextBars = TextBars & Box.SelStart & " "
+    Mouse "mousemove", 92, 30
+    TextBars = TextBars & R.ShownPointer
+    Mouse "mousemove", 50, 30
+    TextBars = TextBars & R.ShownPointer & " | "
     Box.WordWrap = False
     Box.Text = String$(60, "W") & vbLf & "end"
     Box.SelStart = 0
@@ -322,5 +326,5 @@ fn a_wizard_hides_pages_and_all_tabs() {
 
 #[test]
 fn a_text_box_scrolls_by_its_bars_and_keeps_its_caret() {
-    assert_eq!(run_class(FORM.into(), "ScrollForm", "TextBars"), "0 0 12 84 0 | True True");
+    assert_eq!(run_class(FORM.into(), "ScrollForm", "TextBars"), "0 0 12 84 0 03 | True True");
 }

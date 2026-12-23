@@ -184,15 +184,15 @@ Public Property Get CursorPointer() As Long
     CursorPointer = mCursorPointer
 End Property
 
-' The pointer to show: over text that can be edited, the default is the I-beam.
+' The pointer to show: over the scroll bar of a text box it is the arrow, not the I-beam.
 Public Property Get ShownPointer() As Long
     Dim Control As IOxControl, Box As TextBox, IsVisible As Boolean, IsEnabled As Boolean
     ShownPointer = mCursorPointer
-    If ShownPointer <> 0 Or Len(mCursorTargetName) = 0 Then Exit Property
+    If ShownPointer <> fmMousePointerIBeam Then Exit Property
     If Not EffectiveControlState(mCursorTargetName, Control, IsVisible, IsEnabled) Then Exit Property
     If Control.Core.Kind <> oxControlTextBox Then Exit Property
     Set Box = Control
-    If Not Box.PointerOnBar Then ShownPointer = fmMousePointerIBeam
+    If Box.PointerOnBar Then ShownPointer = fmMousePointerDefault
 End Property
 
 Public Property Get InteractionIndexBuildCount() As Long
