@@ -441,6 +441,8 @@ Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     If Target Is Nothing Then
         ResolvePointerTarget Nothing
         If mPointerRepaint Then Repaint
+        ' A host tells that the pointer has left with a place outside, which is no move over the form.
+        If mFormPress = 0 And (X < 0 Or Y < 0) Then Exit Sub
         mForm.OnMouseMove Button, Shift, CSng(X), CSng(Y)
         Exit Sub
     End If

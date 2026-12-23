@@ -1,4 +1,4 @@
-//! `CalcFormsExtra`'s buttons and groups for a ribbon.
+//! `CalcFormsExtra`'s buttons and groups for a ribbon, and its number box with a spin button.
 mod common;
 use calcforms_calcvba_adapter::{
     extra, runtime::OxRuntime, surface::SharedShaper, surface::SurfaceFactory,
@@ -17,7 +17,19 @@ Private WithEvents Bold As RibbonButton
 Private WithEvents Ink As RibbonButton
 Private WithEvents Cells As RibbonButton
 Private WithEvents Grey As RibbonButton
+Private Box As TextBox
+Private WithEvents Indent As SpinEdit
 Private Log As String
+
+Private Sub Indent_Change()
+    Log = Log & Indent.Value & " "
+End Sub
+Private Sub Indent_Accepted()
+    Log = Log & "enter "
+End Sub
+Private Sub Indent_Cancelled()
+    Log = Log & "esc "
+End Sub
 
 Private Sub Group_LauncherClick()
     Log = Log & "launcher "
@@ -86,6 +98,19 @@ Private Sub CalcFormsHostBuild()
     Cells.Arrow = exRibbonArrowOnly
     Set Grey = Add("Grey", "Format Painter", 44, 22, 90, 18)
     Grey.Enabled = False
+    Set Box = New TextBox
+    F.Controls.AddControl Box, "Box"
+    Box.Left = 98
+    Box.Top = 2
+    Box.Width = 56
+    Box.Height = 18
+    Dim Spin As SpinButton
+    Set Spin = New SpinButton
+    F.Controls.AddControl Spin, "Spin"
+    Set Indent = New SpinEdit
+    Indent.Join Box, Spin
+    Indent.Unit = " cm"
+    Indent.SetRange 0, 2, 0.5
     Set R = New OxReducer
     R.Init F
     Dim Ignored As String
@@ -154,6 +179,47 @@ Public Function Pointer() As String
     Pointer = Pointer & (F.LastSceneToken = Over)
 End Function
 
+Private Sub Key(ByVal Code As Integer)
+    Dim Ignored As String
+    Ignored = R.DispatchKey("keydown", Code, 0)
+End Sub
+Private Sub Enter(ByVal Text As String)
+    Box.Text = Text
+    Key 13
+End Sub
+' Presses at the two halves of the spin button, keys, and typed texts.
+Public Function Numbers() As String
+    Press 147, 6
+    Press 147, 6
+    Press 147, 16
+    Numbers = Take() & R.FocusName & "|" & Box.Text & "|"
+    R.EnterControl "Box"
+    Key 38
+    Key 38
+    Key 38
+    Key 38
+    Numbers = Numbers & Take()
+    Enter "1.25 CM"
+    Enter "0.75"
+    Enter "9"
+    Enter "nothing"
+    Numbers = Numbers & Take() & Box.Text & "|"
+    Box.Text = "1"
+    Key 27
+    Numbers = Numbers & Take() & Box.Text & "|"
+    Dim Ignored As String
+    Box.SelStart = 0
+    Box.SelLength = 9
+    Ignored = R.DispatchChar("1")
+    R.EnterControl "Paste"
+    Numbers = Numbers & Take()
+    Indent.Mixed = True
+    Numbers = Numbers & Box.Text & "|"
+    R.EnterControl "Box"
+    Key 40
+    Numbers = Numbers & Take()
+End Function
+
 Public Function Widths() As String
     Widths = CStr(Paste.BestWidth > 24) & " " & CStr(Cells.BestWidth < Grey.BestWidth)
 End Function
@@ -213,6 +279,15 @@ fn a_button_shows_that_the_pointer_is_over_it() {
     let (mut form, _) = ribbon(Arc::new(StubShaper));
     assert_eq!(call_text(&mut form, "Pointer", vec![]), "True True False");
     assert_eq!(call_text(&mut form, "Widths", vec![]), "True True");
+}
+
+#[test]
+fn a_number_box_takes_steps_and_typed_text() {
+    let (mut form, _) = ribbon(Arc::new(StubShaper));
+    assert_eq!(
+        call_text(&mut form, "Numbers", vec![]),
+        "0.5 1 0.5|Paste|0.5 cm|1 1.5 2|1.25 enter 0.75 enter 2 enter enter|2 cm|esc|2 cm|1||0.5|"
+    );
 }
 
 /// Pictures to look at: `CALCFORMS_PICTURES=<folder> cargo test --test ribbon_controls`.

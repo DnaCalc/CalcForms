@@ -13,4 +13,7 @@ A control here implements `MSForms.IOxControl` and is put on a form with
 | `RibbonButton` | A picture and a caption, large or small, that can be on or off and can have an arrow for a menu |
 | `RibbonGroup` | The caption and the edge line of a group of a ribbon, with a corner button |
 
+`SpinEdit` is no control: it joins a `TextBox` and a `SpinButton` on a form into one box for a number,
+with a unit, a range and a step.
+
 `ExPaint.bas` holds what they paint alike.
