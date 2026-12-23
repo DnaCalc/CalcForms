@@ -41,11 +41,7 @@ Public Sub OxPaintStandardControl( _
             If Th > Core.Height - 0.75 Then Th = Core.Height - 0.75
         End If
         If Th < 1 Then Th = 1
-        If Not Core.Picture Is Nothing Then OxPlacePicture Core, Tx, Ty, Tw, Th, Align
-        Dim RunId As String
-        RunId = Core.RunId
-        If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, Align, False, True, False
+        OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, Align
     End If
 
     If Focused And Core.Enabled Then
@@ -54,6 +50,111 @@ Public Sub OxPaintStandardControl( _
     End If
 
     Surface.CloseNode
+End Sub
+
+' The caption in the place given to it, or beside the control's picture. It stands in the middle of the
+' height, or starts at the top where its lines need more than that.
+Public Sub OxPaintCaption( _
+        ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
+        ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single, ByVal Align As String)
+    Dim RunId As String, TextWidth As Single, TextHeight As Single
+    If Not Core.Picture Is Nothing Then
+        OxPlacePicture Core, X, Y, W, H, Align
+    Else
+        OxCaptionSize Core, W, TextWidth, TextHeight
+        If TextHeight > Core.MeasuredHeight Then
+            If Core.Kind <> oxControlLabel And TextHeight < H Then Y = Y + (H - TextHeight) / 2
+            PaintCaptionLines Core, Surface, X, Y, W, Align
+            Exit Sub
+        End If
+    End If
+    RunId = Core.RunId
+    If Len(RunId) = 0 Then RunId = "0"
+    OxThemePaintTextRun Core, Surface, X, Y, W, H, RunId, Align, False, True, False
+End Sub
+
+Private Function IsLineBreak(ByVal Token As String) As Boolean
+    IsLineBreak = (Token = vbCr Or Token = vbLf Or Token = vbCrLf)
+End Function
+
+Private Function IsSpace(ByVal Token As String) As Boolean
+    IsSpace = (Left$(Token, 1) = " " Or Left$(Token, 1) = vbTab)
+End Function
+
+' The last part of the caption's line that starts at part First, how wide the line is without the
+' spaces at its end, and the part that the next line starts with (0 after the last line). A line ends
+' at a line break and, with WordWrap, before the word that does not fit.
+Private Sub TakeLine(ByVal Core As OxControlCore, ByVal First As Long, ByVal Wide As Single, _
+        ByRef Last As Long, ByRef LineWidth As Single, ByRef NextFirst As Long)
+    Dim I As Long, Token As String, X As Single, HasWord As Boolean
+    Last = First - 1
+    LineWidth = 0
+    NextFirst = 0
+    For I = First To Core.MeasureTextCount - 1
+        Token = Core.MeasureText(I)
+        If IsLineBreak(Token) Then
+            NextFirst = I + 1
+            Exit Sub
+        End If
+        X = X + Core.TextPartWidth(I)
+        If Not IsSpace(Token) Then
+            If Core.WordWrap And HasWord And X > Wide Then
+                NextFirst = I
+                Exit Sub
+            End If
+            HasWord = True
+            Last = I
+            LineWidth = X
+        End If
+    Next I
+End Sub
+
+' The size of the caption with all its lines, in a place of this width.
+Public Sub OxCaptionSize(ByVal Core As OxControlCore, ByVal Wide As Single, _
+        ByRef TextWidth As Single, ByRef TextHeight As Single)
+    Dim First As Long, Last As Long, NextFirst As Long, LineWidth As Single, Lines As Long
+    TextWidth = Core.MeasuredWidth
+    TextHeight = Core.MeasuredHeight
+    If Core.MeasureTextCount < 2 Then Exit Sub
+    TextWidth = 0
+    First = 1
+    Do While First > 0
+        Lines = Lines + 1
+        TakeLine Core, First, Wide, Last, LineWidth, NextFirst
+        If LineWidth > TextWidth Then TextWidth = LineWidth
+        First = NextFirst
+    Loop
+    TextHeight = Lines * Core.MeasuredHeight
+End Sub
+
+' The lines from Y down. A last line that only partly fits is cut off at the control's edge.
+Private Sub PaintCaptionLines( _
+        ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
+        ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal Align As String)
+    Dim LineHeight As Single, First As Long, Last As Long, NextFirst As Long, LineWidth As Single
+    Dim I As Long, TextX As Single, Bottom As Single
+    LineHeight = Core.MeasuredHeight
+    If LineHeight < 1 Then LineHeight = 1
+    Bottom = Core.PaintTop + Core.Height
+    Surface.ClipNode Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height
+    First = 1
+    Do While First > 0 And Y < Bottom
+        TakeLine Core, First, W, Last, LineWidth, NextFirst
+        Select Case Align
+            Case "center": TextX = X + (W - LineWidth) / 2
+            Case "right": TextX = X + W - LineWidth
+            Case Else: TextX = X
+        End Select
+        For I = First To Last
+            If Core.TextPartWidth(I) > 0 And Not IsSpace(Core.MeasureText(I)) Then
+                OxThemePaintTextRun Core, Surface, TextX, Y, Core.TextPartWidth(I), LineHeight, _
+                    Core.TextPartRunId(I), "left", False, True, False
+            End If
+            TextX = TextX + Core.TextPartWidth(I)
+        Next I
+        Y = Y + LineHeight
+        First = NextFirst
+    Loop
 End Sub
 
 Public Sub OxPaintToggleButton( _

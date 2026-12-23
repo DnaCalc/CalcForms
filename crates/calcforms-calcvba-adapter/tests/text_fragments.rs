@@ -837,3 +837,95 @@ End Sub
         "direct Core resize refreshes and clamps the effective viewport"
     );
 }
+
+#[test]
+fn captions_of_buttons_and_boxes_take_as_many_lines_as_they_need() {
+    let source = r#"Option Explicit
+Private F As UserForm
+Private C As Object
+Public Sub Build(ByVal Kind As String, ByVal Caption As String, ByVal High As Long)
+    Set F = New UserForm
+    F.Width = 200
+    F.Height = 200
+    Set C = F.Controls.Add("Forms." & Kind & ".1", "It")
+    C.Left = 10
+    C.Top = 10
+    C.Width = 70
+    C.Height = High
+    C.Caption = Replace(Caption, "|", vbCrLf)
+End Sub
+Public Sub Wrap(ByVal Value As Boolean)
+    C.WordWrap = Value
+End Sub
+Public Sub Grow()
+    C.AutoSize = True
+End Sub
+Public Function Size() As String
+    Size = C.Width > 70 And C.Height < 30
+End Function
+Public Sub RenderOnce()
+    F.Render 96, 96
+End Sub
+"#;
+    let (mut session, form, surface) = fixture(source);
+    let mut call = |name: &str, args: Vec<Variant>| {
+        session
+            .invoke_member_values(form.clone(), name, Some(ProjectMemberKind::Method), args)
+            .unwrap()
+    };
+    let build = |kind: &str, caption: &str, high: i32| {
+        vec![
+            Variant::from_string(kind),
+            Variant::from_string(caption),
+            Variant::from_i32(high),
+        ]
+    };
+    // The words of each line, and how far down the lines start.
+    let lines = || {
+        let mut lines: Vec<(f32, String)> = Vec::new();
+        for (text, y, _) in rows(&surface.snapshot().unwrap().scene.unwrap()) {
+            match lines.last_mut() {
+                Some(line) if line.0 == y => line.1 = format!("{} {text}", line.1),
+                _ => lines.push((y, text)),
+            }
+        }
+        lines
+    };
+    let words = || lines().into_iter().map(|line| line.1).collect::<Vec<_>>();
+    let long = "Send the monthly report to everyone";
+    for kind in ["CheckBox", "OptionButton", "ToggleButton", "CommandButton"] {
+        call("Build", build(kind, long, 100));
+        call("RenderOnce", vec![]);
+        if kind == "CommandButton" {
+            assert_eq!(words(), [long], "a button wraps only when it is told to");
+            call("Wrap", vec![Variant::from_bool(true)]);
+            call("RenderOnce", vec![]);
+        }
+        let shown = lines();
+        assert!(shown.len() > 1, "{kind}: {shown:?}");
+        assert_eq!(words().join(" "), long, "{kind}");
+        let step = shown[1].0 - shown[0].0;
+        let middle = shown[0].0 + step * shown.len() as f32 / 2.0;
+        assert!((middle - 60.0).abs() < 0.1, "{kind}: middle {middle}");
+
+        // Where the lines need more than the height, the first ones are seen.
+        call("Build", build(kind, long, 18));
+        call("Wrap", vec![Variant::from_bool(true)]);
+        call("RenderOnce", vec![]);
+        assert!((lines()[0].0 - 13.0).abs() < 0.1, "{kind}: {:?}", lines());
+
+        call("Wrap", vec![Variant::from_bool(false)]);
+        call("RenderOnce", vec![]);
+        assert_eq!(words(), [long], "{kind}");
+
+        call("Build", build(kind, "One|Two", 100));
+        call("Wrap", vec![Variant::from_bool(false)]);
+        call("RenderOnce", vec![]);
+        assert_eq!(words(), ["One", "Two"], "{kind}");
+    }
+    call("Build", build("Label", long, 100));
+    call("Grow", vec![]);
+    call("RenderOnce", vec![]);
+    assert_eq!(words(), [long]);
+    assert_eq!(call("Size", vec![]).as_bstr().unwrap().as_str(), "True");
+}

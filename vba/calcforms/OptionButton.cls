@@ -27,15 +27,11 @@ Private mEditDirty As Boolean
 Private mFocused As Boolean
 
 ' Kept for code that reads them back; they change nothing yet.
-Private mWordWrap As Boolean
-
-' Kept for code that reads them back; they change nothing yet.
 Private mAlignment As Long
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
     EnsureCore
-    mWordWrap = True
     mAlignment = 1
 End Sub
 
@@ -679,10 +675,10 @@ End Property
 
 ' --- Kept, without an effect yet ---
 Public Property Get WordWrap() As Boolean
-    WordWrap = mWordWrap
+    WordWrap = mCore.WordWrap
 End Property
 Public Property Let WordWrap(ByVal Value As Boolean)
-    mWordWrap = Value
+    mCore.WordWrap = Value
 End Property
 
 ' --- Kept, without an effect yet ---

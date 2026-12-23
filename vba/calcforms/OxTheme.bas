@@ -288,12 +288,7 @@ Public Sub OxThemePaintToggleButton( _
         If Tw < 1 Then Tw = 1
         Th = Core.Height - 6
         If Th < 1 Then Th = 1
-        Dim RunId As String, Align As String
-        Align = "center"
-        If Not Core.Picture Is Nothing Then OxPlacePicture Core, Tx, Ty, Tw, Th, Align
-        RunId = Core.RunId
-        If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, Align, False, True, False
+        OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, "center"
     End If
 
     If Focused And Core.Enabled Then
@@ -488,18 +483,16 @@ Public Sub OxThemePaintCheckBox( _
         If Tw < 1 Then Tw = 1
         Th = Core.Height - 6
         If Th < 1 Then Th = 1
-        Dim RunId As String
-        RunId = Core.RunId
-        If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, Core.AlignName, False, True, False
+        OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, Core.AlignName
     End If
 
     If Focused And Core.Enabled Then
         Dim FocusW As Single, FocusH As Single
-        FocusW = Core.MeasuredWidth + 3
+        OxCaptionSize Core, Core.Width - 15, FocusW, FocusH
+        FocusW = FocusW + 3
         If FocusW > Core.Width - 12 Then FocusW = Core.Width - 12
         If FocusW < 1 Then FocusW = 1
-        FocusH = Core.MeasuredHeight + 3
+        FocusH = FocusH + 3
         If FocusH > Core.Height Then FocusH = Core.Height
         Surface.StrokeRect Core.PaintLeft + 12, Core.PaintTop + (Core.Height - FocusH) / 2, FocusW, FocusH, _
             OxThemeFocusAdornerColor(), 255, 1
@@ -541,10 +534,7 @@ Public Sub OxThemePaintOptionButton( _
         If Tw < 1 Then Tw = 1
         Th = Core.Height - 6
         If Th < 1 Then Th = 1
-        Dim RunId As String
-        RunId = Core.RunId
-        If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, Core.AlignName, False, True, False
+        OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, Core.AlignName
     End If
 
     If Focused And Core.Enabled Then

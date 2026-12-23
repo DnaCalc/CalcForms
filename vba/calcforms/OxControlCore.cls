@@ -83,6 +83,7 @@ Private mPictureTiling As Boolean
 ' not fit a Long). Set each render, read by OxControlPaint; never persisted state.
 Private mRunId As String
 Private mTextParts As Collection
+Private mWordWrap As Boolean
 Private mPartRunIds() As String
 Private mPartWidths() As Single
 Private mPartHeights() As Single
@@ -137,6 +138,7 @@ Public Sub Init(ByVal Kind As OxControlKind)
     mCancelButtonEligible = False
     mMousePointer = 0
     mDisplayText = ""
+    mWordWrap = (Kind <> oxControlCommandButton)
     mAccelerator = ""
     mNodeId = 0
     mBackColor = oxColorAuto
@@ -681,6 +683,7 @@ End Property
 Public Property Let DisplayText(ByVal Value As String)
     If mDisplayText <> Value Then
         mDisplayText = Value
+        BreakCaption
         MarkDirty
         If mAcceleratorEligible Or mAutoSize Then MarkInteractionDirty
     End If
@@ -889,6 +892,60 @@ End Property
 Public Property Let RunId(ByVal Value As String)
     mRunId = Value
 End Property
+
+' Whether a caption goes on to another line where it does not fit.
+Friend Property Get WordWrap() As Boolean
+    WordWrap = mWordWrap
+End Property
+Friend Property Let WordWrap(ByVal Value As Boolean)
+    If mWordWrap = Value Then Exit Property
+    mWordWrap = Value
+    BreakCaption
+    MarkDirty
+End Property
+
+' A caption that may take more than one line is measured whole, as part 0, and then word by word:
+' each word, each space between words and each line break is a part.
+Private Sub BreakCaption()
+    Select Case mKind
+        Case oxControlLabel, oxControlCommandButton, oxControlCheckBox, oxControlOptionButton, oxControlToggleButton
+        Case Else
+            Exit Sub
+    End Select
+    Dim Breaks As Boolean
+    Breaks = InStr(1, mDisplayText, vbCr) > 0 Or InStr(1, mDisplayText, vbLf) > 0
+    If Not Breaks And Not (mWordWrap And (InStr(1, mDisplayText, " ") > 0 Or InStr(1, mDisplayText, vbTab) > 0)) Then
+        DropTextParts
+        Exit Sub
+    End If
+    Dim Parts As Collection, I As Long, Ch As String, Token As String, Space As Boolean, WasSpace As Boolean
+    Set Parts = New Collection
+    Parts.Add mDisplayText
+    I = 1
+    Do While I <= Len(mDisplayText)
+        Ch = Mid$(mDisplayText, I, 1)
+        If Ch = vbCr Or Ch = vbLf Then
+            If Len(Token) > 0 Then Parts.Add Token
+            Token = ""
+            If Ch = vbCr And Mid$(mDisplayText, I + 1, 1) = vbLf Then
+                Ch = vbCrLf
+                I = I + 1
+            End If
+            Parts.Add Ch
+        Else
+            Space = (Ch = " " Or Ch = vbTab)
+            If Len(Token) > 0 And Space <> WasSpace Then
+                Parts.Add Token
+                Token = ""
+            End If
+            Token = Token & Ch
+            WasSpace = Space
+        End If
+        I = I + 1
+    Loop
+    If Len(Token) > 0 Then Parts.Add Token
+    SetTextParts Parts
+End Sub
 
 ' Controls with separate rows/captions supply independent text fragments. The
 ' form measures all fragments in its existing single batch; layout stays here
