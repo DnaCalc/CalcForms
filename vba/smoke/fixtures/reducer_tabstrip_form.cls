@@ -23,6 +23,7 @@ Public Sub Build()
     mForm.Height = 130
 
     Set mTabs = mForm.Controls.Add("Forms.TabStrip.1", "Pages")
+    mTabs.Tabs.Clear
     mTabs.Left = 20
     mTabs.Top = 20
     mTabs.Width = 180

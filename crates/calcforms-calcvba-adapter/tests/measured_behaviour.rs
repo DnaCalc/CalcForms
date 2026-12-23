@@ -220,6 +220,7 @@ Private Sub CalcFormsHostBuild()
     F.Width = 228
     F.Height = 200
     Set TabsControl = F.Controls.Add("Forms.TabStrip.1", "TabsControl")
+    TabsControl.Tabs.Clear
     TabsControl.Left = 12
     TabsControl.Top = 12
     TabsControl.Width = 200
@@ -228,6 +229,7 @@ Private Sub CalcFormsHostBuild()
     TabsControl.Tabs.Add "First"
     TabsControl.Tabs.Add "Second"
     Set PagesControl = F.Controls.Add("Forms.MultiPage.1", "PagesControl")
+    PagesControl.Pages.Clear
     PagesControl.Left = 12
     PagesControl.Top = 84
     PagesControl.Width = 200

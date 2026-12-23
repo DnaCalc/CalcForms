@@ -337,6 +337,13 @@ impl WorkbookForm {
                 ("ByVal KeyAscii As MSForms.ReturnInteger", "KeyAscii"),
             ),
             ("KeyUp", KEY),
+            (
+                "Scroll",
+                (
+                    "ByVal ActionX As MSForms.fmScrollAction, ByVal ActionY As MSForms.fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As MSForms.ReturnSingle, ByVal ActualDy As MSForms.ReturnSingle",
+                    "ActionX, ActionY, RequestDx, RequestDy, ActualDx, ActualDy",
+                ),
+            ),
         ] {
             if handled(event) {
                 form.push_str(&format!(
@@ -446,23 +453,33 @@ impl WorkbookForm {
             match control.kind {
                 ControlKind::ListBox => build.push_str(&format!("    {new}.MarkFromDesigner\n")),
                 ControlKind::MultiPage => {
+                    build.push_str(&format!("    {new}.Pages.Clear\n"));
                     for page in &control.pages {
                         members.push_str(&format!("Public {} As MSForms.Page\n", page.name));
                         build.push_str(&format!(
-                            "    Set {page} = {new}.Pages.Add({})\n    {page}.Core.Name = {}\n",
-                            literal(&page.caption),
+                            "    Set {page} = {new}.Pages.Add({}, {})\n",
                             literal(&page.name),
+                            literal(&page.caption),
                             page = page.name,
                         ));
+                        let picture = page.picture.as_deref().and_then(picture_state);
+                        for (property, value) in picture.iter().chain(&page.properties) {
+                            build.push_str(&format!("    {}.{property} = {value}\n", page.name));
+                        }
                     }
                 }
                 ControlKind::TabStrip => {
-                    for tab in &control.pages {
+                    build.push_str(&format!("    {new}.Tabs.Clear\n"));
+                    for (index, tab) in control.pages.iter().enumerate() {
                         build.push_str(&format!(
-                            "    {new}.Tabs.Add({}).Name = {}\n",
-                            literal(&tab.caption),
-                            literal(&tab.name)
+                            "    {new}.Tabs.Add {}, {}\n",
+                            literal(&tab.name),
+                            literal(&tab.caption)
                         ));
+                        for (property, value) in &tab.properties {
+                            build
+                                .push_str(&format!("    {new}.Tabs({index}).{property} = {value}\n"));
+                        }
                     }
                 }
                 _ => {}

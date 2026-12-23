@@ -3,14 +3,31 @@ Implements IOxControl
 Implements IOxControlHost
 Implements IOxControlContainer
 
+Public Event Scroll(ByVal ActionX As fmScrollAction, ByVal ActionY As fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As ReturnSingle, ByVal ActualDy As ReturnSingle)
+
 ' Representative MSForms Page object owned by a MultiPage Pages collection.
 ' A Page is a container: its child controls keep page-local coordinates while
 ' render/input use the Page client origin supplied by MultiPage.
+
+Private Const OX_BUTTON_LEFT As Integer = 1
 
 Private mOwner As MultiPage
 Private mCore As OxControlCore
 Private mControls As Controls
 Private mIndex As Long
+Private mScroller As OxScroller
+Private mPressOnBar As Boolean
+' The page has a tab, and it can be selected and used.
+Private mShown As Boolean
+Private mUsable As Boolean
+Private mTag As String
+Private mControlTipText As String
+Private mAccelerator As String
+
+' Kept for code that reads them back; they change nothing yet.
+Private mCycle As Long
+Private mTransitionEffect As Long
+Private mTransitionPeriod As Long
 
 Private Sub Class_Initialize()
     Set mOwner = Nothing
@@ -19,6 +36,9 @@ Private Sub Class_Initialize()
     Set mCore = New OxControlCore
     mCore.Init oxControlPage
     mCore.SetChildClipMargins 0, 0, 0, 0
+    Set mScroller = New OxScroller
+    mShown = True
+    mUsable = True
     Set mControls = New Controls
     mControls.Bind Me
 End Sub
@@ -26,7 +46,6 @@ End Sub
 Public Sub Init(ByVal Owner As MultiPage, ByVal Index As Long, ByVal Caption As String)
     Set mOwner = Owner
     mIndex = Index
-    mCore.Name = Owner.Core.Name & ".Page" & CStr(Index)
     mCore.DisplayText = Caption
 End Sub
 
@@ -47,28 +66,48 @@ Private Property Get IOxControl_Children() As Controls
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
+    PlaceClient
     Surface.OpenNodeClipped mCore.NodeId, True, mCore.PaintParentId, mCore.ZOrder, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible, _
-        mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight
+        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height
+    Surface.AddChild ClientNodeId()
+    Surface.FillRect mCore.PaintLeft, mCore.PaintTop, _
+        mCore.Width, mCore.Height, OxThemeFaceColor(oxControlFrame, False, mCore.Enabled), 255
+    If Not mCore.Picture Is Nothing Then
+        OxPaintPicture Surface, mCore.Picture, mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight, _
+            mCore.PictureSizeMode, mCore.PictureAlignment, mCore.PictureTiling
+    End If
+    mScroller.Paint Surface, mCore.PaintLeft, mCore.PaintTop
+    Surface.CloseNode
 
+    ' The page's controls stop at its scroll bars.
     Dim I As Long
     Dim Child As IOxControl
+    Surface.OpenNodeClipped ClientNodeId(), True, mCore.NodeId, 0, _
+        mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight, mCore.Visible, _
+        mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight
     For I = 1 To mControls.Count
         Set Child = mControls.Item(I)
         Surface.AddChild Child.Core.NodeId
     Next I
-
-    Surface.FillRect mCore.PaintLeft, mCore.PaintTop, _
-        mCore.Width, mCore.Height, OxThemeFaceColor(oxControlFrame, False, mCore.Enabled), 255
     Surface.CloseNode
 
     For I = 1 To mControls.Count
         Set Child = mControls.Item(I)
-        Child.Core.SetRenderOffset mCore.ChildClipLeft, mCore.ChildClipTop
-        Child.Core.SetRenderParentId mCore.NodeId
+        Child.Core.SetRenderOffset mCore.ChildClipLeft - mScroller.Left, mCore.ChildClipTop - mScroller.Top
+        Child.Core.SetRenderParentId ClientNodeId()
         Child.Render Surface
         Child.Core.ClearDirty
     Next I
+End Sub
+
+Private Function ClientNodeId() As Long
+    ClientNodeId = mCore.NodeId * 1000 + 902
+End Function
+
+Private Sub PlaceClient()
+    mScroller.Place mCore.Width, mCore.Height
+    mCore.SetChildClipMargins mScroller.LeftMargin, 0, mScroller.RightMargin, mScroller.BottomMargin
 End Sub
 
 Public Property Get Controls() As Controls
@@ -81,7 +120,6 @@ End Property
 
 Public Sub SetIndex(ByVal Value As Long)
     mIndex = Value
-    mCore.Name = mOwner.Core.Name & ".Page" & CStr(Value)
 End Sub
 
 Public Property Get Caption() As String
@@ -101,6 +139,9 @@ End Property
 
 Public Property Get Name() As String
     Name = mCore.Name
+End Property
+Public Property Let Name(ByVal Value As String)
+    mCore.Name = Value
 End Property
 
 Public Property Get Left() As Single
@@ -132,18 +173,27 @@ Public Property Let Height(ByVal Value As Single)
 End Property
 
 Public Property Get Visible() As Boolean
-    Visible = mCore.Visible
+    Visible = mShown
 End Property
 Public Property Let Visible(ByVal Value As Boolean)
-    mCore.Visible = Value
+    If mShown = Value Then Exit Property
+    mShown = Value
+    mOwner.NotifyPageShown mIndex
 End Property
 
 Public Property Get Enabled() As Boolean
-    Enabled = mCore.Enabled
+    Enabled = mUsable
 End Property
 Public Property Let Enabled(ByVal Value As Boolean)
-    mCore.Enabled = Value
+    mUsable = Value
+    mOwner.NotifyPageChanged
 End Property
+
+' What the control shows of the page: only the selected page is on screen.
+Friend Sub Follow(ByVal OnScreen As Boolean, ByVal OwnerEnabled As Boolean)
+    mCore.Visible = OnScreen
+    mCore.Enabled = OwnerEnabled And mUsable
+End Sub
 
 Public Function Diagnostics() As String
     Diagnostics = _
@@ -155,6 +205,11 @@ Public Function Diagnostics() As String
 End Function
 
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button = OX_BUTTON_LEFT And mScroller.Holds(X, Y) Then
+        mPressOnBar = True
+        If mScroller.AskPress(X, Y) Then DoScroll
+        Exit Sub
+    End If
     If mOwner Is Nothing Then Exit Sub
     Dim OwnerControl As IOxControl, OwnerCore As OxControlCore
     Set OwnerControl = mOwner
@@ -163,6 +218,11 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressOnBar And Button = OX_BUTTON_LEFT Then
+        mPressOnBar = False
+        mScroller.Release
+        Exit Sub
+    End If
     If mOwner Is Nothing Then Exit Sub
     Dim OwnerControl As IOxControl, OwnerCore As OxControlCore
     Set OwnerControl = mOwner
@@ -171,6 +231,9 @@ Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressOnBar Then
+        If mScroller.AskDrag(X, Y) Then DoScroll
+    End If
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
@@ -305,6 +368,12 @@ Private Sub IOxControlContainer_UnregisterControl(ByVal Control As IOxControl)
     UnregisterControl Control
 End Sub
 
+Private Sub IOxControlContainer_ShowControl(ByVal Control As IOxControl)
+    PlaceClient
+    If mScroller.AskView(Control.Core.Left, Control.Core.Top, Control.Core.Width, Control.Core.Height) Then DoScroll
+    mCore.ShowInContainers
+End Sub
+
 Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
     ' Only the selected page is on screen.
     If Selected Then
@@ -340,4 +409,196 @@ End Function
 
 Private Function IOxControlHost_RaisesEvents() As Boolean
     IOxControlHost_RaisesEvents = mCore.PassRaisesEvents()
+End Function
+
+Public Property Get Tag() As String
+    Tag = mTag
+End Property
+Public Property Let Tag(ByVal Value As String)
+    mTag = Value
+End Property
+
+Public Property Get ControlTipText() As String
+    ControlTipText = mControlTipText
+End Property
+Public Property Let ControlTipText(ByVal Value As String)
+    mControlTipText = Value
+End Property
+
+Public Property Get Accelerator() As String
+    Accelerator = mAccelerator
+End Property
+Public Property Let Accelerator(ByVal Value As String)
+    mAccelerator = VBA.Left$(Value, 1)
+End Property
+
+Public Property Get Parent() As Object
+    Set Parent = mOwner
+End Property
+
+Public Property Get InsideWidth() As Single
+    PlaceClient
+    InsideWidth = mCore.ChildClipWidth
+End Property
+
+Public Property Get InsideHeight() As Single
+    PlaceClient
+    InsideHeight = mCore.ChildClipHeight
+End Property
+
+Public Property Get ActiveControl() As Object
+    If Len(mOwner.Core.ActiveChild) = 0 Then Exit Property
+    If mControls.Contains(mOwner.Core.ActiveChild) Then Set ActiveControl = mControls.Item(mOwner.Core.ActiveChild)
+End Property
+
+Public Sub Repaint()
+    mCore.MarkDirty
+End Sub
+
+Public Property Get Cycle() As Long
+    Cycle = mCycle
+End Property
+Public Property Let Cycle(ByVal Value As Long)
+    mCycle = Value
+End Property
+
+Public Property Get TransitionEffect() As Long
+    TransitionEffect = mTransitionEffect
+End Property
+Public Property Let TransitionEffect(ByVal Value As Long)
+    mTransitionEffect = Value
+End Property
+
+Public Property Get TransitionPeriod() As Long
+    TransitionPeriod = mTransitionPeriod
+End Property
+Public Property Let TransitionPeriod(ByVal Value As Long)
+    mTransitionPeriod = Value
+End Property
+
+Public Property Get Picture() As Variant
+    Set Picture = mCore.Picture
+End Property
+Public Property Let Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+Public Property Set Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+
+Public Property Get PictureSizeMode() As Long
+    PictureSizeMode = mCore.PictureSizeMode
+End Property
+Public Property Let PictureSizeMode(ByVal Value As Long)
+    mCore.PictureSizeMode = Value
+End Property
+
+Public Property Get PictureAlignment() As Long
+    PictureAlignment = mCore.PictureAlignment
+End Property
+Public Property Let PictureAlignment(ByVal Value As Long)
+    mCore.PictureAlignment = Value
+End Property
+
+Public Property Get PictureTiling() As Boolean
+    PictureTiling = mCore.PictureTiling
+End Property
+Public Property Let PictureTiling(ByVal Value As Boolean)
+    mCore.PictureTiling = Value
+End Property
+
+' --- Scrolling ---
+Public Property Get KeepScrollBarsVisible() As fmScrollBars
+    KeepScrollBarsVisible = mScroller.Keep
+End Property
+Public Property Let KeepScrollBarsVisible(ByVal Value As fmScrollBars)
+    mScroller.Keep = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollBars() As fmScrollBars
+    ScrollBars = mScroller.Bars
+End Property
+Public Property Let ScrollBars(ByVal Value As fmScrollBars)
+    mScroller.Bars = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get VerticalScrollBarSide() As fmVerticalScrollBarSide
+    VerticalScrollBarSide = mScroller.Side
+End Property
+Public Property Let VerticalScrollBarSide(ByVal Value As fmVerticalScrollBarSide)
+    mScroller.Side = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollHeight() As Single
+    ScrollHeight = mScroller.ContentHeight
+End Property
+Public Property Let ScrollHeight(ByVal Value As Single)
+    mScroller.ContentHeight = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollWidth() As Single
+    ScrollWidth = mScroller.ContentWidth
+End Property
+Public Property Let ScrollWidth(ByVal Value As Single)
+    mScroller.ContentWidth = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollLeft() As Single
+    ScrollLeft = mScroller.Left
+End Property
+Public Property Let ScrollLeft(ByVal Value As Single)
+    PlaceClient
+    If mScroller.AskPosition(Value, mScroller.Top, fmScrollActionPropertyChange) Then DoScroll
+End Property
+
+Public Property Get ScrollTop() As Single
+    ScrollTop = mScroller.Top
+End Property
+Public Property Let ScrollTop(ByVal Value As Single)
+    PlaceClient
+    If mScroller.AskPosition(mScroller.Left, Value, fmScrollActionPropertyChange) Then DoScroll
+End Property
+
+Public Sub Scroll(Optional ByVal ActionX As Variant, Optional ByVal ActionY As Variant)
+    If IsMissing(ActionX) Then ActionX = 0
+    If IsMissing(ActionY) Then ActionY = 0
+    PlaceClient
+    If mScroller.AskAction(CLng(ActionX), CLng(ActionY)) Then DoScroll
+End Sub
+
+' Moves by what was asked for, or by what the Scroll event makes of it.
+Private Sub DoScroll()
+    Dim ActualX As ReturnSingle, ActualY As ReturnSingle
+    Set ActualX = New ReturnSingle
+    Set ActualY = New ReturnSingle
+    ActualX.Value = mScroller.RequestX
+    ActualY.Value = mScroller.RequestY
+    If mCore.PassRaisesEvents() Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, ActualX.Value, ActualY.Value, ActualX, ActualY)
+    mScroller.MoveBy ActualX.Value, ActualY.Value
+    mCore.MarkDirty
+End Sub
+
+Public Property Get CanUndo() As Boolean
+    CanUndo = False
+End Property
+
+Public Property Get CanRedo() As Boolean
+    CanRedo = False
+End Property
+
+Public Property Get CanPaste() As Boolean
+    CanPaste = False
+End Property
+
+Public Function UndoAction() As Boolean
+    UndoAction = False
+End Function
+
+Public Function RedoAction() As Boolean
+    RedoAction = False
 End Function

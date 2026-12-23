@@ -18,6 +18,7 @@ Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boole
 ' The host's cells for RowSource and ControlSource. The handler sets Done when it could.
 Public Event ReadCells(ByVal Address As String, ByRef Value As Variant, ByRef Done As Boolean)
 Public Event WriteCells(ByVal Address As String, ByVal Value As Variant, ByRef Done As Boolean)
+Public Event Scroll(ByVal ActionX As fmScrollAction, ByVal ActionY As fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As ReturnSingle, ByVal ActualDy As ReturnSingle)
 
 Friend Sub OnClick()
     RaiseEvent Click
@@ -99,12 +100,28 @@ Private mSuspendDepth As Long
 ' STALE_BASE_SENTINEL (surface.rs). See RENDERING_ARCHITECTURE.md §16.
 Private Const OX_STALE_SENTINEL As String = "STALE"
 
+' The scroll bars, over all controls but the open list. Controls have ids from 1 on, and only 900 to
+' 999 of each thousand are for parts.
+Private Const BARS_NODE As Long = 902
+
 Private mZoom As Long
 Private mBackColor As Long
 Private mPicture As OxPicture
 Private mPictureSizeMode As Long
 Private mPictureAlignment As Long
 Private mPictureTiling As Boolean
+Private mScroller As OxScroller
+Private mEnabled As Boolean
+Private mMousePointer As Long
+Private mBorderColor As Long
+Private mBorderStyle As Long
+Private mSpecialEffect As Long
+
+' Kept for code that reads them back; they change nothing yet.
+Private mForeColor As Long
+Private mFont As Font
+Private mCycle As Long
+Private mDrawBuffer As Long
 Private mInitialized As Boolean
 
 ' The ComboBox whose list is open. The list lies over all controls of the form.
@@ -114,6 +131,13 @@ Private Sub Class_Initialize()
     mZoom = 100
     mBackColor = &H8000000F
     mPictureAlignment = 2
+    Set mScroller = New OxScroller
+    mEnabled = True
+    mBorderColor = &H80000012
+    mForeColor = &H80000012
+    Set mFont = New Font
+    mFont.HoldAsForm
+    mDrawBuffer = 32000
     mInitialized = False
     mWidth = 240
     mHeight = 180
@@ -261,20 +285,38 @@ Public Function BuildScenePatch( _
         Set Control = mControls.Item(I)
         Builder.AddChild Control.Core.NodeId
     Next I
+    mScroller.Place mWidth, mHeight
+    If mScroller.ShowsHorizontal Or mScroller.ShowsVertical Then Builder.AddChild BARS_NODE
     If Not mOpenList Is Nothing Then Builder.AddChild mOpenList.ListNodeId
     Builder.FillRect 0, 0, mWidth, mHeight, OxThemeSceneColor(mBackColor), 255
     If Not mPicture Is Nothing Then
         OxPaintPicture Builder, mPicture, 0, 0, mWidth, mHeight, mPictureSizeMode, mPictureAlignment, mPictureTiling
     End If
+    PaintEdge Builder
     Builder.CloseNode
 
     ' Measure every caption in ONE batched crossing, then lay out + paint each control.
     EmitControls mControls, Builder, Surface
+    If mScroller.ShowsHorizontal Or mScroller.ShowsVertical Then
+        Builder.OpenNode BARS_NODE, True, 0, 1999999999, 0, 0, mWidth, mHeight, True
+        mScroller.Paint Builder, 0, 0
+        Builder.CloseNode
+    End If
     If Not mOpenList Is Nothing Then mOpenList.PaintList Builder, mWidth, mHeight
 
     BuildScenePatch = Builder.ToPatchJson()
     OxProfileMark "vba_after_build_full_patch"
 End Function
+
+Private Sub PaintEdge(ByVal Builder As OxSceneBuilder)
+    Dim EdgeName As String
+    EdgeName = OxThemeEdgeName(mSpecialEffect)
+    If Len(EdgeName) > 0 Then
+        Builder.DrawEdge 0, 0, mWidth, mHeight, EdgeName, OxThemeEdgeLight(), OxThemeEdgeShadow()
+    ElseIf mBorderStyle = fmBorderStyleSingle Then
+        Builder.StrokeRect 0, 0, mWidth, mHeight, OxThemeSceneColor(mBorderColor), 255, 0.75
+    End If
+End Sub
 
 ' Emit a set of controls into the builder in two passes that share one batched text-measure
 ' crossing (oxforms-98v). Pass 1 (MeasureControls) crosses CalcForms.Surface.MeasureBatch ONCE
@@ -421,7 +463,7 @@ Private Sub PaintControls(ByVal List As Object, ByVal Builder As OxSceneBuilder)
                 OxCaptionSize Control.Core, 1000000, TextWidth, TextHeight
                 Control.Core.SetAutoSizeBounds TextWidth + 8, TextHeight + 6
             End If
-            Control.Core.SetRenderOffset 0, 0
+            Control.Core.SetRenderOffset -mScroller.Left, -mScroller.Top
         End If
         Control.Render Builder
 
@@ -655,6 +697,11 @@ Private Sub IOxControlContainer_RegisterControl(ByVal Control As IOxControl)
     RegisterControl Control
 End Sub
 
+Private Sub IOxControlContainer_ShowControl(ByVal Control As IOxControl)
+    mScroller.Place mWidth, mHeight
+    If mScroller.AskView(Control.Core.Left, Control.Core.Top, Control.Core.Width, Control.Core.Height) Then DoScroll
+End Sub
+
 Private Sub IOxControlContainer_UnregisterControl(ByVal Control As IOxControl)
     UnregisterControl Control
 End Sub
@@ -753,3 +800,204 @@ Public Property Let PictureTiling(ByVal Value As Boolean)
     mPictureTiling = Value
     mStructureDirty = True
 End Property
+
+' --- The mouse on the form's own scroll bars ---
+Friend Function BarHolds(ByVal X As Single, ByVal Y As Single) As Boolean
+    BarHolds = mScroller.Holds(X, Y)
+End Function
+
+Friend Sub PressBar(ByVal X As Single, ByVal Y As Single)
+    If mScroller.AskPress(X, Y) Then DoScroll
+End Sub
+
+Friend Sub DragBar(ByVal X As Single, ByVal Y As Single)
+    If mScroller.AskDrag(X, Y) Then DoScroll
+End Sub
+
+Friend Sub ReleaseBar()
+    mScroller.Release
+End Sub
+
+' --- Properties of the form ---
+' What the borders and the scroll bars leave for the controls.
+Public Property Get ViewWidth() As Single
+    mScroller.Place mWidth, mHeight
+    ViewWidth = mScroller.ViewWidth
+End Property
+
+Public Property Get ViewHeight() As Single
+    mScroller.Place mWidth, mHeight
+    ViewHeight = mScroller.ViewHeight
+End Property
+
+Public Property Get Enabled() As Boolean
+    Enabled = mEnabled
+End Property
+Public Property Let Enabled(ByVal Value As Boolean)
+    mEnabled = Value
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mMousePointer
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mMousePointer = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mForeColor
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mForeColor = Value
+End Property
+
+Public Property Get Font() As Font
+    Set Font = mFont
+End Property
+Public Property Set Font(ByVal Value As Font)
+    mFont.Assign Value
+End Property
+
+Public Property Get BorderColor() As Long
+    BorderColor = mBorderColor
+End Property
+Public Property Let BorderColor(ByVal Value As Long)
+    mBorderColor = Value
+    mStructureDirty = True
+End Property
+
+' A border and a special effect exclude each other: setting one takes the other away.
+Public Property Get BorderStyle() As fmBorderStyle
+    BorderStyle = mBorderStyle
+End Property
+Public Property Let BorderStyle(ByVal Value As fmBorderStyle)
+    If Value < 0 Or Value > 1 Then Err.Raise 380, "CalcForms", "Could not set the BorderStyle property. Invalid property value."
+    mBorderStyle = Value
+    If Value <> 0 Then mSpecialEffect = 0
+    mStructureDirty = True
+End Property
+
+Public Property Get SpecialEffect() As fmSpecialEffect
+    SpecialEffect = mSpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
+    Select Case Value
+        Case 0, 1, 2, 3, 6
+        Case Else: Err.Raise 380, "CalcForms", "Could not set the SpecialEffect property. Invalid property value."
+    End Select
+    mSpecialEffect = Value
+    If Value <> 0 Then mBorderStyle = 0
+    mStructureDirty = True
+End Property
+
+Public Property Get Cycle() As Long
+    Cycle = mCycle
+End Property
+Public Property Let Cycle(ByVal Value As Long)
+    mCycle = Value
+End Property
+
+Public Property Get DrawBuffer() As Long
+    DrawBuffer = mDrawBuffer
+End Property
+Public Property Let DrawBuffer(ByVal Value As Long)
+    If Value < 16000 Or Value > 1048576 Then Err.Raise 380, "CalcForms", "Could not set the DrawBuffer property. Invalid property value."
+    mDrawBuffer = Value
+End Property
+
+' --- Scrolling ---
+Public Property Get KeepScrollBarsVisible() As fmScrollBars
+    KeepScrollBarsVisible = mScroller.Keep
+End Property
+Public Property Let KeepScrollBarsVisible(ByVal Value As fmScrollBars)
+    mScroller.Keep = Value
+    mStructureDirty = True
+End Property
+
+Public Property Get ScrollBars() As fmScrollBars
+    ScrollBars = mScroller.Bars
+End Property
+Public Property Let ScrollBars(ByVal Value As fmScrollBars)
+    mScroller.Bars = Value
+    mStructureDirty = True
+End Property
+
+Public Property Get VerticalScrollBarSide() As fmVerticalScrollBarSide
+    VerticalScrollBarSide = mScroller.Side
+End Property
+Public Property Let VerticalScrollBarSide(ByVal Value As fmVerticalScrollBarSide)
+    mScroller.Side = Value
+    mStructureDirty = True
+End Property
+
+Public Property Get ScrollHeight() As Single
+    ScrollHeight = mScroller.ContentHeight
+End Property
+Public Property Let ScrollHeight(ByVal Value As Single)
+    mScroller.ContentHeight = Value
+    mStructureDirty = True
+End Property
+
+Public Property Get ScrollWidth() As Single
+    ScrollWidth = mScroller.ContentWidth
+End Property
+Public Property Let ScrollWidth(ByVal Value As Single)
+    mScroller.ContentWidth = Value
+    mStructureDirty = True
+End Property
+
+Public Property Get ScrollLeft() As Single
+    ScrollLeft = mScroller.Left
+End Property
+Public Property Let ScrollLeft(ByVal Value As Single)
+    mScroller.Place mWidth, mHeight
+    If mScroller.AskPosition(Value, mScroller.Top, fmScrollActionPropertyChange) Then DoScroll
+End Property
+
+Public Property Get ScrollTop() As Single
+    ScrollTop = mScroller.Top
+End Property
+Public Property Let ScrollTop(ByVal Value As Single)
+    mScroller.Place mWidth, mHeight
+    If mScroller.AskPosition(mScroller.Left, Value, fmScrollActionPropertyChange) Then DoScroll
+End Property
+
+Public Sub Scroll(Optional ByVal ActionX As Variant, Optional ByVal ActionY As Variant)
+    If IsMissing(ActionX) Then ActionX = 0
+    If IsMissing(ActionY) Then ActionY = 0
+    mScroller.Place mWidth, mHeight
+    If mScroller.AskAction(CLng(ActionX), CLng(ActionY)) Then DoScroll
+End Sub
+
+' Moves by what was asked for, or by what the Scroll event makes of it.
+Private Sub DoScroll()
+    Dim ActualX As ReturnSingle, ActualY As ReturnSingle
+    Set ActualX = New ReturnSingle
+    Set ActualY = New ReturnSingle
+    ActualX.Value = mScroller.RequestX
+    ActualY.Value = mScroller.RequestY
+    If mInitialized Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, ActualX.Value, ActualY.Value, ActualX, ActualY)
+    mScroller.MoveBy ActualX.Value, ActualY.Value
+    mStructureDirty = True
+    mInteractionRevision = mInteractionRevision + 1
+End Sub
+
+Public Property Get CanUndo() As Boolean
+    CanUndo = False
+End Property
+
+Public Property Get CanRedo() As Boolean
+    CanRedo = False
+End Property
+
+Public Property Get CanPaste() As Boolean
+    CanPaste = False
+End Property
+
+Public Function UndoAction() As Boolean
+    UndoAction = False
+End Function
+
+Public Function RedoAction() As Boolean
+    RedoAction = False
+End Function

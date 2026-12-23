@@ -36,6 +36,7 @@ Private mForm As UserForm
 ' The same form, for its FocusRequested event. CalcVBA cannot call a Friend member (OnMouseDown)
 ' through a WithEvents variable: error 438.
 Private WithEvents mFormEvents As UserForm
+Private mBarPress As Boolean       ' the form's own scroll bar has the press
 Private mCaptureName As String    ' control holding the mouse capture ("" = none)
 Private mOtherName As String ' has the press of another button
 Private mFormPress As Integer      ' the press began on the form itself: 1, 2 for a second click, else 0
@@ -103,6 +104,7 @@ End Sub
 Public Sub Init(ByVal Form As UserForm)
     Set mForm = Form
     Set mFormEvents = Form
+    mBarPress = False
     mCaptureName = ""
     mFormPress = 0
     mPressedName = ""
@@ -245,6 +247,8 @@ Public Function Dispatch( _
     Dim PreviousEffects As String
     PreviousEffects = BeginEffectLog()
     EnsureInteractionIndex
+    ' A disabled form takes no input. A drag of its scroll bar goes on.
+    If Not mForm.Enabled And Kind <> "show" And Not mBarPress Then Kind = ""
     Select Case Kind
         Case "show"
             PrepareShownControls mForm.Controls
@@ -303,6 +307,13 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     Dim Hit As IOxControl
     Set Hit = HitTest(X, Y)
     CloseListUnlessHit Hit
+    If OnFormBar(X, Y) Then
+        If Button <> OX_BUTTON_LEFT Then Exit Sub
+        mBarPress = True
+        mForm.PressBar X, Y
+        Repaint
+        Exit Sub
+    End If
     If Button <> OX_BUTTON_LEFT Then
         PressOther Hit, X, Y, Button, Shift
         Exit Sub
@@ -351,10 +362,20 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     End If
 End Sub
 
+' The form's own scroll bars lie over its controls, but under an open list.
+Private Function OnFormBar(ByVal X As Long, ByVal Y As Long) As Boolean
+    If Not mForm.BarHolds(X, Y) Then Exit Function
+    If Not mForm.OpenList Is Nothing Then
+        If mForm.OpenList.ListHolds(X, Y) Then Exit Function
+    End If
+    OnFormBar = True
+End Function
+
 Private Function PressTakesFocus(ByVal Hit As IOxControl) As Boolean
     PressTakesFocus = True
     If Hit.Core.Focusable And Hit.Core.TakeFocusOnClick And Hit.Core.Name <> mFocusName Then
-        PressTakesFocus = TransferFocusTo(Hit.Core.Name)
+        ' The press goes on where it is: nothing scrolls away under the mouse.
+        PressTakesFocus = TransferFocusTo(Hit.Core.Name, False)
         If Not PressTakesFocus Then Repaint
     ElseIf mFocusClient And Hit.Core.Name = mFocusName Then
         SetFocusPart False
@@ -400,6 +421,17 @@ End Sub
 
 Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
     Dim Target As IOxControl
+    If mBarPress Then
+        mForm.DragBar X, Y
+        Repaint
+        Exit Sub
+    End If
+    If Len(mCaptureName) = 0 And mFormPress = 0 Then
+        If OnFormBar(X, Y) Then
+            ResolvePointerTarget Nothing
+            Exit Sub
+        End If
+    End If
     If Len(mCaptureName) > 0 Then
         Set Target = mForm.ControlByName(mCaptureName)
     ElseIf mFormPress = 0 Then
@@ -421,6 +453,11 @@ End Sub
 Private Sub ReduceMouseUp(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
     If Button <> OX_BUTTON_LEFT Then
         ReleaseOther X, Y, Button, Shift
+        Exit Sub
+    End If
+    If mBarPress Then
+        mBarPress = False
+        mForm.ReleaseBar
         Exit Sub
     End If
 
@@ -477,6 +514,7 @@ Public Function DispatchKey(ByVal Kind As String, ByVal KeyCode As Integer, ByVa
     OxProfileMark "vba_dispatchkey_start"
     EnsureInteractionIndex
     OxProfileMark "vba_after_interaction_index"
+    If Not mForm.Enabled Then Kind = ""
     Select Case Kind
         Case "keydown"
             ReduceKeyDown KeyCode, Shift
@@ -1068,11 +1106,12 @@ Private Sub ResolvePointerTarget(ByVal Control As IOxControl)
     If Control Is Nothing Then
         mHoverName = ""
         mCursorTargetName = ""
-        mCursorPointer = 0
+        mCursorPointer = mForm.MousePointer
     Else
         mHoverName = Control.Core.Name
         mCursorTargetName = Control.Core.Name
         mCursorPointer = Control.Core.MousePointer
+        If mCursorPointer = 0 Then mCursorPointer = mForm.MousePointer
     End If
 End Sub
 
@@ -1171,6 +1210,10 @@ Public Function DispatchChar(ByVal Text As String) As String
     Dim PreviousEffects As String
     PreviousEffects = BeginEffectLog()
     EnsureInteractionIndex
+    If Not mForm.Enabled Then
+        DispatchChar = EndEffectLog(PreviousEffects)
+        Exit Function
+    End If
     If mSwallowNextChar Then
         mSwallowNextChar = False
         Emit "char-swallowed"
@@ -1302,7 +1345,7 @@ End Sub
 '   stays the container's active one, its update comes after the move, and it exits when the focus
 '   next comes into the container elsewhere.
 ' - Entering raises Enter on each container on the way in, then on the control.
-Private Function TransferFocusTo(ByVal NewName As String) As Boolean
+Private Function TransferFocusTo(ByVal NewName As String, Optional ByVal Scrolls As Boolean = True) As Boolean
     Dim OldPath As Collection, NewPath As Collection
     Dim Common As Long, I As Long
     Dim Control As IOxControl, Losing As IOxControl, UpdateLater As Boolean
@@ -1327,6 +1370,10 @@ Private Function TransferFocusTo(ByVal NewName As String) As Boolean
 
     mFocusName = NewName
     mFocusClient = False
+    If Scrolls And NewPath.Count > 0 Then
+        Set Control = NewPath.Item(NewPath.Count)
+        Control.Core.ShowInContainers
+    End If
     If Common = NewPath.Count And Common > 0 Then SetFocusPart False
     For I = Common + 1 To NewPath.Count
         Set Control = NewPath.Item(I)

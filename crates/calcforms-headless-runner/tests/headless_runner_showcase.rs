@@ -34,7 +34,7 @@ fn runner_attaches_renders_and_records_trace_rows() {
     runner.render().expect("initial render");
     let snap = runner.snapshot().expect("snapshot");
     assert_eq!(
-        snap.node_count, 33,
+        snap.node_count, 34,
         "root plus controls, Frame client, ListBox rows, container children and text/selection nodes of TextBox and ComboBox"
     );
 
@@ -106,7 +106,7 @@ fn runner_attaches_renders_and_records_trace_rows() {
         ) && accessibility.contains(
             "role=multipage;name=ModePages;value=First;enabled=True;visible=True;focused=False"
         ) && accessibility.contains(
-            "role=page;name=ModePages.Page0;value=First;enabled=True;visible=True"
+            "role=page;name=First;value=First;enabled=True;visible=True"
         ),
         "showcase should expose a representative accessibility snapshot: {accessibility}"
     );

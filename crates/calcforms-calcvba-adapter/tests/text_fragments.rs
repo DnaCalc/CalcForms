@@ -490,6 +490,7 @@ Public Sub Build()
     F.Width = 180
     F.Height = 100
     Set T = F.Controls.Add("Forms.TabStrip.1", "Tabs")
+    T.Tabs.Clear
     T.Left = 12
     T.Top = 12
     T.Width = 160
@@ -594,6 +595,7 @@ Public Sub Build()
     F.Width = 200
     F.Height = 180
     Set M = F.Controls.Add("Forms.MultiPage.1", "Pages")
+    M.Pages.Clear
     M.Left = 12
     M.Top = 12
     M.Width = 162
@@ -633,7 +635,7 @@ End Sub
     let scene = surface.snapshot().unwrap().scene.unwrap();
     let parent = scene.get(NodeId(1)).unwrap();
     assert_eq!(parent.clip, Some(parent.bounds));
-    let page = scene.get(NodeId(2)).unwrap();
+    let page = scene.get(NodeId(4)).unwrap();
     let clip = page.clip.unwrap();
     assert_eq!(
         (clip.x, clip.y, clip.w, clip.h),
@@ -658,15 +660,15 @@ End Sub
         captions.iter().all(|p| p.0.y < clip.y),
         "header paint is outside the page's child clip"
     );
-    let child = scene.get(NodeId(4)).unwrap();
+    let child = scene.get(NodeId(6)).unwrap();
     assert_eq!((child.bounds.x, child.bounds.y), (18.5, 33.75));
-    assert!(scene.get(NodeId(5)).is_none());
+    assert!(scene.get(NodeId(7)).is_none());
     call("ChooseSecond");
     call("RenderOnce");
     let scene = surface.snapshot().unwrap().scene.unwrap();
-    assert!(scene.get(NodeId(4)).is_none());
-    assert_eq!(scene.get(NodeId(3)).unwrap().clip, Some(clip));
-    assert!(scene.get(NodeId(5)).is_some());
+    assert!(scene.get(NodeId(6)).is_none());
+    assert_eq!(scene.get(NodeId(5)).unwrap().clip, Some(clip));
+    assert!(scene.get(NodeId(7)).is_some());
 }
 
 #[test]

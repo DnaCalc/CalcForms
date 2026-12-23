@@ -637,7 +637,7 @@ Public Function CapabilityDescriptor() As String
         ";cursor=" & CStr(mMousePointer)
 End Function
 
-Private Function KindName() As String
+Friend Function KindName() As String
     Select Case mKind
         Case oxControlLabel
             KindName = "Label"
@@ -1169,6 +1169,14 @@ Friend Sub PassInvalidated(ByVal Child As IOxControl)
     Else
         mHost.OnControlInvalidated Child
     End If
+End Sub
+
+' Every container around the control scrolls so far that it is in view.
+Friend Sub ShowInContainers()
+    Dim Owner As IOxControlContainer
+    If mHost Is Nothing Then Exit Sub
+    Set Owner = mHost
+    Owner.ShowControl mOwner
 End Sub
 
 ' The SetFocus method of every control.

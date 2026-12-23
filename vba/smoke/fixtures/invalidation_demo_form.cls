@@ -75,5 +75,10 @@ End Sub
 ' Controls.Add.) The returned control is intentionally ignored.
 Public Sub TryAddUnsupportedControls()
     Dim Bogus As IOxControl
+    On Error Resume Next
     Set Bogus = mForm.Controls.Add("Forms.Bogus.1", "bogus")
+    If Err.Number <> -2147221005 Then
+        On Error GoTo 0
+        Err.Raise 5, , "An unknown class must be refused"
+    End If
 End Sub

@@ -28,13 +28,18 @@ End Sub
 
 ' Forms 2.0 Controls.Add: create the control for the ProgID ("Forms.Label.1", etc.),
 ' register it on the owning form, track it by Name, and return it.
-Public Function Add(ByVal ProgId As String, ByVal Name As String) As IOxControl
+' Without a name it takes the first free one of its kind, such as Label1. A new MultiPage has two
+' pages and a new TabStrip two tabs.
+Public Function Add(ByVal ProgId As String, Optional ByVal Name As Variant, Optional ByVal Visible As Variant) As IOxControl
     Dim Control As IOxControl
-    Set Control = OxCreateControl(ProgId, Name)
-    ' Unknown ProgID yields Nothing: return it cleanly rather than registering / tracking a
-    ' Nothing (which would crash in RegisterControl). (Real MSForms raises on a bad ProgID;
-    ' a precise Err.Raise is future work once CalcVBA error handling is proven.)
-    If Control Is Nothing Then Exit Function
+    If IsMissing(Name) Then Name = ""
+    Set Control = OxCreateControl(ProgId, CStr(Name))
+    If Control Is Nothing Then Err.Raise -2147221005, "CalcForms", "Invalid class string"
+    If Len(Name) = 0 Then
+        Name = FreeName(Control.Core.KindName())
+        Control.Core.Name = Name
+    End If
+    If Not IsMissing(Visible) Then Control.Core.Visible = CBool(Visible)
     ' Native FM20 gives an Image no TabIndex, so it takes no slot in the sequence (measured,
     ' oxforms-jbjp.131): Frame 0, Image -, SpinButton 1, ScrollBar 2, TabStrip 3, MultiPage 4.
     If Control.Core.Kind <> oxControlImage Then
@@ -46,7 +51,26 @@ Public Function Add(ByVal ProgId As String, ByVal Name As String) As IOxControl
     If Control.Core.Kind = oxControlOptionButton Then
         Set Control.Core.PeerControls = Me
     End If
+    Dim Book As MultiPage, Strip As TabStrip
+    Select Case Control.Core.Kind
+        Case oxControlMultiPage
+            Set Book = Control
+            Book.Pages.Add
+            Book.Pages.Add
+        Case oxControlTabStrip
+            Set Strip = Control
+            Strip.Tabs.Add
+            Strip.Tabs.Add
+    End Select
     Set Add = Control
+End Function
+
+Private Function FreeName(ByVal Kind As String) As String
+    Dim Number As Long
+    Do
+        Number = Number + 1
+        FreeName = Kind & Number
+    Loop While Contains(FreeName)
 End Function
 
 ' Move Moving to position NewIndex among the tab-slot controls of this container and renumber all of
@@ -96,7 +120,7 @@ End Function
 ' collection such as Pages, after that owner has already assigned identity/binding.
 Public Sub AddExisting(ByVal Control As IOxControl, ByVal Name As String)
     If Control Is Nothing Then Exit Sub
-    mItems.Add Control, Name
+    If Len(Name) = 0 Then mItems.Add Control Else mItems.Add Control, Name
 End Sub
 
 ' Forms 2.0 Controls.Remove by control name. The current representative slice removes by name;

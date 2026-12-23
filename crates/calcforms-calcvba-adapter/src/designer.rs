@@ -177,6 +177,9 @@ pub struct PersistedControl {
 pub struct PersistedPage {
     pub name: String,
     pub caption: String,
+    pub picture: Option<Vec<u8>>,
+    /// As [`PersistedControl::properties`].
+    pub properties: Vec<(&'static str, String)>,
 }
 
 impl PersistedControl {
@@ -333,7 +336,7 @@ pub(crate) struct SavedForm {
     pub controls: Vec<PersistedControl>,
     pub back_color: Option<u32>,
     pub picture: Option<Vec<u8>>,
-    /// How the form shows its picture, as [`PersistedControl::properties`].
+    /// The form's other properties, as [`PersistedControl::properties`].
     pub properties: Vec<(&'static str, String)>,
     /// The form's own properties that the VBA library does not have yet.
     pub omitted: Vec<&'static str>,
@@ -365,11 +368,42 @@ pub(crate) fn read(frx: &[u8]) -> Result<SavedForm> {
             }
         }
     }
+    let mut properties = form.properties;
+    if !form.enabled {
+        properties.push(("Enabled", "False".into()));
+    }
+    for (property, value) in [
+        ("ForeColor", form.fore_color.map(|color| color as i32)),
+        ("BorderColor", form.border_color.map(|color| color as i32)),
+        ("BorderStyle", form.border_style.map(i32::from)),
+        ("SpecialEffect", form.special_effect.map(i32::from)),
+        ("Zoom", form.zoom.map(|zoom| zoom as i32)),
+    ] {
+        if let Some(value) = value {
+            properties.push((property, value.to_string()));
+        }
+    }
+    if let Some(font) = form.font {
+        properties.extend([
+            ("Font.Name", super::office::literal(&font.name)),
+            ("Font.Size", font.size.to_string()),
+        ]);
+        for (property, set) in [
+            ("Font.Bold", font.bold),
+            ("Font.Italic", font.italic),
+            ("Font.Underline", font.underline),
+            ("Font.Strikethrough", font.strikethrough),
+        ] {
+            if set {
+                properties.push((property, "True".into()));
+            }
+        }
+    }
     Ok(SavedForm {
         controls,
         back_color: form.back_color,
         picture: form.picture,
-        properties: form.picture_style,
+        properties,
         omitted: form.omitted,
     })
 }
@@ -819,7 +853,9 @@ struct Container {
     special_effect: Option<u8>,
     font: Option<Font>,
     picture: Option<Vec<u8>>,
-    picture_style: Vec<(&'static str, String)>,
+    /// Of its picture, its scroll bars and the mouse, where they differ from the default.
+    properties: Vec<(&'static str, String)>,
+    zoom: Option<u32>,
     omitted: Vec<&'static str>,
 }
 
@@ -836,6 +872,27 @@ pub fn fit(mode: Option<u8>, alignment: Option<u8>, tiled: bool) -> Vec<(&'stati
     .into_iter()
     .filter_map(|(property, value)| Some((property, value?)))
     .collect()
+}
+
+/// The properties of the scroll bars that the file holds. The position comes last, for it stays within
+/// the size.
+fn scrolling(form: &Record) -> Vec<(&'static str, String)> {
+    let mut properties = Vec::new();
+    if let Some(flags) = form.number(9) {
+        properties.push(("ScrollBars", (flags & 3).to_string()));
+        properties.push(("KeepScrollBarsVisible", (flags >> 2 & 3).to_string()));
+        properties.push(("VerticalScrollBarSide", (flags >> 4 & 1).to_string()));
+    }
+    for (bit, across, down) in [
+        (11, "ScrollWidth", "ScrollHeight"),
+        (12, "ScrollLeft", "ScrollTop"),
+    ] {
+        if let Some(&(x, y)) = form.pairs.get(&bit) {
+            properties.push((across, points(x.max(0)).to_string()));
+            properties.push((down, points(y.max(0)).to_string()));
+        }
+    }
+    properties
 }
 
 /// `fmPicturePosition` for the saved number, which holds two places in a grid of three by three:
@@ -897,9 +954,12 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
         .has(21)
         .then(|| bytes.picture().map(<[u8]>::to_vec))
         .transpose()?;
-    let picture_style = fit(form.small(25), form.small(23), form.has(24));
-    if form.number(9).unwrap_or(0) & 3 != 0 {
-        omitted.push("ScrollBars");
+    let mut properties = fit(form.small(25), form.small(23), form.has(24));
+    properties.extend(scrolling(&form));
+    for (bit, property) in [(8, "MousePointer"), (16, "Cycle")] {
+        if let Some(value) = form.small(bit) {
+            properties.push((property, value.to_string()));
+        }
     }
     // Class table entries describe controls from outside MSForms; their sites are refused below.
     if flags & 1 << 15 == 0 {
@@ -966,7 +1026,8 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
             special_effect: form.small(17),
             font,
             picture,
-            picture_style,
+            properties,
+            zoom: form.number(22),
             omitted,
         },
         sites,
@@ -1040,7 +1101,7 @@ fn container(
                         .ok_or("page is not in its MultiPage")?;
                     let nested = child(storage, path, &site)?;
                     controls[*parent].pages[page].name = site.name;
-                    container(
+                    let own = container(
                         storage,
                         &nested,
                         Some(*parent),
@@ -1048,14 +1109,20 @@ fn container(
                         controls,
                         depth + 1,
                     )?;
+                    let page = &mut controls[*parent].pages[page];
+                    page.picture = own.picture;
+                    page.properties.extend(own.properties);
                 }
                 (18, Some(data)) => {
                     let mut tabs = PersistedControl::new(site.name, ControlKind::TabStrip);
                     embedded(data, &mut tabs)?;
                     let book = &mut controls[*parent];
                     book.value = tabs.value;
+                    book.properties.extend(tabs.properties);
+                    book.omitted.extend(tabs.omitted);
                     for (page, tab) in book.pages.iter_mut().zip(tabs.pages) {
                         page.caption = tab.caption;
+                        page.properties.extend(tab.properties);
                     }
                 }
                 _ => return Err("MultiPage holds something other than its pages".into()),
@@ -1125,7 +1192,7 @@ fn container(
         control.omitted.extend(own.omitted);
         if kind == ControlKind::Frame {
             control.picture = own.picture;
-            control.properties.extend(own.picture_style);
+            control.properties.extend(own.properties);
         } else if own.picture.is_some() {
             control.omitted.push("Picture");
         }
@@ -1312,10 +1379,14 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
                 .map(|tab| PersistedPage {
                     name: names.get(tab).cloned().unwrap_or_default(),
                     caption: captions.get(tab).cloned().unwrap_or_default(),
+                    ..Default::default()
                 })
                 .collect();
             control.value = record.signed(0).unwrap_or(0).to_string();
-            for (bit, property) in [(8, "TabOrientation"), (9, "Style"), (10, "MultiRow")] {
+            if let Some(style) = record.number(9) {
+                control.properties.push(("Style", style.to_string()));
+            }
+            for (bit, property) in [(8, "TabOrientation"), (10, "MultiRow")] {
                 if record.has(bit) {
                     control.omitted.push(property);
                 }
@@ -1383,9 +1454,15 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
     if control.kind == K::TabStrip {
         // Visible and Enabled for each tab.
         let tabs = record.number(22).unwrap_or(0) as usize;
-        for _ in 0..tabs {
-            if bytes.packed(4)? & 3 != 3 {
-                control.omitted.push("Tab.Visible or Tab.Enabled");
+        for tab in 0..tabs {
+            let flags = bytes.packed(4)?;
+            let Some(page) = control.pages.get_mut(tab) else {
+                continue;
+            };
+            for (bit, property) in [(0, "Visible"), (1, "Enabled")] {
+                if flags & 1 << bit == 0 {
+                    page.properties.push((property, "False".into()));
+                }
             }
         }
     }

@@ -97,6 +97,16 @@ fn prepare_session(
                 "vba/calcforms/ReturnInteger.cls",
             ),
             module_unit(
+                "ReturnSingle",
+                ModuleKind::Class,
+                "vba/calcforms/ReturnSingle.cls",
+            ),
+            module_unit(
+                "OxScroller",
+                ModuleKind::Class,
+                "vba/calcforms/OxScroller.cls",
+            ),
+            module_unit(
                 "ReturnBoolean",
                 ModuleKind::Class,
                 "vba/calcforms/ReturnBoolean.cls",
@@ -809,11 +819,10 @@ fn suspend_resume_dedup_emits_one_incremental_node_per_changed_control() {
     );
 }
 
-/// oxforms-fek: Forms 2.0 `Controls.Add` of an unknown ProgID must return Nothing WITHOUT
-/// crashing and must register no phantom control. The VBA probe call succeeding (no invoke
-/// error) proves no crash; the unchanged node count proves nothing was added.
+/// oxforms-fek: `Controls.Add` of an unknown ProgID raises "Invalid class string" and registers no
+/// phantom control.
 #[test]
-fn controls_add_unsupported_progid_returns_nothing_without_crashing() {
+fn controls_add_unsupported_progid_raises_and_adds_nothing() {
     let projection = Arc::new(PortableComProjection::new());
     let surface = Arc::new(SurfaceFactory::with_shaper(Arc::new(StubShaper)));
     register_surface(&projection, surface.clone());
@@ -844,14 +853,12 @@ fn controls_add_unsupported_progid_returns_nothing_without_crashing() {
         "InvalidationDemoForm renders a root + two labels"
     );
 
-    // An unknown ProgID: this call must NOT error (a Nothing dereference in RegisterControl
-    // would surface as an invoke failure here).
     call(&mut session, "TryAddUnsupportedControls");
     call(&mut session, "RenderOnce");
     assert_eq!(
         node_count(&surface),
         before,
-        "an unsupported Controls.Add returns Nothing and registers no phantom control"
+        "an unsupported Controls.Add registers no phantom control"
     );
 }
 

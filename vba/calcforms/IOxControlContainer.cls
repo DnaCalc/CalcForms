@@ -8,3 +8,7 @@ End Sub
 
 Public Sub UnregisterControl(ByVal Control As IOxControl)
 End Sub
+
+' Scrolls so far that the control is in view.
+Public Sub ShowControl(ByVal Control As IOxControl)
+End Sub

@@ -1,0 +1,274 @@
+//! Forms, Frames and MultiPages: their scroll bars, pages and tabs.
+mod common;
+use common::run_class;
+
+const FORM: &str = r#"Option Explicit
+Private WithEvents F As UserForm
+Private R As OxReducer
+Private WithEvents Low As CommandButton
+Private Log As String
+Private Halve As Boolean
+
+Private Sub Low_Click()
+    Log = Log & "low "
+End Sub
+Private Sub F_Scroll(ByVal ActionX As fmScrollAction, ByVal ActionY As fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As ReturnSingle, ByVal ActualDy As ReturnSingle)
+    Log = Log & "scroll" & ActionX & "," & ActionY & ":" & RequestDx & "," & RequestDy & " "
+    If Halve Then ActualDy.Value = RequestDy / 2
+End Sub
+
+Private Sub CalcFormsHostBuild()
+    Set F = New UserForm
+    F.Width = 200
+    F.Height = 100
+    Set Low = F.Controls.Add("Forms.CommandButton.1", "Low")
+    Low.Move 10, 250, 60, 20
+    Set R = New OxReducer
+    R.Init F
+    Log = R.Dispatch("show", 0, 0, 0, 0)
+    F.MarkInitialized
+    F.ScrollTop = 0
+    Log = ""
+End Sub
+Private Sub CalcFormsHostPerformInitialize()
+End Sub
+Private Sub CalcFormsHostRender()
+    F.Render 96, 96
+End Sub
+Private Sub Mouse(ByVal Kind As String, ByVal X As Long, ByVal Y As Long)
+    Dim Ignored As String
+    Ignored = R.Dispatch(Kind, X, Y, 1, 0)
+    F.Render 96, 96
+End Sub
+Private Sub ClickAt(ByVal X As Long, ByVal Y As Long)
+    Mouse "mousedown", X, Y
+    Mouse "mouseup", X, Y
+End Sub
+
+Public Function Whole() As String
+    Whole = F.ViewWidth & "x" & F.ViewHeight & " "
+    F.ScrollBars = fmScrollBarsVertical
+    F.ScrollHeight = 300
+    F.Render 96, 96
+    Whole = Whole & F.ViewWidth & "x" & F.ViewHeight & " | "
+    ClickAt 195, 95
+    ClickAt 195, 70
+    F.Scroll fmScrollActionNoChange, fmScrollActionEnd
+    F.Render 96, 96
+    ClickAt 20, 60
+    Whole = Whole & Log & F.ScrollTop & " | "
+    Log = ""
+    F.ScrollTop = 9999
+    Whole = Whole & "[" & Log & "] "
+    Halve = True
+    F.ScrollTop = 0
+    Whole = Whole & Log & F.ScrollTop
+End Function
+
+' The thumb follows the mouse, also outside the bar, until the button comes up.
+Public Function Dragged() As String
+    F.ScrollBars = fmScrollBarsBoth
+    F.ScrollHeight = 300
+    F.ScrollWidth = 400
+    F.Render 96, 96
+    Mouse "mousedown", 195, 15
+    Mouse "mousemove", 100, 25
+    Mouse "mousemove", 100, 500
+    Mouse "mouseup", 100, 500
+    Mouse "mousemove", 100, 15
+    Dragged = F.ScrollLeft & " " & F.ScrollTop
+End Function
+
+' The focus brings its control into view; a press leaves the form where it is.
+Public Function Focused() As String
+    Dim Ignored As String, First As Object
+    F.ScrollBars = fmScrollBarsVertical
+    F.ScrollHeight = 300
+    Set First = F.Controls.Add("Forms.CommandButton.1", "First")
+    First.Move 10, 90, 60, 20
+    F.Render 96, 96
+    ClickAt 20, 95
+    Focused = R.FocusName & F.ScrollTop
+    Low.SetFocus
+    Focused = Focused & " " & R.FocusName & F.ScrollTop
+End Function
+
+Public Function Inner() As String
+    Dim Box As Frame, Inside As Object, Book As MultiPage, Sheet As Page
+    Set Box = F.Controls.Add("Forms.Frame.1", "Box")
+    Box.Move 0, 0, 100, 100
+    Set Inside = Box.Controls.Add("Forms.CheckBox.1", "Inside")
+    Inside.Move 0, 150, 80, 18
+    Inner = Box.InsideWidth & " "
+    Box.ScrollBars = fmScrollBarsVertical
+    Box.ScrollHeight = 200
+    Inner = Inner & Box.InsideWidth & " "
+    F.Render 96, 96
+    ClickAt 90, 92
+    Inner = Inner & Box.ScrollTop & " "
+    Box.ScrollTop = 200
+    F.Render 96, 96
+    ClickAt 10, 63
+    Inner = Inner & Box.ScrollTop & " " & Inside.Value & " | "
+    Set Book = F.Controls.Add("Forms.MultiPage.1", "Book")
+    Book.Pages.Clear
+    Book.Move 100, 0, 100, 100
+    If Book.Pages.Count = 0 Then Book.Pages.Add "One"
+    Set Sheet = Book.Pages(0)
+    Set Inside = Sheet.Controls.Add("Forms.CheckBox.1", "Paged")
+    Inside.Move 0, 150, 60, 18
+    F.Render 96, 96
+    Sheet.ScrollBars = fmScrollBarsVertical
+    Sheet.ScrollHeight = 200
+    F.Render 96, 96
+    Inside.SetFocus
+    F.Render 96, 96
+    Inner = Inner & (Sheet.ScrollTop > 0) & " " & (Inside.Core.PaintTop + 18 <= 100) & " " & Sheet.ActiveControl.Name
+End Function
+
+Public Function Disabled() As String
+    F.Enabled = False
+    Low.Top = 10
+    F.Render 96, 96
+    ClickAt 20, 15
+    F.Enabled = True
+    ClickAt 20, 15
+    Disabled = Log
+End Function
+"#;
+
+#[test]
+fn a_form_scrolls_by_its_bars_its_code_and_the_event() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "Whole"),
+        "200x100 187.25x100 | scroll0,2:0,12 scroll0,4:0,100 scroll0,6:0,88 low 200 | [] scroll0,8:0,-200 100"
+    );
+}
+
+#[test]
+fn a_thumb_follows_the_mouse_until_the_release() {
+    let answer = run_class(FORM.into(), "ScrollForm", "Dragged");
+    let (left, top) = answer.split_once(' ').unwrap();
+    assert_eq!(left, "0");
+    assert_eq!(top, "212.75");
+}
+
+#[test]
+fn the_focus_brings_a_control_into_view_and_a_press_does_not() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "Focused"),
+        "First0 Low170"
+    );
+}
+
+#[test]
+fn a_frame_and_a_page_scroll_their_own_controls() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "Inner"),
+        "97 84.25 12 107 True | True True Paged"
+    );
+}
+
+#[test]
+fn a_disabled_form_takes_no_input() {
+    assert_eq!(run_class(FORM.into(), "ScrollForm", "Disabled"), "low ");
+}
+
+const PAGES: &str = r#"Option Explicit
+Private F As UserForm
+Private R As OxReducer
+Private WithEvents Book As MultiPage
+Private Strip As TabStrip
+Private Log As String
+
+Private Sub Book_Change()
+    Log = Log & "change" & Book.Value & " "
+End Sub
+Private Sub CalcFormsHostBuild()
+    Set F = New UserForm
+    F.Width = 300
+    F.Height = 200
+    Set Book = F.Controls.Add("Forms.MultiPage.1", "Book")
+    Book.Pages.Clear
+    Book.Move 0, 0, 140, 100
+    Set Strip = F.Controls.Add("Forms.TabStrip.1", "Strip")
+    Strip.Tabs.Clear
+    Strip.Move 150, 0, 140, 100
+    Set R = New OxReducer
+    R.Init F
+End Sub
+Private Sub CalcFormsHostPerformInitialize()
+End Sub
+Private Sub CalcFormsHostRender()
+    F.Render 96, 96
+End Sub
+Private Function Names(ByVal Items As Object) As String
+    Dim I As Long
+    For I = 0 To Items.Count - 1
+        Names = Names & Items(I).Name & "=" & Items(I).Caption & I & Items(I).Index & " "
+    Next I
+End Function
+
+Public Function Added() As String
+    Dim Ignored As Object, Items As Variant, I As Long
+    For Each Items In Array(Book, Strip)
+        If Items.Core.Name = "Book" Then Set Items = Book.Pages Else Set Items = Strip.Tabs
+        Set Ignored = Items.Add
+        Set Ignored = Items.Add("Last", "The end")
+        Set Ignored = Items.Add("First", "The start", 0)
+        Added = Added & Names(Items)
+        Items.Remove "Last"
+        Items.Remove 0
+        Added = Added & "- " & Names(Items)
+        On Error Resume Next
+        Items.Remove 5
+        Added = Added & Err.Number & " | "
+        On Error GoTo 0
+    Next Items
+    Added = Added & Book.Value & Strip.Value
+End Function
+
+Private Function Drawn() As Boolean
+    F.Render 96, 96
+    Drawn = Book.Pages(1).Core.Visible
+End Function
+
+Public Function Wizard() As String
+    Dim I As Long, Box As Object, Ignored As String
+    For I = 1 To 3
+        Book.Pages.Add
+    Next I
+    Set Box = Book.Pages(1).Controls.Add("Forms.CheckBox.1", "Box")
+    Box.Move 0, 0, 60, 18
+    Wizard = Book.Pages(1).Core.Top & " " & Drawn() & " "
+    Book.Pages(0).Visible = False
+    Wizard = Wizard & Book.Value & Book.Pages(0).Visible & " " & Drawn() & " "
+    Book.Pages(2).Enabled = False
+    F.Render 96, 96
+    Ignored = R.Dispatch("mousedown", 50, 6, 1, 0)
+    Ignored = R.Dispatch("mouseup", 50, 6, 1, 0)
+    Wizard = Wizard & Book.Value & " "
+    Book.Style = fmTabStyleNone
+    Wizard = Wizard & Drawn() & " " & Book.Pages(1).Core.Top & " "
+    Ignored = R.Dispatch("mousedown", 10, 10, 1, 0)
+    Ignored = R.Dispatch("mouseup", 10, 10, 1, 0)
+    Wizard = Wizard & Box.Value & " " & Log
+End Function
+"#;
+
+#[test]
+fn pages_and_tabs_come_with_a_name_and_go() {
+    assert_eq!(
+        run_class(PAGES.into(), "PagesForm", "Added"),
+        "First=The start00 Page1=Page111 Last=The end22 - Page1=Page100 5 | \
+         First=The start00 Tab1=Tab111 Last=The end22 - Tab1=Tab100 5 | 00"
+    );
+}
+
+#[test]
+fn a_wizard_hides_pages_and_all_tabs() {
+    assert_eq!(
+        run_class(PAGES.into(), "PagesForm", "Wizard"),
+        "15.75 False 1False True 1 True 1.5 True change1 "
+    );
+}

@@ -66,6 +66,16 @@ pub(crate) fn modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/OxListRows.cls"),
         ),
         (
+            "ReturnSingle",
+            Class,
+            include_str!("../../../vba/calcforms/ReturnSingle.cls"),
+        ),
+        (
+            "OxScroller",
+            Class,
+            include_str!("../../../vba/calcforms/OxScroller.cls"),
+        ),
+        (
             "OxPicture",
             Class,
             include_str!("../../../vba/calcforms/OxPicture.cls"),

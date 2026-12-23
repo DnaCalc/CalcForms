@@ -717,6 +717,7 @@ End Function
         .map(|name| PersistedPage {
             name: name.into(),
             caption: name.into(),
+            ..Default::default()
         })
         .into();
     form.controls.push(sheets);

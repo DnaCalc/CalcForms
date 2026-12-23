@@ -52,7 +52,7 @@ Private Sub Class_Initialize()
     Set mPageControls = Nothing
     Set mCore = New OxControlCore
     mCore.Init oxControlMultiPage
-    mCore.SetChildClipMargins CLIENT_LEFT, TAB_HEIGHT + 0.75, CLIENT_RIGHT, CLIENT_BOTTOM
+    mCore.SetChildClipMargins CLIENT_LEFT, ClientTop(), CLIENT_RIGHT, CLIENT_BOTTOM
     Set mPages = New Pages
     mPages.Init Me
     Set mPageControls = New Controls
@@ -102,11 +102,11 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
 
     Dim I As Long
     For I = 0 To mPages.Count - 1
-        If I <> mValue Then PaintPageTab Surface, I
+        If I <> mValue And ShowsTab(I) Then PaintPageTab Surface, I
     Next I
-    If mValue >= 0 Then PaintPageTab Surface, mValue
+    If ShowsTab(mValue) Then PaintPageTab Surface, mValue
 
-    If (mFocused And mCore.FocusShown) And Not mClientFocus And mCore.Enabled Then
+    If (mFocused And mCore.FocusShown) And Not mClientFocus And mCore.Enabled And mStyle <> fmTabStyleNone Then
         Surface.StrokeRect mCore.PaintLeft, mCore.PaintTop, mCore.Width, HeaderBodyTop(), _
             OxThemeFocusAdornerColor(), 255, 1
     End If
@@ -215,9 +215,28 @@ End Function
 Public Sub RegisterPage(ByVal Page As Page)
     Page.Core.Bind Me, Page
     Page.Core.NodeId = mCore.AllocateNodeId()
-    mPageControls.AddExisting Page, Page.Core.Name
-    If mValue < 0 Then mValue = 0
+    mPageControls.AddExisting Page, ""
+    If mValue < 0 Then
+        mValue = 0
+    ElseIf Page.Index <= mValue Then
+        mValue = mValue + 1
+    End If
     NotifyPageChanged
+End Sub
+
+Friend Sub UnregisterPage(ByVal Page As Page, ByVal Index As Long)
+    Dim Before As Long
+    Page.Core.Unbind
+    Set mPageControls = New Controls
+    mPageControls.Bind Me
+    Dim I As Long
+    For I = 0 To mPages.Count - 1
+        mPageControls.AddExisting mPages.Item(I), ""
+    Next I
+    Before = mValue
+    If mValue > Index Or mValue >= mPages.Count Then mValue = mValue - 1
+    NotifyPageChanged
+    If Index = Before Then RaiseEvent Change
 End Sub
 
 Public Sub NotifyPageChanged()
@@ -252,7 +271,9 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
     If Y >= 0 And Y < HeaderBodyTop() + 1.5 Then
         Dim Index As Long
         Index = PageIndexFromX(X, Y)
-        If Index >= 0 Then SelectFromUser Index
+        If Index >= 0 Then
+            If mPages.Item(Index).Enabled Then SelectFromUser Index
+        End If
     End If
 End Sub
 
@@ -292,9 +313,9 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
             Case OX_KEY_RIGHT, OX_KEY_DOWN
                 MoveSelection 1
             Case OX_KEY_HOME
-                SelectFromUser 0
+                If Usable(0, 1) >= 0 Then SelectFromUser Usable(0, 1)
             Case OX_KEY_END
-                SelectFromUser mPages.Count - 1
+                If Usable(mPages.Count - 1, -1) >= 0 Then SelectFromUser Usable(mPages.Count - 1, -1)
         End Select
     End If
     IOxControl_OnKeyDown = Post
@@ -437,6 +458,10 @@ Private Sub IOxControlContainer_UnregisterControl(ByVal Control As IOxControl)
     UnregisterControl Control
 End Sub
 
+Private Sub IOxControlContainer_ShowControl(ByVal Control As IOxControl)
+    mCore.ShowInContainers
+End Sub
+
 Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
     ' A page's own change can change the tabs. A change inside the page cannot.
     If Control.Core.Kind = oxControlPage Then
@@ -478,18 +503,25 @@ Private Function PerformKeyUp(ByVal KeyCode As Integer, ByVal Shift As Integer) 
     PerformKeyUp = MutableKey.Value
 End Function
 
-Private Sub MoveSelection(ByVal Delta As Long)
-    If mPages.Count = 0 Then Exit Sub
-    Dim NextIndex As Long
-    If mValue < 0 Then
-        NextIndex = 0
-    Else
-        NextIndex = mValue + Delta
-        If NextIndex < 0 Then NextIndex = mPages.Count - 1
-        If NextIndex >= mPages.Count Then NextIndex = 0
-    End If
-    SelectFromUser NextIndex
+Private Sub MoveSelection(ByVal Direction As Long)
+    Dim Index As Long
+    Index = Usable(mValue + Direction, Direction)
+    ' Past the last one it goes on with the first, and the other way round.
+    If Index < 0 Then Index = Usable(IIf(Direction > 0, 0, mPages.Count - 1), Direction)
+    If Index >= 0 Then SelectFromUser Index
 End Sub
+
+' The first page from Index on, in this direction, that a person can select; -1 when there is none.
+Private Function Usable(ByVal Index As Long, ByVal Direction As Long) As Long
+    Do While Index >= 0 And Index < mPages.Count
+        If mPages.Item(Index).Visible And mPages.Item(Index).Enabled Then
+            Usable = Index
+            Exit Function
+        End If
+        Index = Index + Direction
+    Loop
+    Usable = -1
+End Function
 
 Private Sub SelectFromUser(ByVal NewValue As Long)
     SetValue NewValue, True
@@ -528,16 +560,38 @@ Private Sub SyncPageGeometry()
     For I = 0 To mPages.Count - 1
         Set P = mPages.Item(I)
         P.Left = CLIENT_LEFT
-        P.Top = TAB_HEIGHT + 0.75
+        P.Top = ClientTop()
         P.Width = ClientWidth()
         P.Height = ClientHeight()
-        P.Visible = (I = mValue)
-        P.Enabled = mCore.Enabled
+        P.Follow I = mValue, mCore.Enabled
     Next I
 End Sub
 
+' Whether a page has a tab to see and to press.
+Private Function ShowsTab(ByVal Index As Long) As Boolean
+    If mStyle = fmTabStyleNone Or Index < 0 Or Index >= mPages.Count Then Exit Function
+    ShowsTab = mPages.Item(Index).Visible
+End Function
+
+' Where the selected page goes away, the next one is selected, or else the one before it.
+Friend Sub NotifyPageShown(ByVal Index As Long)
+    Dim Other As Long
+    If Index = mValue And Not mPages.Item(Index).Visible Then
+        Other = Usable(Index + 1, 1)
+        If Other < 0 Then Other = Usable(Index - 1, -1)
+        If Other >= 0 Then SetValue Other, False
+    End If
+    NotifyPageChanged
+End Sub
+
+Private Function ClientTop() As Single
+    ClientTop = TAB_HEIGHT + 0.75
+    If mStyle = fmTabStyleNone Then ClientTop = CLIENT_BOTTOM
+End Function
+
 Private Function HeaderBodyTop() As Single
     Dim H As Single
+    If mStyle = fmTabStyleNone Then Exit Function
     H = mCore.MeasuredHeight
     If H <= 0 Then H = mCore.FontSize + 1.5
     HeaderBodyTop = H + 4.5
@@ -561,7 +615,8 @@ Private Function PageIndexFromX(ByVal X As Single, ByVal Y As Single) As Long
     PageIndexFromX = -1
     If X < 0 Or Y < 0 Then Exit Function
     Dim L As Single, R As Single, I As Long
-    If mValue >= 0 Then
+    If mStyle = fmTabStyleNone Then Exit Function
+    If ShowsTab(mValue) Then
         L = PageTabLeft(mValue) - 1.5
         R = L + PageTabWidth(mValue) + 3
         If X >= L And X < R And Y < HeaderBodyTop() + 1.5 Then
@@ -580,6 +635,7 @@ Private Function PageIndexFromX(ByVal X As Single, ByVal Y As Single) As Long
 End Function
 
 Private Function PageTabWidth(ByVal Index As Long) As Single
+    If Not ShowsTab(Index) Then Exit Function
     PageTabWidth = mCore.TextPartWidth(Index) + TAB_PADDING
 End Function
 
@@ -604,8 +660,8 @@ Private Sub PaintPageTab(ByVal Surface As OxSceneBuilder, ByVal Index As Long)
     Dim RunId As String
     RunId = mCore.TextPartRunId(Index)
     If Len(RunId) = 0 Then RunId = "0"
-    OxThemePaintTextRun mCore, Surface, X, TextTop, W, mCore.TextPartHeight(Index), _
-        RunId, "center", False, True, False
+    Surface.DrawText X, TextTop, W, mCore.TextPartHeight(Index), RunId, "center", False, True, _
+        OxThemeResolveText(mCore), 255, False, Not (mCore.Enabled And mPages.Item(Index).Enabled)
 End Sub
 
 Private Function ClientPaintLeft() As Single
@@ -778,7 +834,10 @@ Public Property Get Style() As Long
     Style = mStyle
 End Property
 Public Property Let Style(ByVal Value As Long)
+    If Value < 0 Or Value > 2 Then Err.Raise 380, "CalcForms", "Could not set the Style property. Invalid property value."
     mStyle = Value
+    mCore.SetChildClipMargins CLIENT_LEFT, ClientTop(), CLIENT_RIGHT, CLIENT_BOTTOM
+    NotifyPageChanged
 End Property
 
 Public Property Get TabOrientation() As Long

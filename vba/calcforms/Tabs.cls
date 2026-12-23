@@ -15,14 +15,56 @@ Public Sub Init(ByVal Owner As TabStrip)
     Set mOwner = Owner
 End Sub
 
-Public Function Add(ByVal Caption As String) As Tab
-    Dim T As Tab
+' As in MSForms: the name, the caption and the place, all optional. Without a caption the name is shown.
+Public Function Add(Optional ByVal Name As Variant, Optional ByVal Caption As Variant, Optional ByVal Index As Variant) As Tab
+    Dim At As Long, T As Tab
+    At = mItems.Count
+    If Not IsMissing(Index) Then At = CLng(Index)
+    If At < 0 Or At > mItems.Count Then Err.Raise 5, "MSForms", "Invalid procedure call or argument"
+    If IsMissing(Name) Then Name = FreeName()
+    If IsMissing(Caption) Then Caption = Name
     Set T = New Tab
-    T.Init mOwner, mItems.Count, Caption
-    mItems.Add T
-    mOwner.NotifyTabAdded
+    T.Init mOwner, At, CStr(Caption)
+    T.Name = CStr(Name)
+    If At = mItems.Count Then
+        mItems.Add T
+    Else
+        mItems.Add T, , At + 1
+    End If
+    Renumber
+    mOwner.NotifyTabAdded T
     Set Add = T
 End Function
+
+Private Function FreeName() As String
+    Dim Number As Long, I As Long, Taken As Boolean, EachTab As Tab
+    Do
+        Number = Number + 1
+        FreeName = "Tab" & Number
+        Taken = False
+        For I = 1 To mItems.Count
+            Set EachTab = mItems.Item(I)
+            If StrComp(EachTab.Name, FreeName, vbTextCompare) = 0 Then Taken = True
+        Next I
+    Loop While Taken
+End Function
+
+Private Sub Renumber()
+    Dim I As Long, EachTab As Tab
+    For I = 1 To mItems.Count
+        Set EachTab = mItems.Item(I)
+        EachTab.SetIndex I - 1
+    Next I
+End Sub
+
+Public Sub Remove(ByVal Index As Variant)
+    Dim Gone As Tab, At As Long
+    Set Gone = Item(Index)
+    At = Gone.Index
+    mItems.Remove At + 1
+    Renumber
+    mOwner.NotifyTabRemoved Gone, At
+End Sub
 
 Public Sub Clear()
     Set mItems = New Collection
@@ -52,6 +94,7 @@ Attribute Item.VB_UserMemId = 0
         Next I
         Err.Raise 5, "MSForms", "Invalid procedure call or argument"
     End If
+    If Index < 0 Or Index >= mItems.Count Then Err.Raise 5, "MSForms", "Invalid procedure call or argument"
     Set Item = mItems.Item(Index + 1)
 End Function
 
