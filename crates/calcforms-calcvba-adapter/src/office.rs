@@ -8,7 +8,10 @@
 #[cfg(feature = "files")]
 use std::path::Path;
 
-pub use crate::designer::{fit as picture_fit, ControlKind, PersistedControl, PersistedPage};
+pub use crate::designer::{
+    fit as picture_fit, read as read_saved_form, ControlKind, PersistedControl, PersistedPage,
+    SavedForm,
+};
 
 #[cfg(feature = "engine")]
 use crate::{
@@ -565,7 +568,7 @@ impl WorkbookForm {
         {
             return Err("invalid VBE form resource header".into());
         }
-        let saved = crate::designer::read(&frx[24..])?;
+        let saved = crate::designer::read(&frx[24..], std::path::Path::new("/"))?;
         let caption = frm
             .lines()
             .find_map(|line| {

@@ -81,6 +81,9 @@ Private Const OX_BUTTON_LEFT As Integer = 1
 Private Const OX_TEXT_INSET_LEFT As Single = 9
 Private Const OX_TEXT_INSET_RIGHT As Single = 3
 Private Const OX_TEXT_INSET_Y As Single = 3
+' The edge around the text and the scroll bars.
+Private Const OX_EDGE As Single = 1.5
+Private Const OX_BAR As Single = 12.75
 
 ' Kept for code that reads them back; they change nothing yet.
 Private mIMEMode As Long
@@ -88,8 +91,14 @@ Private mAutoTab As Boolean
 Private mAutoWordSelect As Boolean
 Private mSelectionMargin As Boolean
 Private mDragBehavior As Long
-Private mScrollBars As Long
 Private mIntegralHeight As Boolean
+
+' The bars show when the text does not fit. A press on one leaves the caret where it is, so the view
+' follows the caret only after the caret moved.
+Private mScrollBars As Long
+Private mScroller As OxScroller
+Private mFollowCaret As Boolean
+Private mPressOnBar As Boolean
 
 Private mWordWrap As Boolean
 Private mMaxLength As Long
@@ -146,7 +155,10 @@ Private Sub Class_Initialize()
     mAutoWordSelect = True
     mSelectionMargin = True
     mDragBehavior = 0
+    Set mScroller = New OxScroller
+    mScroller.Keep = 0
     mScrollBars = 0
+    mFollowCaret = True
     mIntegralHeight = True
     mWordWrap = True
     mMaxLength = 0
@@ -182,6 +194,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible
     OxThemePaintControlFrame mCore, Surface
     PaintUnderText Surface
+    PaintBars Surface
     Surface.CloseNode
     PaintText Surface
 End Sub
@@ -189,14 +202,14 @@ End Sub
 ' Inside the box's own node: what lies under the text, and the nodes that PaintText then makes.
 Public Sub PaintUnderText(ByVal Surface As OxSceneBuilder)
     Dim SelLeft As Single, SelRight As Single, Cx As Single
-    EnsureCaretVisible False
+    PlaceBarOfOneLine
     Surface.AddChild TextNodeId()
     Surface.AddChild SelectionOverlayNodeId()
     mTextLeft = mCore.PaintLeft + OX_TEXT_INSET_LEFT
     mTextTop = mCore.PaintTop + OX_TEXT_INSET_Y
     ' A single text line starts at the inset; it is not centered in a tall field.
     mTextHeight = mCore.MeasuredHeight
-    If mTextHeight > mCore.Height - (OX_TEXT_INSET_Y * 2) Then mTextHeight = mCore.Height - (OX_TEXT_INSET_Y * 2)
+    If mTextHeight > TextViewportHeight() Then mTextHeight = TextViewportHeight()
     If mTextHeight < 1 Then mTextHeight = 1
     ' Text that is shorter than the box stands where TextAlign puts it.
     mTextX = mTextLeft - mScrollX + AlignOffset()
@@ -255,18 +268,19 @@ End Sub
 Private Sub RenderLines(ByVal Surface As OxSceneBuilder)
     Dim I As Long, Y As Single, High As Single, Color As Long, Ty As Single, Tx As Single
     High = LineHeight()
-    Tx = mCore.PaintLeft + OX_TEXT_INSET_LEFT
+    Tx = mCore.PaintLeft + OX_TEXT_INSET_LEFT - mScrollX
     Ty = mCore.PaintTop + OX_TEXT_INSET_Y
     Surface.OpenNode mCore.NodeId, True, mCore.PaintParentId, mCore.ZOrder, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible
     Surface.AddChild TextNodeId()
     Surface.AddChild SelectionOverlayNodeId()
     OxThemePaintControlFrame mCore, Surface
+    PaintBars Surface
     Surface.CloseNode
 
     Surface.OpenNodeClipped TextNodeId(), True, mCore.NodeId, 0, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, True, _
-        Tx, Ty, TextViewportWidth(), mCore.Height - 2 * OX_TEXT_INSET_Y
+        Tx + mScrollX, Ty, TextViewportWidth(), TextViewportHeight()
     For I = 0 To mPieces - 1
         Y = Ty + (mPieceLine(I) - mTopLine) * High
         Color = OxThemeResolveText(mCore)
@@ -294,8 +308,7 @@ End Sub
 Public Function LayOutPieces() As Boolean
     Dim Parts As Collection, Line As Long, Last As Long, SelBegin As Long, SelEnd As Long, Text As String
     If Not mMultiLine Then Exit Function
-    LayOutLines
-    ScrollToCaret
+    LayOutLinesAndBars
     mPieces = 0
     ReDim mPieceLine(0 To 3 * VisibleLines() + 5)
     ReDim mPieceX(0 To UBound(mPieceLine))
@@ -333,6 +346,79 @@ Private Sub AddPiece(ByVal Parts As Collection, ByVal Text As String, ByVal Line
     mPieceSelected(mPieces) = Selected
     mPieces = mPieces + 1
     Parts.Add Mid$(Text, First + 1, Last - First)
+End Sub
+
+' The lines, the bars that they need and the part of the text in view.
+Private Sub LayOutLinesAndBars()
+    Dim Line As Long, Wide As Single
+    PlaceScroller
+    LayOutLines
+    ' The text's area starts and ends further in than the bars'.
+    If Not mWordWrap And (mScroller.Bars And 1) <> 0 Then
+        For Line = 0 To mLines - 1
+            If CaretX(mLineEnd(Line)) - CaretX(mLineStart(Line)) > Wide Then Wide = CaretX(mLineEnd(Line)) - CaretX(mLineStart(Line))
+        Next Line
+        mScroller.ContentWidth = Wide + OX_TEXT_INSET_LEFT + OX_TEXT_INSET_RIGHT - 2 * OX_EDGE + 1
+    End If
+    mScroller.ContentHeight = mLines * LineHeight() + 2 * (OX_TEXT_INSET_Y - OX_EDGE)
+    If mWordWrap And mScroller.ShowsVertical Then
+        LayOutLines
+        mScroller.ContentHeight = mLines * LineHeight() + 2 * (OX_TEXT_INSET_Y - OX_EDGE)
+    End If
+    If mWordWrap Then mScrollX = 0
+    If FollowsCaret() Then ScrollToCaret
+    HoldTopLine
+    mFollowCaret = False
+    mScroller.LineStep = LineHeight()
+    mScroller.MoveBy mScrollX - mScroller.Left, mTopLine * LineHeight() - mScroller.Top
+    If (mScroller.Bars And 1) <> 0 Then mScrollX = mScroller.Left
+End Sub
+
+' A one-line box can have the bar along its bottom.
+Private Sub PlaceBarOfOneLine()
+    PlaceScroller
+    If mScroller.Bars <> 0 Then
+        mScroller.ContentWidth = mTextService.TextWidth(mCore, TextLength()) + OX_TEXT_INSET_LEFT + OX_TEXT_INSET_RIGHT - 2 * OX_EDGE + 1
+    End If
+    If FollowsCaret() Then EnsureCaretVisible False
+    mFollowCaret = False
+    If mScroller.Bars <> 0 Then
+        mScroller.MoveBy mScrollX - mScroller.Left, 0
+        mScrollX = mScroller.Left
+    End If
+End Sub
+
+' Nothing is known to need a bar yet. There is no bar along the bottom of a box that has no room for
+' it below one line.
+Private Sub PlaceScroller()
+    Dim Bars As Long
+    Bars = mScrollBars
+    If Not mMultiLine Then Bars = Bars And 1
+    If mCore.Height - 2 * OX_TEXT_INSET_Y - OX_BAR < LineHeight() Then Bars = Bars And 2
+    mScroller.Bars = Bars
+    mScroller.Place mCore.Width - 2 * OX_EDGE, mCore.Height - 2 * OX_EDGE
+    mScroller.ContentWidth = 0
+    mScroller.ContentHeight = 0
+End Sub
+
+Private Function FollowsCaret() As Boolean
+    FollowsCaret = mFollowCaret Or mScrollBars = 0
+End Function
+
+Private Sub PaintBars(ByVal Surface As OxSceneBuilder)
+    mScroller.Paint Surface, mCore.PaintLeft + OX_EDGE, mCore.PaintTop + OX_EDGE
+End Sub
+
+' Move to where the bar asked, to whole lines.
+Private Sub DoScroll()
+    mScroller.MoveBy mScroller.RequestX, mScroller.RequestY
+    mScrollX = mScroller.Left
+    If mMultiLine Then
+        mTopLine = -Int(0.05 - mScroller.Top / LineHeight())
+        HoldTopLine
+    End If
+    mFollowCaret = False
+    mCore.MarkDirty
 End Sub
 
 ' A line ends at a line break and, with WordWrap, before the word that does not fit.
@@ -418,15 +504,22 @@ End Function
 
 ' Whole lines in the box, at least one.
 Private Function VisibleLines() As Long
-    VisibleLines = Int((mCore.Height - 2 * OX_TEXT_INSET_Y) / LineHeight() + 0.05)
+    VisibleLines = Int(TextViewportHeight() / LineHeight() + 0.05)
     If VisibleLines < 1 Then VisibleLines = 1
 End Function
 
 Private Sub ScrollToCaret()
-    Dim Line As Long
+    Dim Line As Long, X As Single
     Line = LineOf(mCaret)
     If mTopLine > Line Then mTopLine = Line
     If mTopLine < Line - VisibleLines() + 1 Then mTopLine = Line - VisibleLines() + 1
+    If mWordWrap Then Exit Sub
+    X = LineX(Line, mCaret)
+    If X + 1 > mScrollX + TextViewportWidth() Then mScrollX = X + 1 - TextViewportWidth()
+    If X < mScrollX Then mScrollX = X
+End Sub
+
+Private Sub HoldTopLine()
     If mTopLine > mLines - 1 Then mTopLine = mLines - 1
     If mTopLine < 0 Then mTopLine = 0
 End Sub
@@ -793,15 +886,19 @@ Private Function IndexFromPoint(ByVal X As Single, ByVal Y As Single) As Long
         Line = mTopLine + Int((Y - OX_TEXT_INSET_Y) / LineHeight())
         If Line < 0 Then Line = 0
         If Line > mLines - 1 Then Line = mLines - 1
-        IndexFromPoint = LineIndexFromX(Line, X - OX_TEXT_INSET_LEFT)
+        IndexFromPoint = LineIndexFromX(Line, X - OX_TEXT_INSET_LEFT + mScrollX)
         Exit Function
     End If
     IndexFromPoint = mTextService.IndexFromX(mCore, X - OX_TEXT_INSET_LEFT - AlignOffset() + mScrollX, TextLength())
 End Function
 
 Private Function TextViewportWidth() As Single
-    TextViewportWidth = mCore.Width - OX_TEXT_INSET_LEFT - OX_TEXT_INSET_RIGHT
+    TextViewportWidth = mCore.Width - OX_TEXT_INSET_LEFT - OX_TEXT_INSET_RIGHT - mScroller.RightMargin
     If TextViewportWidth < 1 Then TextViewportWidth = 1
+End Function
+
+Private Function TextViewportHeight() As Single
+    TextViewportHeight = mCore.Height - 2 * OX_TEXT_INSET_Y - mScroller.BottomMargin
 End Function
 
 Private Function TextNodeId() As Long
@@ -826,6 +923,7 @@ End Function
 
 Private Sub EnsureCaretVisible(Optional ByVal MarkDirty As Boolean = True)
     Dim NewScroll As Single
+    mFollowCaret = True
     If mMultiLine Then Exit Sub
     NewScroll = mTextService.ScrollForCaret( _
         mCore, mScrollX, TextViewportWidth(), mCaret, TextLength())
@@ -1034,6 +1132,11 @@ End Function
 
 ' --- IOxControl reducer input surface (delegates to the concrete Perform*) ---
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button = OX_BUTTON_LEFT And mScroller.Holds(X - OX_EDGE, Y - OX_EDGE) Then
+        mPressOnBar = True
+        If mScroller.AskPress(X - OX_EDGE, Y - OX_EDGE) Then DoScroll
+        Exit Sub
+    End If
     If Button = OX_BUTTON_LEFT Then
         If (Shift And OX_SHIFT_MASK) <> 0 Then
             MoveCaretTo IndexFromPoint(X, Y), True
@@ -1046,10 +1149,19 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressOnBar And Button = OX_BUTTON_LEFT Then
+        mPressOnBar = False
+        mScroller.Release
+        Exit Sub
+    End If
     PerformMouseUp Button, Shift, X, Y
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressOnBar Then
+        If mScroller.AskDrag(X - OX_EDGE, Y - OX_EDGE) Then DoScroll
+        Exit Sub
+    End If
     If (Button And OX_BUTTON_LEFT) <> 0 Then
         MoveCaretTo IndexFromPoint(X, Y), True
     End If
@@ -1543,7 +1655,9 @@ Public Property Get ScrollBars() As Long
     ScrollBars = mScrollBars
 End Property
 Public Property Let ScrollBars(ByVal Value As Long)
+    If Value < 0 Or Value > 3 Then Err.Raise 380, "CalcForms", "Could not set the ScrollBars property. Invalid property value."
     mScrollBars = Value
+    mCore.MarkDirty
 End Property
 
 Public Property Get IntegralHeight() As Boolean

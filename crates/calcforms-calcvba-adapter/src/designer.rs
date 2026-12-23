@@ -111,7 +111,7 @@ impl ControlKind {
 
 /// A control as the designer saved it. An `Option` is `None` when the file leaves the property at
 /// its default.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PersistedControl {
     pub name: String,
     pub kind: ControlKind,
@@ -332,7 +332,8 @@ impl PersistedControl {
     }
 }
 
-pub(crate) struct SavedForm {
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedForm {
     pub controls: Vec<PersistedControl>,
     pub back_color: Option<u32>,
     pub picture: Option<Vec<u8>>,
@@ -342,12 +343,13 @@ pub(crate) struct SavedForm {
     pub omitted: Vec<&'static str>,
 }
 
-/// Every control of the form in `frx`, a compound file. A container comes before its controls.
-pub(crate) fn read(frx: &[u8]) -> Result<SavedForm> {
-    let mut storage = cfb::CompoundFile::open(Cursor::new(frx))
+/// The form that the storage `at` of the compound file `file` holds: the root of a form's `.frx`,
+/// or the module's own storage in a VBA project. A container comes before its controls.
+pub fn read(file: &[u8], at: &Path) -> Result<SavedForm> {
+    let mut storage = cfb::CompoundFile::open(Cursor::new(file))
         .map_err(|error| format!("form compound storage: {error}"))?;
     let mut controls = Vec::new();
-    let form = container(&mut storage, Path::new("/"), None, None, &mut controls, 0)?;
+    let form = container(&mut storage, at, None, None, &mut controls, 0)?;
     for (at, control) in controls.iter().enumerate() {
         let page_names = control.pages.iter().map(|page| page.name.as_str());
         let own = (control.kind == ControlKind::MultiPage)
@@ -1509,13 +1511,11 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
             control.properties.push(("Style", "2".into()));
         }
     }
-    for (saved, property) in [
-        (is_text && number(5) != 0, "ScrollBars"),
-        (number(17) != 0, "ListStyle"),
-    ] {
-        if saved {
-            control.omitted.push(property);
-        }
+    if is_text && number(5) != 0 {
+        control.properties.push(("ScrollBars", number(5).to_string()));
+    }
+    if number(17) != 0 {
+        control.omitted.push("ListStyle");
     }
     Ok(())
 }

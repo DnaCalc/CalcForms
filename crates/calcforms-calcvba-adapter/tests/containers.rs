@@ -126,6 +126,53 @@ Public Function Inner() As String
     Inner = Inner & (Sheet.ScrollTop > 0) & " " & (Inside.Core.PaintTop + 18 <= 100) & " " & Sheet.ActiveControl.Name
 End Function
 
+' A click at the start of the box's first line in view tells which line that is.
+Public Function TextBars() As String
+    Dim Box As TextBox, I As Long, Lines As String
+    F.Height = 200
+    Set Box = F.Controls.Add("Forms.TextBox.1", "Box")
+    Box.Move 0, 0, 100, 60
+    Box.MultiLine = True
+    For I = 0 To 19
+        Lines = Lines & "line" & Chr$(65 + I) & IIf(I < 19, vbLf, "")
+    Next I
+    Box.Text = Lines
+    Box.ScrollBars = fmScrollBarsBoth
+    F.Render 96, 96
+    ClickAt 10, 5
+    TextBars = Box.SelStart & " "
+    ClickAt 92, 53
+    ClickAt 92, 53
+    TextBars = TextBars & Box.SelStart & " "
+    ClickAt 10, 5
+    TextBars = TextBars & Box.SelStart & " "
+    Mouse "mousedown", 92, 20
+    Mouse "mousemove", 92, 500
+    Mouse "mouseup", 92, 500
+    ClickAt 10, 5
+    TextBars = TextBars & Box.SelStart & " "
+    ' Typing brings the caret back into view.
+    ClickAt 92, 5
+    ClickAt 92, 30
+    Box.SelStart = 0
+    F.Render 96, 96
+    ClickAt 10, 5
+    TextBars = TextBars & Box.SelStart & " | "
+    Box.WordWrap = False
+    Box.Text = String$(60, "W") & vbLf & "end"
+    Box.SelStart = 0
+    F.Render 96, 96
+    ClickAt 90, 53
+    ClickAt 9, 5
+    TextBars = TextBars & (Box.SelStart > 0) & " "
+    Box.MultiLine = False
+    Box.Height = 18
+    Box.SelStart = 0
+    F.Render 96, 96
+    ClickAt 90, 15
+    TextBars = TextBars & (Box.SelStart > 5)
+End Function
+
 Public Function Disabled() As String
     F.Enabled = False
     Low.Top = 10
@@ -271,4 +318,9 @@ fn a_wizard_hides_pages_and_all_tabs() {
         run_class(PAGES.into(), "PagesForm", "Wizard"),
         "15.75 False 1False True 1 True 1.5 True change1 "
     );
+}
+
+#[test]
+fn a_text_box_scrolls_by_its_bars_and_keeps_its_caret() {
+    assert_eq!(run_class(FORM.into(), "ScrollForm", "TextBars"), "0 0 12 84 0 | True True");
 }

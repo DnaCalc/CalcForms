@@ -1,16 +1,16 @@
 Option Explicit
 
-' The scroll bars and the scroll position of a UserForm, a Frame or a Page. The owner gives the size
+' The scroll bars and the scroll position of a UserForm, a Frame, a Page or a TextBox. The owner gives the size
 ' of its client area, asks where a press goes and paints; a change of the position goes through the
 ' owner's Scroll event, so the scroller only says what is asked for.
 
 ' As thick as the system's scroll bar at 96 dpi, 17 pixels.
 Private Const BAR As Single = 12.75
-Private Const LINE_STEP As Single = 12
 Private Const LEAST_THUMB As Single = 8
 
 Private mBars As Long
 Private mKeep As Long
+Private mLineStep As Single
 Private mSide As Long
 Private mContentWidth As Single
 Private mContentHeight As Single
@@ -31,6 +31,7 @@ Private mRequestY As Single
 
 Private Sub Class_Initialize()
     mKeep = 3
+    mLineStep = 12
 End Sub
 
 Public Property Get Bars() As Long
@@ -92,13 +93,25 @@ Public Sub Place(ByVal Width As Single, ByVal Height As Single)
     mHeight = Height
 End Sub
 
+' How far an arrow of a bar moves.
+Public Property Let LineStep(ByVal Value As Single)
+    mLineStep = Value
+End Property
+
+' A bar that is shown only where it is needed can be needed because the other one takes its room.
 Public Property Get ShowsHorizontal() As Boolean
-    ShowsHorizontal = (mBars And 1) <> 0 And ((mKeep And 1) <> 0 Or mContentWidth > mWidth)
+    ShowsHorizontal = Needed(1, mContentWidth, mWidth) Or _
+        Needed(2, mContentHeight, mHeight) And Needed(1, mContentWidth, mWidth - BAR)
 End Property
 
 Public Property Get ShowsVertical() As Boolean
-    ShowsVertical = (mBars And 2) <> 0 And ((mKeep And 2) <> 0 Or mContentHeight > mHeight)
+    ShowsVertical = Needed(2, mContentHeight, mHeight) Or _
+        Needed(1, mContentWidth, mWidth) And Needed(2, mContentHeight, mHeight - BAR)
 End Property
+
+Private Function Needed(ByVal Direction As Long, ByVal Content As Single, ByVal Room As Single) As Boolean
+    Needed = (mBars And Direction) <> 0 And ((mKeep And Direction) <> 0 Or Content > Room)
+End Function
 
 ' What the bars take of the client area on each side.
 Public Property Get LeftMargin() As Single
@@ -171,8 +184,8 @@ End Function
 Private Function AfterAction(ByVal Position As Single, ByVal Action As Long, ByVal View As Single, ByVal Content As Single) As Single
     AfterAction = Position
     Select Case Action
-        Case 1: AfterAction = Position - LINE_STEP
-        Case 2: AfterAction = Position + LINE_STEP
+        Case 1: AfterAction = Position - mLineStep
+        Case 2: AfterAction = Position + mLineStep
         Case 3: AfterAction = Position - View
         Case 4: AfterAction = Position + View
         Case 5: AfterAction = 0
