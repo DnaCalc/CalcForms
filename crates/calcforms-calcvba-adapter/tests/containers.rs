@@ -192,6 +192,36 @@ Public Function Steps() As String
     Steps = Steps & R.ShownPointer
 End Function
 
+' A press on the bar moves the rows and is no event of the list; quick ones all count.
+Public Function ListBar() As String
+    Dim Box As ListBox, I As Long
+    F.Height = 200
+    Set Box = F.Controls.Add("Forms.ListBox.1", "Box")
+    Box.Move 0, 0, 100, 72
+    For I = 0 To 29
+        Box.AddItem "row " & I
+    Next I
+    F.Render 96, 96
+    ClickAt 92, 66
+    ListBar = Box.TopIndex
+    Mouse "dblclick", 92, 66
+    Mouse "mouseup", 92, 66
+    ListBar = ListBar & " " & Box.TopIndex
+    Mouse "mousedown", 92, 20
+    Mouse "mousemove", 92, 500
+    Mouse "mouseup", 92, 500
+    ListBar = ListBar & " " & Box.TopIndex & " " & Box.ListIndex
+    ClickAt 20, 5
+    ListBar = ListBar & " " & Box.ListIndex & " "
+    Box.TopIndex = 0
+    Box.ListStyle = 1
+    Box.MultiSelect = 1
+    F.Render 96, 96
+    ClickAt 6, 5
+    ClickAt 30, 15
+    ListBar = ListBar & Box.Selected(0) & Box.Selected(1) & Box.Selected(2)
+End Function
+
 ' A click at the start of the box's first line in view tells which line that is.
 Public Function TextBars() As String
     Dim Box As TextBox, I As Long, Lines As String
@@ -401,4 +431,12 @@ fn a_text_box_scrolls_by_its_bars_and_keeps_its_caret() {
 #[test]
 fn containers_follow_excels_answers_of_23_december() {
     assert_eq!(run_class(FORM.into(), "ScrollForm", "Steps"), "scroll0,2:0,6 100 scroll0,2:0,6 100 scroll0,3:0,-75 25 | Page3Second 222-1 | Arial12True Arial12 | True 3 36 | 30");
+}
+
+#[test]
+fn a_list_scrolls_by_its_bar() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "ListBar"),
+        "1 2 23 -1 23 TrueTrueFalse"
+    );
 }

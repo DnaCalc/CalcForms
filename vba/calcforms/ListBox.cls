@@ -60,6 +60,9 @@ Private mEditDirty As Boolean
 ' Kept for code that reads them back; they change nothing yet.
 Private mColumnHeads As Boolean
 Private mListStyle As Long
+' The bar at the right, there when not all rows are in view.
+Private mScroller As OxScroller
+Private mPressOnBar As Boolean
 Private mMatchEntry As Long
 Private mIMEMode As Long
 
@@ -89,7 +92,10 @@ Private Sub Class_Initialize()
     mFocused = False
     mEditDirty = False
     mColumnHeads = False
-    mListStyle = 0
+    mListStyle = fmListStylePlain
+    Set mScroller = New OxScroller
+    mScroller.Bars = 2
+    mScroller.Keep = 0
     mMatchEntry = 0
     mIMEMode = 0
 End Sub
@@ -106,7 +112,38 @@ End Property
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Dim ViewportHeight As Single
     ViewportHeight = EffectiveViewportHeight()
-    OxThemePaintListBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mSelectedCsv, mRows.Count, RowHeight(), mTopIndex, ViewportHeight, mColumnCount, mRows.ColumnEdges(mColumnCount, mCore.Width - 9.75)
+    PlaceBar
+    OxThemePaintListBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mSelectedCsv, mRows.Count, RowHeight(), mTopIndex, ViewportHeight, mColumnCount, mRows.ColumnEdges(mColumnCount, mCore.Width - OxThemeListTextLeft(Marks()) - ROW_INSET), mScroller, Marks()
+End Sub
+
+Private Function Marks() As Long
+    If mListStyle <> fmListStyleOption Then Exit Function
+    Marks = IIf(mMultiSelect = fmMultiSelectSingle, 1, 2)
+End Function
+
+' The bar for the rows as they are now. It counts in points, the list in rows.
+Private Sub PlaceBar()
+    Dim Rows As Long
+    Rows = mRows.Count - MaximumTopIndex()
+    mScroller.Place mCore.Width - 2 * ROW_INSET, mCore.Height - 2 * ROW_INSET
+    mScroller.ContentHeight = 0
+    If mRows.Count = 0 Or MaximumTopIndex() <= 0 Then Exit Sub
+    ' As many rows as the list shows fill the view.
+    mScroller.LineStep = mScroller.ViewHeight / Rows
+    mScroller.ContentHeight = mRows.Count * mScroller.ViewHeight / Rows
+    mScroller.MoveBy 0, mTopIndex * mScroller.ViewHeight / Rows - mScroller.Top
+End Sub
+
+Private Sub DoScroll()
+    Dim RowPoints As Single, Row As Long
+    RowPoints = mScroller.ViewHeight / (mRows.Count - MaximumTopIndex())
+    Row = CLng((mScroller.Top + mScroller.PossibleY) / RowPoints)
+    ' A part of the bar that moves less than half a row still moves.
+    If Row = mTopIndex And Not mScroller.Dragging Then Row = Row + Sgn(mScroller.RequestY)
+    mTopIndex = Row
+    ClampTopIndex
+    mScroller.MoveBy 0, mTopIndex * RowPoints - mScroller.Top
+    mCore.MarkDirty
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -437,19 +474,39 @@ End Function
 
 ' --- IOxControl reducer input surface ---
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    mPressOnBar = False
+    PlaceBar
+    If Button = 1 And mScroller.Holds(X - ROW_INSET, Y - ROW_INSET) Then
+        mPressOnBar = True
+        If mScroller.AskPress(X - ROW_INSET, Y - ROW_INSET) Then DoScroll
+        Exit Sub
+    End If
     PerformMouseDown Button, Shift, X, Y
     If Button = 1 Then SelectRowAt Y, Shift
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressOnBar Then
+        mScroller.Release
+        Exit Sub
+    End If
     PerformMouseUp Button, Shift, X, Y
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mScroller.Dragging Then
+        If mScroller.AskDrag(X - ROW_INSET, Y - ROW_INSET) Then DoScroll
+        Exit Sub
+    End If
     RaiseEvent MouseMove(Button, Shift, X, Y)
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    ' The second of two quick presses on the bar is one more press.
+    If mScroller.Holds(X - ROW_INSET, Y - ROW_INSET) Then
+        IOxControl_OnMouseDown 1, 0, X, Y
+        Exit Function
+    End If
     Dim Cancel As ReturnBoolean
     Set Cancel = New ReturnBoolean
     RaiseEvent DblClick(Cancel)
@@ -458,6 +515,10 @@ End Function
 
 ' A click that picks the row that has the selection already is no Click (Excel 16.0).
 Private Sub IOxControl_OnClick()
+    If mPressOnBar Then
+        mPressOnBar = False
+        Exit Sub
+    End If
     If mMultiSelect = fmMultiSelectSingle And Not mRowPicked Then Exit Sub
     mRowPicked = False
     RaiseEvent Click
@@ -1274,7 +1335,9 @@ Public Property Get ListStyle() As Long
     ListStyle = mListStyle
 End Property
 Public Property Let ListStyle(ByVal Value As Long)
+    If Value < 0 Or Value > 1 Then Err.Raise 380, "CalcForms", "Could not set the ListStyle property. Invalid property value."
     mListStyle = Value
+    mCore.MarkDirty
 End Property
 
 Public Property Get MatchEntry() As Long

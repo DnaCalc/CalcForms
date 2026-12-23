@@ -1517,7 +1517,13 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
             .push(("ScrollBars", number(5).to_string()));
     }
     if number(17) != 0 {
-        control.omitted.push("ListStyle");
+        if control.kind == ControlKind::ListBox {
+            control
+                .properties
+                .push(("ListStyle", number(17).to_string()));
+        } else {
+            control.omitted.push("ListStyle");
+        }
     }
     Ok(())
 }

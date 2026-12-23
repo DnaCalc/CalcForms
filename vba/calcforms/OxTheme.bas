@@ -299,6 +299,12 @@ Public Sub OxThemePaintToggleButton( _
     Surface.CloseNode
 End Sub
 
+' Where the text of a list's rows starts.
+Public Function OxThemeListTextLeft(ByVal Marks As Long) As Single
+    OxThemeListTextLeft = 8.25
+    If Marks > 0 Then OxThemeListTextLeft = 18
+End Function
+
 Public Sub OxThemePaintListBox( _
         ByVal Core As OxControlCore, _
         ByVal Surface As OxSceneBuilder, _
@@ -306,13 +312,17 @@ Public Sub OxThemePaintListBox( _
         ByVal Focused As Boolean, _
         ByVal SelectedRowsCsv As String, _
         ByVal RowCount As Long, ByVal RowHeight As Single, ByVal TopIndex As Long, ByVal ViewportHeight As Single, _
-        ByVal Columns As Long, ByVal Edges As Variant)
+        ByVal Columns As Long, ByVal Edges As Variant, ByVal Bar As OxScroller, ByVal Marks As Long)
+    ' Marks: 0 none, 1 option buttons, 2 check boxes. A row with a mark is not painted as selected.
     Const Inset As Single = 1.5
+    Dim TextLeft As Single
+    TextLeft = OxThemeListTextLeft(Marks)
 
     Surface.OpenNode Core.NodeId, True, Core.PaintParentId, Core.ZOrder, _
         Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, Core.Visible
 
     OxThemePaintControlFrame Core, Surface
+    Bar.Paint Surface, Core.PaintLeft + Inset, Core.PaintTop + Inset
 
     Dim RowsNode As Long
     RowsNode = Core.NodeId * 1000 + 903
@@ -322,13 +332,13 @@ Public Sub OxThemePaintListBox( _
     If RowCount < 0 Then RowCount = 0
     Dim I As Long
     Dim SelY As Single, SelW As Single, Selected As Boolean, TextColor As Long
-    SelW = Core.Width - (Inset * 2)
+    SelW = Core.Width - (Inset * 2) - Bar.RightMargin
     If SelW < 0 Then SelW = 0
     Dim InnerHeight As Single, TextW As Single
     InnerHeight = ViewportHeight - (Inset * 2)
     If InnerHeight > Core.Height - (Inset * 2) Then InnerHeight = Core.Height - (Inset * 2)
     If InnerHeight < 0 Then InnerHeight = 0
-    TextW = Core.Width - 9.75
+    TextW = Core.Width - TextLeft - Inset - Bar.RightMargin
     If TextW < 0 Then TextW = 0
     Surface.OpenNodeClipped RowsNode, True, Core.NodeId, 0, _
         Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, Core.Visible, _
@@ -340,7 +350,11 @@ Public Sub OxThemePaintListBox( _
         Selected = InStr(1, SelectedRowsCsv, "," & CStr(I) & ",", vbBinaryCompare) > 0 _
             Or (Len(SelectedRowsCsv) = 0 And I = ListIndex)
         TextColor = OxThemeResolveText(Core)
-        If Selected Then
+        If Marks = 1 Then
+            PaintOptionGlyph Core, Surface, Core.PaintLeft + 3.75, SelY + (RowHeight - 9.75) / 2, Selected
+        ElseIf Marks = 2 Then
+            PaintCheckGlyph Core, Surface, Core.PaintLeft + 3.75, SelY + (RowHeight - 9.5) / 2, Selected
+        ElseIf Selected Then
             Surface.FillRect Core.PaintLeft + Inset, SelY, SelW, RowHeight, _
                 OxThemeSelectionBackColor(), 255
             TextColor = OxThemeSelectionTextColor()
@@ -351,7 +365,7 @@ Public Sub OxThemePaintListBox( _
             CellW = Edges(Column + 1) - Edges(Column)
             If Column = Columns - 1 Or Edges(Column) + CellW > TextW Then CellW = TextW - Edges(Column)
             If Len(RunId) > 0 And CellW > 0 Then
-                Surface.DrawText Core.PaintLeft + 8.25 + Edges(Column), SelY, CellW, _
+                Surface.DrawText Core.PaintLeft + TextLeft + Edges(Column), SelY, CellW, _
                     RowHeight, RunId, Core.AlignName, False, True, TextColor, 255, False, Not Core.Enabled
             End If
         Next Column
@@ -446,6 +460,36 @@ Public Sub OxThemePaintTextRun( _
         OxThemeResolveText(Core), 255, UnderlineAccelerator, Not Core.Enabled
 End Sub
 
+' The marks of CheckBoxes and OptionButtons, and of the rows of a list with them.
+Private Sub PaintCheckGlyph(ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
+        ByVal BoxX As Single, ByVal BoxY As Single, ByVal Checked As Boolean)
+    Const BoxSize As Single = 9.5
+    Surface.FillRect BoxX, BoxY, BoxSize, BoxSize, _
+        OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255
+    Surface.DrawEdge BoxX, BoxY, BoxSize, BoxSize, _
+        "sunken", OxThemeEdgeLight(), OxThemeEdgeShadow()
+    If Checked Then
+        Surface.Polygon OxThemeResolveText(Core), 255, _
+            BoxX + 2.25, BoxY + 3.75, BoxX + 3.75, BoxY + 5.25, _
+            BoxX + 6.75, BoxY + 2.25, BoxX + 6.75, BoxY + 3.75, _
+            BoxX + 3.75, BoxY + 6.75, BoxX + 2.25, BoxY + 5.25
+    End If
+End Sub
+
+Private Sub PaintOptionGlyph(ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
+        ByVal GlyphX As Single, ByVal GlyphY As Single, ByVal Checked As Boolean)
+    Const DotSize As Single = 4.5
+    Const GlyphSize As Single = 9.75
+    Surface.Ellipse GlyphX, GlyphY, GlyphSize, GlyphSize, _
+        OxThemeEdgeLight(), 255, OxThemeEdgeLight(), 255, 0
+    Surface.Ellipse GlyphX, GlyphY, GlyphSize - 1.5, GlyphSize - 1.5, _
+        OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255, OxThemeEdgeShadow(), 255, 0.75
+    If Checked Then
+        Surface.Ellipse GlyphX + 2.25, GlyphY + 2.25, DotSize, DotSize, _
+            OxThemeResolveText(Core), 255, OxThemeResolveText(Core), 255, 0
+    End If
+End Sub
+
 Public Sub OxThemePaintCheckBox( _
         ByVal Core As OxControlCore, _
         ByVal Surface As OxSceneBuilder, _
@@ -464,16 +508,7 @@ Public Sub OxThemePaintCheckBox( _
     BoxX = Core.PaintLeft + 0.5
     BoxY = Core.PaintTop + (Core.Height - BoxSize) / 2 - 0.5
 
-    Surface.FillRect BoxX, BoxY, BoxSize, BoxSize, _
-        OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255
-    Surface.DrawEdge BoxX, BoxY, BoxSize, BoxSize, _
-        "sunken", OxThemeEdgeLight(), OxThemeEdgeShadow()
-    If Checked Then
-        Surface.Polygon OxThemeResolveText(Core), 255, _
-            BoxX + 2.25, BoxY + 3.75, BoxX + 3.75, BoxY + 5.25, _
-            BoxX + 6.75, BoxY + 2.25, BoxX + 6.75, BoxY + 3.75, _
-            BoxX + 3.75, BoxY + 6.75, BoxX + 2.25, BoxY + 5.25
-    End If
+    PaintCheckGlyph Core, Surface, BoxX, BoxY, Checked
 
     If Len(Core.DisplayText) > 0 Then
         Dim Tx As Single, Ty As Single, Tw As Single, Th As Single
@@ -506,7 +541,6 @@ Public Sub OxThemePaintOptionButton( _
         ByVal Surface As OxSceneBuilder, _
         ByVal Checked As Boolean, _
         ByVal Focused As Boolean)
-    Const DotSize As Single = 4.5
     Const GlyphSize As Single = 9.75
 
     Surface.OpenNode Core.NodeId, True, Core.PaintParentId, Core.ZOrder, _
@@ -517,14 +551,7 @@ Public Sub OxThemePaintOptionButton( _
     GlyphX = Core.PaintLeft + 1.5
     GlyphY = Core.PaintTop + (Core.Height - GlyphSize) / 2 - 0.75
 
-    Surface.Ellipse GlyphX, GlyphY, GlyphSize, GlyphSize, _
-        OxThemeEdgeLight(), 255, OxThemeEdgeLight(), 255, 0
-    Surface.Ellipse GlyphX, GlyphY, GlyphSize - 1.5, GlyphSize - 1.5, _
-        OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255, OxThemeEdgeShadow(), 255, 0.75
-    If Checked Then
-        Surface.Ellipse GlyphX + 2.25, GlyphY + 2.25, DotSize, DotSize, _
-            OxThemeResolveText(Core), 255, OxThemeResolveText(Core), 255, 0
-    End If
+    PaintOptionGlyph Core, Surface, GlyphX, GlyphY, Checked
 
     If Len(Core.DisplayText) > 0 Then
         Dim Tx As Single, Ty As Single, Tw As Single, Th As Single

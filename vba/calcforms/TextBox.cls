@@ -1179,6 +1179,11 @@ End Sub
 ' A TextBox does not fire Click (only CheckBox/Label/CommandButton do); the reducer never
 ' calls OnClick on a TextBox, but the interface requires the member, so it is a no-op.
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    ' The second of two quick presses on the bar is one more press.
+    If mScroller.Holds(X - OX_EDGE, Y - OX_EDGE) Then
+        IOxControl_OnMouseDown 1, 0, X, Y
+        Exit Function
+    End If
     Dim Cancel As ReturnBoolean
     Set Cancel = New ReturnBoolean
     RaiseEvent DblClick(Cancel)

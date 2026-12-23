@@ -257,6 +257,11 @@ Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    ' The second of two quick presses on the bar is one more press.
+    If mScroller.Holds(X - CLIENT_LEFT, Y - ClientTopMargin()) Then
+        IOxControl_OnMouseDown 1, 0, X, Y
+        Exit Function
+    End If
     Dim Cancel As ReturnBoolean
     Set Cancel = New ReturnBoolean
     RaiseEvent DblClick(Cancel)
