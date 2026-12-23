@@ -18,9 +18,11 @@ use std::io;
 use std::sync::Arc;
 
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
+#[cfg(windows)]
+use calcforms_pal::scene::FontEmRounding;
 use calcforms_pal::scene::{
-    text_run_id, CaretTable, FontEmRounding, FontId, PositionedGlyph, RunMetrics, Scene, TextKey,
-    TextRun, TextRunId, TextShaper,
+    text_run_id, CaretTable, FontId, PositionedGlyph, RunMetrics, Scene, TextKey, TextRun,
+    TextRunId, TextShaper,
 };
 
 /// Resolves the opaque handles a Scene carries (run ids, font ids) into the resident
@@ -773,7 +775,10 @@ mod tests {
         assert!(resolver.run(id).is_some(), "the resident run resolves");
         assert!(resolver.font(FontId(1)).is_some(), "the font resolves");
         assert!(resolver.run(TextRunId(999)).is_none());
-        assert!(resolver.font(FontId(2)).is_some(), "the one face stands for all");
+        assert!(
+            resolver.font(FontId(2)).is_some(),
+            "the one face stands for all"
+        );
     }
 
     #[test]

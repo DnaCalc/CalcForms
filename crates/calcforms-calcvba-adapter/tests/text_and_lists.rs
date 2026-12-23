@@ -261,7 +261,10 @@ fn a_row_is_clicked_by_the_mouse_or_a_key_only_when_it_is_another() {
 
 #[test]
 fn a_check_box_with_three_states_goes_through_null() {
-    assert_eq!(run("Ticks"), "change:null change:True click change:False click ");
+    assert_eq!(
+        run("Ticks"),
+        "change:null change:True click change:False click "
+    );
 }
 
 #[test]

@@ -1288,7 +1288,9 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
         K::Label | K::CommandButton => {
             control.caption = record.text(3);
             if control.kind == K::CommandButton && record.has(9) {
-                control.properties.push(("TakeFocusOnClick", "False".into()));
+                control
+                    .properties
+                    .push(("TakeFocusOnClick", "False".into()));
             }
         }
         K::SpinButton | K::ScrollBar => {

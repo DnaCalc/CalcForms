@@ -876,7 +876,10 @@ fn a_right_button_raises_its_mouse_events_and_no_click() {
     let form = build_form(&mut session, "ReducerCmdButtonForm");
 
     let down = dispatch_btn(&mut session, &form, "mousedown", INSIDE.0, INSIDE.1, 2);
-    assert_eq!(down, "enter:Btn1|mousedown:Btn1|repaint", "the focus, and no press");
+    assert_eq!(
+        down, "enter:Btn1|mousedown:Btn1|repaint",
+        "the focus, and no press"
+    );
     assert!(!pressed(&mut session, &form), "a right press arms nothing");
     let up = dispatch_btn(&mut session, &form, "mouseup", INSIDE.0, INSIDE.1, 2);
     assert_eq!(up, "mouseup:Btn1");

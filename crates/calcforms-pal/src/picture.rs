@@ -101,11 +101,9 @@ fn measure(bytes: &[u8]) -> Option<(PictureKind, f32, f32)> {
         [b'G', b'I', b'F', b'8', ..] => {
             pixels(PictureKind::Gif, u16_at(6)?.into(), u16_at(8)?.into())
         }
-        [0x89, b'P', b'N', b'G', ..] => pixels(
-            PictureKind::Png,
-            be16_at(18)?.into(),
-            be16_at(22)?.into(),
-        ),
+        [0x89, b'P', b'N', b'G', ..] => {
+            pixels(PictureKind::Png, be16_at(18)?.into(), be16_at(22)?.into())
+        }
         [0xff, 0xd8, ..] => {
             let mut at = 2;
             loop {

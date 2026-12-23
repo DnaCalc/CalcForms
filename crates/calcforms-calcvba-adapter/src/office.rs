@@ -101,7 +101,9 @@ impl WorkbookForm {
             .map(|property| format!("{}.{property}", self.name))
             .collect();
         let unread = |picture: &Option<Vec<u8>>| {
-            picture.as_ref().is_some_and(|file| picture_state(file).is_none())
+            picture
+                .as_ref()
+                .is_some_and(|file| picture_state(file).is_none())
         };
         if unread(&self.picture) {
             omitted.push(format!("{}.Picture", self.name));
@@ -346,7 +348,10 @@ impl WorkbookForm {
             .replace("Private CalcFormsHostForm As MSForms.UserForm", &form)
             .replace(
                 "Private CalcFormsHostReducer As MSForms.OxReducer\n",
-                &format!("Private CalcFormsHostReducer As MSForms.OxReducer\n{}", if self.cells { CELLS } else { "" }),
+                &format!(
+                    "Private CalcFormsHostReducer As MSForms.OxReducer\n{}",
+                    if self.cells { CELLS } else { "" }
+                ),
             )
             .replace("%BUILD%", &build);
         host.push_str(include_str!(
@@ -614,8 +619,10 @@ pub fn library_project() -> SymbolProjectManifest {
             // form source provider. W010 still owns narrowing its public API.
             if module.module_kind == calcvba_symbol::manifest::ModuleKind::Class {
                 module.attributes.vb_exposed = true;
-                module.attributes.vb_creatable =
-                    matches!(module.module_name.as_str(), "UserForm" | "OxReducer" | "OxPicture");
+                module.attributes.vb_creatable = matches!(
+                    module.module_name.as_str(),
+                    "UserForm" | "OxReducer" | "OxPicture"
+                );
             }
             module
         })

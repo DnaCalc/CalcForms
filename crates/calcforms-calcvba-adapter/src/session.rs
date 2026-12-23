@@ -335,6 +335,10 @@ pub struct FormSession {
 }
 
 impl FormSession {
+    #[allow(
+        clippy::arc_with_non_send_sync,
+        reason = "CalcVBA takes its host in an Arc"
+    )]
     pub fn new(form: &WorkbookForm, shaper: SharedShaper) -> Result<Self> {
         let surface = Arc::new(SurfaceFactory::with_shaper(shaper));
         let pump = Pump::default();
