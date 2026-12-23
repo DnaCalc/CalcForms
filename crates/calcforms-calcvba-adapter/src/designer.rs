@@ -167,6 +167,8 @@ pub struct PersistedControl {
     /// Other properties that differ from their default, each with its value as a VBA expression.
     /// They are set last, in this order.
     pub properties: Vec<(&'static str, String)>,
+    /// The picture file that the control shows.
+    pub picture: Option<Vec<u8>>,
     /// Saved properties that are read, but that the VBA library does not have yet.
     pub omitted: Vec<&'static str>,
 }
@@ -229,6 +231,7 @@ impl PersistedControl {
             large_change: None,
             pages: Vec::new(),
             properties: Vec::new(),
+            picture: None,
             omitted: Vec::new(),
         }
     }
@@ -321,6 +324,9 @@ impl PersistedControl {
 pub(crate) struct SavedForm {
     pub controls: Vec<PersistedControl>,
     pub back_color: Option<u32>,
+    pub picture: Option<Vec<u8>>,
+    /// How the form shows its picture, as [`PersistedControl::properties`].
+    pub properties: Vec<(&'static str, String)>,
     /// The form's own properties that the VBA library does not have yet.
     pub omitted: Vec<&'static str>,
 }
@@ -354,6 +360,8 @@ pub(crate) fn read(frx: &[u8]) -> Result<SavedForm> {
     Ok(SavedForm {
         controls,
         back_color: form.back_color,
+        picture: form.picture,
+        properties: form.picture_style,
         omitted: form.omitted,
     })
 }
@@ -681,14 +689,14 @@ impl<'a> Bytes<'a> {
         }
         Ok(record)
     }
-    /// A `GuidAndPicture` (MS-OFORMS 2.4.8).
-    fn skip_picture(&mut self) -> Result<()> {
+    /// The picture file in a `GuidAndPicture` (MS-OFORMS 2.4.8).
+    fn picture(&mut self) -> Result<&'a [u8]> {
         self.take(16)?;
         if self.packed(4)? != 0x746c {
             return Err("picture without its preamble".into());
         }
         let size = self.packed(4)? as usize;
-        self.take(size).map(|_| ())
+        self.take(size)
     }
 }
 
@@ -802,7 +810,47 @@ struct Container {
     border_style: Option<u8>,
     special_effect: Option<u8>,
     font: Option<Font>,
+    picture: Option<Vec<u8>>,
+    picture_style: Vec<(&'static str, String)>,
     omitted: Vec<&'static str>,
+}
+
+/// `PictureSizeMode`, `PictureAlignment` and `PictureTiling`, where they differ from the default.
+fn fit(mode: Option<u8>, alignment: Option<u8>, tiled: bool) -> Vec<(&'static str, String)> {
+    [
+        ("PictureSizeMode", mode.map(|mode| mode.to_string())),
+        (
+            "PictureAlignment",
+            alignment.map(|alignment| alignment.to_string()),
+        ),
+        ("PictureTiling", tiled.then(|| "True".into())),
+    ]
+    .into_iter()
+    .filter_map(|(property, value)| Some((property, value?)))
+    .collect()
+}
+
+/// `fmPicturePosition` for the saved number, which holds two places in a grid of three by three:
+/// the caption's in the high half and the picture's in the low half (MS-OFORMS 2.4.6).
+fn picture_position(saved: u32) -> Option<u8> {
+    [
+        0x0002_0000,
+        0x0005_0003,
+        0x0008_0006,
+        0x0000_0002,
+        0x0003_0005,
+        0x0006_0008,
+        0x0006_0000,
+        0x0007_0001,
+        0x0008_0002,
+        0x0000_0006,
+        0x0001_0007,
+        0x0002_0008,
+        0x0004_0004,
+    ]
+    .iter()
+    .position(|place| *place == saved)
+    .map(|at| at as u8)
 }
 
 struct Site {
@@ -825,7 +873,7 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
     let flags = form.number(6).unwrap_or(4);
     let mut omitted = Vec::new();
     if form.has(15) {
-        bytes.skip_picture()?;
+        bytes.picture()?;
         omitted.push("MouseIcon");
     }
     let font = if form.has(20) {
@@ -837,10 +885,11 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
     } else {
         None
     };
-    if form.has(21) {
-        bytes.skip_picture()?;
-        omitted.push("Picture");
-    }
+    let picture = form
+        .has(21)
+        .then(|| bytes.picture().map(<[u8]>::to_vec))
+        .transpose()?;
+    let picture_style = fit(form.small(25), form.small(23), form.has(24));
     if form.number(9).unwrap_or(0) & 3 != 0 {
         omitted.push("ScrollBars");
     }
@@ -908,6 +957,8 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
             border_style: form.small(7),
             special_effect: form.small(17),
             font,
+            picture,
+            picture_style,
             omitted,
         },
         sites,
@@ -1064,6 +1115,12 @@ fn container(
         control.border_style = own.border_style;
         control.special_effect = own.special_effect;
         control.omitted.extend(own.omitted);
+        if kind == ControlKind::Frame {
+            control.picture = own.picture;
+            control.properties.extend(own.picture_style);
+        } else if own.picture.is_some() {
+            control.omitted.push("Picture");
+        }
         if let Some(font) = own.font {
             control.set_font(font);
         }
@@ -1254,7 +1311,10 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
                 }
             }
         }
-        K::Image => {}
+        K::Image => {
+            let style = fit(record.small(7), record.small(11), record.has(12));
+            control.properties.extend(style);
+        }
         _ => morph(&record, control)?,
     }
     let various = number(1).unwrap_or(match control.kind {
@@ -1268,11 +1328,29 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
     control.word_wrap = various & 1 << 23 != 0;
     control.multi_line = various & 1 << 31 != 0;
     control.set_various(various);
-    for (at, property) in [(8, "Picture"), (9, "MouseIcon")] {
-        if bits[at].is_some_and(|bit| record.has(bit)) {
-            bytes.skip_picture()?;
+    // In the order of their bits.
+    let mut pictures = [(8, "Picture"), (9, "MouseIcon")];
+    pictures.sort_by_key(|(at, _)| bits[*at]);
+    for (at, property) in pictures {
+        if !bits[at].is_some_and(|bit| record.has(bit)) {
+            continue;
+        }
+        let picture = bytes.picture()?;
+        if property == "Picture" && !matches!(control.kind, K::CheckBox | K::OptionButton) {
+            control.picture = Some(picture.to_vec());
+        } else {
             control.omitted.push(property);
         }
+    }
+    let position = match control.kind {
+        K::Label | K::CommandButton => record.number(4),
+        K::ToggleButton => record.number(24),
+        _ => None,
+    };
+    if let Some(position) = position.and_then(picture_position) {
+        control
+            .properties
+            .push(("PicturePosition", position.to_string()));
     }
     if control.kind.has_font() {
         control.set_font(text_props(&mut bytes)?);

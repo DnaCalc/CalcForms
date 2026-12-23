@@ -498,6 +498,11 @@ fn calcforms_modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/OxListRows.cls"),
         ),
         unit(
+            "OxPicture",
+            Class,
+            include_str!("../../../vba/calcforms/OxPicture.cls"),
+        ),
+        unit(
             "IOxCellBound",
             Class,
             include_str!("../../../vba/calcforms/IOxCellBound.cls"),

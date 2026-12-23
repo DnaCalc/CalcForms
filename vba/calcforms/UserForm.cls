@@ -101,6 +101,10 @@ Private Const OX_STALE_SENTINEL As String = "STALE"
 
 Private mZoom As Long
 Private mBackColor As Long
+Private mPicture As OxPicture
+Private mPictureSizeMode As Long
+Private mPictureAlignment As Long
+Private mPictureTiling As Boolean
 Private mInitialized As Boolean
 
 ' The ComboBox whose list is open. The list lies over all controls of the form.
@@ -109,6 +113,7 @@ Private mOpenList As ComboBox
 Private Sub Class_Initialize()
     mZoom = 100
     mBackColor = &H8000000F
+    mPictureAlignment = 2
     mInitialized = False
     mWidth = 240
     mHeight = 180
@@ -258,6 +263,9 @@ Public Function BuildScenePatch( _
     Next I
     If Not mOpenList Is Nothing Then Builder.AddChild mOpenList.ListNodeId
     Builder.FillRect 0, 0, mWidth, mHeight, OxThemeSceneColor(mBackColor), 255
+    If Not mPicture Is Nothing Then
+        OxPaintPicture Builder, mPicture, 0, 0, mWidth, mHeight, mPictureSizeMode, mPictureAlignment, mPictureTiling
+    End If
     Builder.CloseNode
 
     ' Measure every caption in ONE batched crossing, then lay out + paint each control.
@@ -408,7 +416,7 @@ Private Sub PaintControls(ByVal List As Object, ByVal Builder As OxSceneBuilder)
         Set Control = List.Item(I)
         ' A control inside a container keeps the place that its container gave it.
         If Control.Core.PaintParentId = 0 Then
-            If Control.Core.AutoSize And Len(Control.Core.DisplayText) > 0 Then
+            If Control.Core.AutoSize And Len(Control.Core.DisplayText) > 0 And Control.Core.Picture Is Nothing Then
                 Control.Core.SetAutoSizeBounds _
                     Control.Core.MeasuredWidth + 8, Control.Core.MeasuredHeight + 6
             End If
@@ -704,3 +712,43 @@ Public Sub NoteList(ByVal Combo As ComboBox)
     End If
     mStructureDirty = True
 End Sub
+
+Public Property Get Picture() As Variant
+    Set Picture = mPicture
+End Property
+Public Property Let Picture(ByVal Value As Variant)
+    ShowPicture Value
+End Property
+Public Property Set Picture(ByVal Value As Variant)
+    ShowPicture Value
+End Property
+Private Sub ShowPicture(ByVal Value As Variant)
+    Dim Reader As OxPicture
+    Set Reader = New OxPicture
+    Set mPicture = Reader.Read(Value)
+    mStructureDirty = True
+End Sub
+
+Public Property Get PictureSizeMode() As Long
+    PictureSizeMode = mPictureSizeMode
+End Property
+Public Property Let PictureSizeMode(ByVal Value As Long)
+    mPictureSizeMode = Value
+    mStructureDirty = True
+End Property
+
+Public Property Get PictureAlignment() As Long
+    PictureAlignment = mPictureAlignment
+End Property
+Public Property Let PictureAlignment(ByVal Value As Long)
+    mPictureAlignment = Value
+    mStructureDirty = True
+End Property
+
+Public Property Get PictureTiling() As Boolean
+    PictureTiling = mPictureTiling
+End Property
+Public Property Let PictureTiling(ByVal Value As Boolean)
+    mPictureTiling = Value
+    mStructureDirty = True
+End Property

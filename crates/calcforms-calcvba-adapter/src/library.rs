@@ -66,6 +66,11 @@ pub(crate) fn modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/OxListRows.cls"),
         ),
         (
+            "OxPicture",
+            Class,
+            include_str!("../../../vba/calcforms/OxPicture.cls"),
+        ),
+        (
             "IOxCellBound",
             Class,
             include_str!("../../../vba/calcforms/IOxCellBound.cls"),

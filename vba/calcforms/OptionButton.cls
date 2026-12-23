@@ -690,3 +690,20 @@ End Property
 Public Property Let Alignment(ByVal Value As Long)
     mAlignment = Value
 End Property
+
+Public Property Get Picture() As Variant
+    Set Picture = mCore.Picture
+End Property
+Public Property Let Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+Public Property Set Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+
+Public Property Get PicturePosition() As Long
+    PicturePosition = mCore.PicturePosition
+End Property
+Public Property Let PicturePosition(ByVal Value As Long)
+    mCore.PicturePosition = Value
+End Property

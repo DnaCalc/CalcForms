@@ -2,7 +2,7 @@
 //! MultiPage. The two workbooks and the expected answers are DNA Calc's (dc-3ir9d, lane frm1).
 use calcforms_calcvba_adapter::office::{ControlKind, WorkbookForm};
 use calcforms_calcvba_adapter::session::{FormInput, FormSession, Step};
-use calcforms_pal::scene::StubShaper;
+use calcforms_pal::scene::{Prim, StubShaper};
 use calcvba_symbol::manifest::{ModuleAttributes, ModuleKind, ModuleUnit};
 use std::path::Path;
 use std::sync::Arc;
@@ -280,6 +280,81 @@ End Sub
         trail(&session),
         "\"8True2|FalseTrue|0True|220 pt;;0 pt|True"
     );
+}
+
+/// A picture file of `width` by `height` pixels, without any pixels.
+fn gif(width: u16, height: u16) -> Vec<u8> {
+    let mut file = b"GIF89a".to_vec();
+    file.extend(width.to_le_bytes());
+    file.extend(height.to_le_bytes());
+    file
+}
+
+/// Every picture that the form draws: what part of it and where, in points.
+fn pictures(session: &FormSession) -> Vec<[f32; 8]> {
+    let scene = session.surface().snapshot().unwrap().scene.unwrap();
+    let prims = scene.nodes.iter().flat_map(|node| &node.prims);
+    prims
+        .filter_map(|prim| match prim {
+            Prim::DrawImage { src, dst, .. } => Some([
+                src.x, src.y, src.w, src.h, dst.x, dst.y, dst.w, dst.h,
+            ]),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn pictures_stand_where_their_properties_put_them() {
+    let file = std::env::temp_dir().join(format!("calcforms-{}.gif", std::process::id()));
+    std::fs::write(&file, gif(40, 40)).unwrap();
+    let code = r#"Private Sub UserForm_Initialize()
+    Trail = Image1.Picture.Height & "|" & (CommandButton1.Picture Is Nothing)
+    CommandButton1.Caption = ""
+    CommandButton1.Picture = Image1.Picture
+    CommandButton1.PicturePosition = fmPicturePositionCenter
+    Set CommandButton2.Picture = LoadPicture("%FILE%")
+    CommandButton2.Caption = ""
+    CommandButton2.Picture = LoadPicture("")
+    Trail = Trail & "|" & (CommandButton2.Picture Is Nothing)
+    Set Frame1.Picture = LoadPicture("%FILE%")
+    On Error Resume Next
+    Set Frame1.Picture = LoadPicture("%FILE%.none")
+    Trail = Trail & "|" & Err.Number
+End Sub
+"#
+    .replace("%FILE%", &file.display().to_string());
+    let mut form = form("all-controls.xlsm", "Ev", &code);
+    let image = form.controls.last_mut().unwrap();
+    assert_eq!(image.name, "Image1");
+    image.picture = Some(gif(16, 8));
+    image.border_style = Some(0);
+    image.properties = vec![
+        ("PictureSizeMode", "3".into()),
+        ("PictureAlignment", "0".into()),
+    ];
+    form.picture = Some(gif(2000, 1000));
+    let session = open(&form);
+    std::fs::remove_file(file).unwrap();
+    let got = pictures(&session);
+    // The form's picture is larger than the form: its middle shows.
+    let whole = got.iter().find(|part| part[4..6] == [0.0, 0.0]).unwrap();
+    assert_eq!(whole[0], (1500.0 - whole[6]) / 2.0);
+    assert_eq!(whole[2..4], whole[6..8]);
+    // Image1 is 50 by 40 at 300, 160, and its picture 12 by 6 grows to 50 by 25.
+    let near = |want: [f32; 8]| {
+        assert!(
+            got.iter()
+                .any(|part| part.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.6)),
+            "{want:?} is not in {got:?}"
+        );
+    };
+    near([0.0, 0.0, 12.0, 6.0, 300.0, 160.0, 50.0, 25.0]);
+    // CommandButton1 is 76 by 24 at 280, 6.
+    near([0.0, 0.0, 12.0, 6.0, 312.0, 15.0, 12.0, 6.0]);
+    // The Frame's, the form's, Image1's and CommandButton1's.
+    assert_eq!(got.len(), 4, "{got:?}");
+    assert_eq!(trail(&session), "212|True|True|53");
 }
 
 /// By the rules that DNA Calc's `focus.rs` took from Excel's recorded answers (lane frm1, "f5 code").

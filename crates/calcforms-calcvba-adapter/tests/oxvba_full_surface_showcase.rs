@@ -92,6 +92,11 @@ fn build_session() -> (ProjectRuntimeSession, Arc<SurfaceFactory>) {
             "vba/calcforms/OxListRows.cls",
         ),
         module_unit(
+            "OxPicture",
+            ModuleKind::Class,
+            "vba/calcforms/OxPicture.cls",
+        ),
+        module_unit(
             "IOxCellBound",
             ModuleKind::Class,
             "vba/calcforms/IOxCellBound.cls",
@@ -391,7 +396,7 @@ fn showcase_catalog_lists_current_live_surface_and_empty_pending_rows() {
     assert!(
         image_diagnostics.contains("picture=showcase-inline;offset=0")
             && image_diagnostics.contains(";handle=4242;")
-            && image_diagnostics.contains("draw_mode=stretch")
+            && image_diagnostics.contains("draw_mode=clip")
             && image_diagnostics.contains("capabilities=kind=Image"),
         "Image diagnostics should expose picture identity, handle, mode, and capabilities: {image_diagnostics}"
     );

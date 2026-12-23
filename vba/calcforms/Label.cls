@@ -35,7 +35,7 @@ End Property
 ' Display-only flat face + left-aligned caption (no edge: Label defaults Flat).
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     If InStr(1, Caption, vbCr) = 0 And InStr(1, Caption, vbLf) = 0 Then
-        If Not mWordWrap Or mCore.MeasuredWidth <= mCore.Width Or mCore.AutoSize Then
+        If Not mWordWrap Or mCore.MeasuredWidth <= mCore.Width Or mCore.AutoSize Or Not mCore.Picture Is Nothing Then
             OxPaintStandardControl mCore, Surface, mCore.AlignName
             Exit Sub
         End If
@@ -515,4 +515,21 @@ Public Property Get MousePointer() As Long
 End Property
 Public Property Let MousePointer(ByVal Value As Long)
     mCore.MousePointer = Value
+End Property
+
+Public Property Get Picture() As Variant
+    Set Picture = mCore.Picture
+End Property
+Public Property Let Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+Public Property Set Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+
+Public Property Get PicturePosition() As Long
+    PicturePosition = mCore.PicturePosition
+End Property
+Public Property Let PicturePosition(ByVal Value As Long)
+    mCore.PicturePosition = Value
 End Property

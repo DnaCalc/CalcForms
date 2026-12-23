@@ -3,23 +3,18 @@ Implements IOxControl
 
 ' Representative MSForms-shaped Image control. The object model owns the picture
 ' reference and sizing policy; rendering emits a control-blind DrawImage primitive
-' with an opaque handle. Real decoded pixels stay behind the Rust image service lane.
+' with an opaque handle. SetPictureReference names a picture that is not there yet.
 
 Public Event Click()
 Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
-Private Const fmPictureSizeModeClip As Long = 0
-Private Const fmPictureSizeModeStretch As Long = 1
-Private Const fmPictureSizeModeZoom As Long = 3
-
 Private mCore As OxControlCore
 Private mPicture As String
 Private mPictureOffset As Long
 Private mPictureSha256 As String
 Private mPictureHandle As String
-Private mPictureSizeMode As Long
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
@@ -29,7 +24,6 @@ Private Sub Class_Initialize()
     mPictureOffset = 0
     mPictureSha256 = ""
     mPictureHandle = ""
-    mPictureSizeMode = fmPictureSizeModeStretch
 End Sub
 
 ' --- IOxControl ---
@@ -46,7 +40,13 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible
 
     OxThemePaintControlFrame mCore, Surface
-    If Len(mPictureHandle) > 0 Then
+    If Not mCore.Picture Is Nothing Then
+        Dim Edge As Single
+        Edge = PictureInset()
+        OxPaintPicture Surface, mCore.Picture, mCore.PaintLeft + Edge, mCore.PaintTop + Edge, _
+            mCore.Width - 2 * Edge, mCore.Height - 2 * Edge, _
+            mCore.PictureSizeMode, mCore.PictureAlignment, mCore.PictureTiling
+    ElseIf Len(mPictureHandle) > 0 Then
         Dim Inset As Single
         If mCore.BorderStyle = fmBorderStyleSingle Then Inset = 1 Else Inset = 0
         Dim DstW As Single, DstH As Single
@@ -120,14 +120,44 @@ Public Property Let Enabled(ByVal Value As Boolean)
     mCore.Enabled = Value
 End Property
 
-Public Property Get Picture() As String
-    Picture = mPicture
+Public Property Get Picture() As Variant
+    Set Picture = mCore.Picture
 End Property
-Public Property Let Picture(ByVal Value As String)
-    If mPicture <> Value Then
-        mPicture = Value
-        mCore.MarkDirty
+Public Property Let Picture(ByVal Value As Variant)
+    ShowPicture Value
+End Property
+Public Property Set Picture(ByVal Value As Variant)
+    ShowPicture Value
+End Property
+
+Private Sub ShowPicture(ByVal Value As Variant)
+    mPicture = ""
+    mPictureHandle = ""
+    mCore.SetPicture Value
+    FitToPicture
+End Sub
+
+' With AutoSize the control is as large as its picture and its border.
+Private Sub FitToPicture()
+    Dim Edge As Single
+    If Not mCore.AutoSize Or mCore.Picture Is Nothing Then Exit Sub
+    Edge = 2 * PictureInset()
+    mCore.Width = mCore.Picture.PointsWide + Edge
+    mCore.Height = mCore.Picture.PointsHigh + Edge
+End Sub
+
+' The width of the border or edge around the picture.
+Private Function PictureInset() As Single
+    If mCore.SpecialEffect <> 0 Then
+        PictureInset = 1.5
+    ElseIf mCore.BorderStyle = fmBorderStyleSingle Then
+        PictureInset = 0.75
     End If
+End Function
+
+' The name of the picture that SetPictureReference gave.
+Public Property Get PicturePath() As String
+    PicturePath = mPicture
 End Property
 
 Public Property Get PictureOffset() As Long
@@ -161,13 +191,24 @@ Public Property Let PictureHandle(ByVal Value As String)
 End Property
 
 Public Property Get PictureSizeMode() As Long
-    PictureSizeMode = mPictureSizeMode
+    PictureSizeMode = mCore.PictureSizeMode
 End Property
 Public Property Let PictureSizeMode(ByVal Value As Long)
-    If mPictureSizeMode <> Value Then
-        mPictureSizeMode = Value
-        mCore.MarkDirty
-    End If
+    mCore.PictureSizeMode = Value
+End Property
+
+Public Property Get PictureAlignment() As Long
+    PictureAlignment = mCore.PictureAlignment
+End Property
+Public Property Let PictureAlignment(ByVal Value As Long)
+    mCore.PictureAlignment = Value
+End Property
+
+Public Property Get PictureTiling() As Boolean
+    PictureTiling = mCore.PictureTiling
+End Property
+Public Property Let PictureTiling(ByVal Value As Boolean)
+    mCore.PictureTiling = Value
 End Property
 
 Public Function Diagnostics() As String
@@ -176,7 +217,7 @@ Public Function Diagnostics() As String
         ";offset=" & CStr(mPictureOffset) & _
         ";sha256=" & mPictureSha256 & _
         ";handle=" & mPictureHandle & _
-        ";size_mode=" & CStr(mPictureSizeMode) & _
+        ";size_mode=" & CStr(mCore.PictureSizeMode) & _
         ";draw_mode=" & DrawMode() & _
         ";capabilities=" & mCore.CapabilityDescriptor
 End Function
@@ -335,10 +376,10 @@ Private Property Get IOxControl_AccessibilityColumnCount() As Long
 End Property
 
 Private Function DrawMode() As String
-    Select Case mPictureSizeMode
-        Case fmPictureSizeModeClip
+    Select Case mCore.PictureSizeMode
+        Case 0
             DrawMode = "clip"
-        Case fmPictureSizeModeZoom
+        Case 3
             DrawMode = "zoom"
         Case Else
             DrawMode = "stretch"
@@ -417,6 +458,7 @@ Public Property Get AutoSize() As Boolean
 End Property
 Public Property Let AutoSize(ByVal Value As Boolean)
     mCore.AutoSize = Value
+    FitToPicture
 End Property
 
 Public Property Get BackStyle() As Long

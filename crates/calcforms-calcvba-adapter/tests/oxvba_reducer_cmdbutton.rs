@@ -110,6 +110,11 @@ fn prepare_session_with_surface(
             "vba/calcforms/OxListRows.cls",
         ),
         module_unit(
+            "OxPicture",
+            ModuleKind::Class,
+            "vba/calcforms/OxPicture.cls",
+        ),
+        module_unit(
             "IOxCellBound",
             ModuleKind::Class,
             "vba/calcforms/IOxCellBound.cls",

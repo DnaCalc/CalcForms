@@ -15,6 +15,7 @@
 
 pub mod accessibility;
 pub mod input;
+pub mod picture;
 pub mod scene;
 
 use serde::{Deserialize, Serialize};

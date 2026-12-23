@@ -25,6 +25,28 @@ Public Sub Unload(ByVal Form As Object)
     Lifecycle.UnloadForm 1
 End Sub
 
+' Without a file, an empty picture: it takes the picture of a control away.
+Public Function LoadPicture(Optional ByVal FileName As String, Optional ByVal WidthDesired As Variant, _
+        Optional ByVal HeightDesired As Variant, Optional ByVal Flags As Variant) As Object
+    Dim File As Integer, Bytes() As Byte, Kept As String, Reader As MSForms.OxPicture
+    Set Reader = New MSForms.OxPicture
+    If Len(FileName) > 0 Then
+        ' Error 53 for a file that is not there.
+        If (GetAttr(FileName) And vbDirectory) <> 0 Then Err.Raise 53
+        File = FreeFile
+        Open FileName For Binary Access Read As #File
+        If LOF(File) > 0 Then
+            ReDim Bytes(0 To LOF(File) - 1)
+            Get #File, , Bytes
+            Kept = CreateObject("CalcForms.Surface").KeepPicture(Bytes)
+        End If
+        Close #File
+        If Len(Kept) = 0 Then Err.Raise 481, , "Invalid picture"
+        Set Reader = Reader.Read(Kept)
+    End If
+    Set LoadPicture = Reader
+End Function
+
 ' The host calls these where no macro waits at a form: at the end of a macro and in DoEvents, when
 ' input came for a modeless form, and after a macro that failed.
 Public Sub CalcFormsHostSettle(ByVal TakeInput As Boolean)

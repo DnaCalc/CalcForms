@@ -73,6 +73,10 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Dim I As Long
     Dim Child As IOxControl
     Surface.FillRect mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, OxThemeResolveFace(mCore), 255
+    If Not mCore.Picture Is Nothing Then
+        OxPaintPicture Surface, mCore.Picture, ClientPaintLeft(), ClientPaintTop(), ClientWidth(), ClientHeight(), _
+            mCore.PictureSizeMode, mCore.PictureAlignment, mCore.PictureTiling
+    End If
     Dim BorderTop As Single, BorderHeight As Single, EdgeName As String
     BorderTop = mCore.PaintTop + mCore.FontSize / 2
     BorderHeight = mCore.Height - mCore.FontSize / 2
@@ -576,3 +580,34 @@ End Property
 Public Sub Repaint()
     mCore.MarkDirty
 End Sub
+
+Public Property Get Picture() As Variant
+    Set Picture = mCore.Picture
+End Property
+Public Property Let Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+Public Property Set Picture(ByVal Value As Variant)
+    mCore.SetPicture Value
+End Property
+
+Public Property Get PictureSizeMode() As Long
+    PictureSizeMode = mCore.PictureSizeMode
+End Property
+Public Property Let PictureSizeMode(ByVal Value As Long)
+    mCore.PictureSizeMode = Value
+End Property
+
+Public Property Get PictureAlignment() As Long
+    PictureAlignment = mCore.PictureAlignment
+End Property
+Public Property Let PictureAlignment(ByVal Value As Long)
+    mCore.PictureAlignment = Value
+End Property
+
+Public Property Get PictureTiling() As Boolean
+    PictureTiling = mCore.PictureTiling
+End Property
+Public Property Let PictureTiling(ByVal Value As Boolean)
+    mCore.PictureTiling = Value
+End Property

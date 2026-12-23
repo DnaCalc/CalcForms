@@ -47,6 +47,10 @@ pub struct WorkbookForm {
     pub start_up_position: i16,
     /// An `OLE_COLOR`; the button face when absent.
     pub back_color: Option<u32>,
+    /// The picture file behind the controls.
+    pub picture: Option<Vec<u8>>,
+    /// How the form shows its picture, as [`PersistedControl::properties`].
+    pub properties: Vec<(&'static str, String)>,
     /// In the designer's order. A Frame or MultiPage comes before the controls in it.
     pub controls: Vec<PersistedControl>,
     /// Saved properties of the form itself that the VBA library does not have yet.
@@ -69,6 +73,8 @@ impl WorkbookForm {
             height,
             start_up_position: 1,
             back_color: None,
+            picture: None,
+            properties: vec![],
             controls: vec![],
             form_omitted: vec![],
             cells: false,
@@ -94,7 +100,16 @@ impl WorkbookForm {
             .iter()
             .map(|property| format!("{}.{property}", self.name))
             .collect();
+        let unread = |picture: &Option<Vec<u8>>| {
+            picture.as_ref().is_some_and(|file| picture_state(file).is_none())
+        };
+        if unread(&self.picture) {
+            omitted.push(format!("{}.Picture", self.name));
+        }
         for control in &self.controls {
+            if unread(&control.picture) {
+                omitted.push(format!("{}.Picture", control.name));
+            }
             omitted.extend(
                 control
                     .omitted
@@ -274,6 +289,10 @@ impl WorkbookForm {
                 "    CalcFormsHostForm.BackColor = {}\n",
                 color as i32
             ));
+        }
+        let picture = self.picture.as_deref().and_then(picture_state);
+        for (property, value) in picture.iter().chain(&self.properties) {
+            build.push_str(&format!("    CalcFormsHostForm.{property} = {value}\n"));
         }
         build.push_str(&format!(
             "    CalcFormsHostPlace = {}\n",
@@ -563,6 +582,8 @@ impl WorkbookForm {
             height: dimension("ClientHeight")?,
             controls: saved.controls,
             back_color: saved.back_color,
+            picture: saved.picture,
+            properties: saved.properties,
             form_omitted: saved.omitted,
             cells: false,
             original_source: source.into(),
@@ -594,7 +615,7 @@ pub fn library_project() -> SymbolProjectManifest {
             if module.module_kind == calcvba_symbol::manifest::ModuleKind::Class {
                 module.attributes.vb_exposed = true;
                 module.attributes.vb_creatable =
-                    matches!(module.module_name.as_str(), "UserForm" | "OxReducer");
+                    matches!(module.module_name.as_str(), "UserForm" | "OxReducer" | "OxPicture");
             }
             module
         })
@@ -802,7 +823,14 @@ fn control_state(control: &PersistedControl) -> Result<Vec<(&'static str, String
         _ => {}
     }
     state.extend(control.properties.iter().cloned());
+    state.extend(control.picture.as_deref().and_then(picture_state));
     Ok(state)
+}
+
+/// Keeps the picture for the program that draws the form. A file of an unknown kind shows nothing.
+fn picture_state(file: &[u8]) -> Option<(&'static str, String)> {
+    let (_, picture) = calcforms_pal::picture::Picture::keep(file)?;
+    Some(("Picture", literal(&picture.text())))
 }
 
 fn boolean(value: bool) -> &'static str {

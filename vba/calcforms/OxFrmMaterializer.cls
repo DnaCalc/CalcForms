@@ -505,7 +505,7 @@ Private Function ImageMetadataRow() As String
             ";top=" & CStr(Img.Core.Top) & _
             ";width=" & CStr(Img.Core.Width) & _
             ";height=" & CStr(Img.Core.Height) & _
-            ";picture_path=" & Img.Picture & _
+            ";picture_path=" & Img.PicturePath & _
             ";picture_offset=" & CStr(Img.PictureOffset) & _
             ";handle=" & Img.PictureHandle
         Exit Function

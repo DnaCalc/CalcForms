@@ -89,6 +89,11 @@ fn build_session() -> ProjectRuntimeSession {
             "vba/calcforms/OxListRows.cls",
         ),
         module_unit(
+            "OxPicture",
+            ModuleKind::Class,
+            "vba/calcforms/OxPicture.cls",
+        ),
+        module_unit(
             "IOxCellBound",
             ModuleKind::Class,
             "vba/calcforms/IOxCellBound.cls",

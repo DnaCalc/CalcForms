@@ -73,6 +73,11 @@ Private mControlTipText As String
 Private mHelpContextID As Long
 Private mTabPeers As Controls
 Private mAutoSize As Boolean
+Private mPicture As OxPicture
+Private mPicturePosition As Long
+Private mPictureSizeMode As Long
+Private mPictureAlignment As Long
+Private mPictureTiling As Boolean
 ' Transient per-render scratch: the content-hash text-run id the measure pre-pass
 ' obtained from CalcForms.Surface.MeasureBatch (a decimal u64 as a String, since it does
 ' not fit a Long). Set each render, read by OxControlPaint; never persisted state.
@@ -157,6 +162,11 @@ Public Sub Init(ByVal Kind As OxControlKind)
     mHelpContextID = 0
     Set mTabPeers = Nothing
     mAutoSize = False
+    Set mPicture = Nothing
+    mPicturePosition = 7
+    mPictureSizeMode = 0
+    mPictureAlignment = 2
+    mPictureTiling = False
     mPressed = False
     mRunId = ""
     mMeasuredWidth = 0
@@ -807,6 +817,55 @@ Friend Function HostZoom() As Long
         HostZoom = mHost.Zoom
     End If
 End Function
+
+' Nothing without a picture.
+Public Property Get Picture() As OxPicture
+    Set Picture = mPicture
+End Property
+Public Sub SetPicture(ByVal Value As Variant)
+    Dim Reader As OxPicture
+    Set Reader = New OxPicture
+    Set mPicture = Reader.Read(Value)
+    MarkDirty
+End Sub
+
+' fmPicturePosition, 0 to 12: where a caption's picture stands. 7 is above it, in the middle.
+Public Property Get PicturePosition() As Long
+    PicturePosition = mPicturePosition
+End Property
+Public Property Let PicturePosition(ByVal Value As Long)
+    If Value < 0 Or Value > 12 Then Err.Raise 380, "CalcForms", "Could not set the PicturePosition property. Invalid property value."
+    mPicturePosition = Value
+    MarkDirty
+End Property
+
+' fmPictureSizeMode: 0 clip, 1 stretch, 3 zoom.
+Public Property Get PictureSizeMode() As Long
+    PictureSizeMode = mPictureSizeMode
+End Property
+Public Property Let PictureSizeMode(ByVal Value As Long)
+    If Value <> 0 And Value <> 1 And Value <> 3 Then Err.Raise 380, "CalcForms", "Could not set the PictureSizeMode property. Invalid property value."
+    mPictureSizeMode = Value
+    MarkDirty
+End Property
+
+' fmPictureAlignment: 0 top left, 1 top right, 2 centre, 3 bottom left, 4 bottom right.
+Public Property Get PictureAlignment() As Long
+    PictureAlignment = mPictureAlignment
+End Property
+Public Property Let PictureAlignment(ByVal Value As Long)
+    If Value < 0 Or Value > 4 Then Err.Raise 380, "CalcForms", "Could not set the PictureAlignment property. Invalid property value."
+    mPictureAlignment = Value
+    MarkDirty
+End Property
+
+Public Property Get PictureTiling() As Boolean
+    PictureTiling = mPictureTiling
+End Property
+Public Property Let PictureTiling(ByVal Value As Boolean)
+    mPictureTiling = Value
+    MarkDirty
+End Property
 
 ' AutoSize (MSForms): when True, the control shrink-wraps its caption — the layout pass
 ' derives Width/Height from the measured run plus padding before it paints. A font-size

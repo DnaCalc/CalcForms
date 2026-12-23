@@ -228,6 +228,10 @@ impl PortableDispatch for SurfaceDispatch {
                 Ok(Variant::from_i32(i32::try_from(id.0).map_err(|_| "too many fonts")?))
             }
             "MeasureBatch" => self.measure_batch(args),
+            "KeepPicture" => {
+                expect_arg_count("KeepPicture", args, 1)?;
+                keep_picture(&args[0])
+            }
             "ProfileMark" => {
                 recorded = true;
                 self.profile_mark(args)
@@ -720,6 +724,22 @@ fn record_string(
     Ok(text.to_string())
 }
 
+/// `KeepPicture(file() As Byte) -> "number;width;height"`, the size in thousandths of a point, or ""
+/// when the bytes are no picture.
+fn keep_picture(file: &Variant) -> Result<Variant, String> {
+    let bytes: Vec<u8> = file
+        .as_safearray()
+        .and_then(|array| array.variant_elements())
+        .and_then(|bytes| bytes.iter().map(Variant::as_u8).collect())
+        .ok_or("KeepPicture takes the file as a Byte array")?;
+    let kept = calcforms_pal::picture::Picture::keep(&bytes).map(|(_, picture)| picture);
+    Ok(Variant::from_string(
+        kept.map(|picture| picture.text())
+            .unwrap_or_default()
+            .as_str(),
+    ))
+}
+
 fn canonical_member(member: &str) -> Option<&'static str> {
     if member.eq_ignore_ascii_case("BeginScene") {
         Some("BeginScene")
@@ -731,6 +751,8 @@ fn canonical_member(member: &str) -> Option<&'static str> {
         Some("MeasureText")
     } else if member.eq_ignore_ascii_case("MeasureBatch") {
         Some("MeasureBatch")
+    } else if member.eq_ignore_ascii_case("KeepPicture") {
+        Some("KeepPicture")
     } else if member.eq_ignore_ascii_case("ProfileMark") {
         Some("ProfileMark")
     } else if member.eq_ignore_ascii_case("SwitchIsSet") {

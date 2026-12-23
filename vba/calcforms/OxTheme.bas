@@ -278,6 +278,7 @@ Public Sub OxThemePaintToggleButton( _
         EdgeName = "raised"
     End If
     PaintBevel Surface, Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, EdgeName
+    OxPaintCaptionPicture Core, Surface
 
     If Len(Core.DisplayText) > 0 Then
         Dim Tx As Single, Ty As Single, Tw As Single, Th As Single
@@ -287,10 +288,12 @@ Public Sub OxThemePaintToggleButton( _
         If Tw < 1 Then Tw = 1
         Th = Core.Height - 6
         If Th < 1 Then Th = 1
-        Dim RunId As String
+        Dim RunId As String, Align As String
+        Align = "center"
+        If Not Core.Picture Is Nothing Then OxPlacePicture Core, Tx, Ty, Tw, Th, Align
         RunId = Core.RunId
         If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, "center", False, True, False
+        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, Align, False, True, False
     End If
 
     If Focused And Core.Enabled Then
