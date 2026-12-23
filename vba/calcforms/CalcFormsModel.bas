@@ -202,10 +202,10 @@ Public Function OxAuditEnabled() As Boolean
     OxAuditEnabled = gOxAuditEnabled
 End Function
 
-' A browser host has no environment and refuses Environ: there the switches stay off.
 Private Function OxSwitchIsSet(ByVal Name As String) As Boolean
-    On Error Resume Next
-    OxSwitchIsSet = (Len(Environ(Name)) > 0)
+    Dim Surface As Object
+    Set Surface = CreateObject("CalcForms.Surface")
+    OxSwitchIsSet = Surface.SwitchIsSet(Name)
 End Function
 
 Public Sub OxProfileMark(ByVal Name As String)

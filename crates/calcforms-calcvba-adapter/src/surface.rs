@@ -224,6 +224,10 @@ impl PortableDispatch for SurfaceDispatch {
                 recorded = true;
                 self.profile_mark(args)
             }
+            "SwitchIsSet" => {
+                recorded = true;
+                switch_is_set(args)
+            }
             _ => unreachable!("canonical_member filters methods"),
         };
         if !recorded {
@@ -256,6 +260,7 @@ impl PortableDispatch for SurfaceDispatch {
             "MeasureText".into(),
             "MeasureBatch".into(),
             "ProfileMark".into(),
+            "SwitchIsSet".into(),
         ]
     }
 }
@@ -523,6 +528,15 @@ impl SurfaceDispatch {
     }
 }
 
+/// Whether a development switch of the library is on. The library's VBA asks here and not with
+/// `Environ`, which a host may refuse, and would report as a request of the workbook's own macro.
+fn switch_is_set(args: &[Variant]) -> Result<Variant, String> {
+    expect_arg_count("SwitchIsSet", args, 1)?;
+    let name = bstr_arg("SwitchIsSet", args, 0, "name")?;
+    let on = name.starts_with("CALCFORMS_") && std::env::var_os(&*name).is_some();
+    Ok(Variant::from_bool(on))
+}
+
 fn profiling_timings_enabled() -> bool {
     std::env::var_os("CALCFORMS_PROFILE_TIMINGS").is_some()
 }
@@ -708,6 +722,8 @@ fn canonical_member(member: &str) -> Option<&'static str> {
         Some("MeasureBatch")
     } else if member.eq_ignore_ascii_case("ProfileMark") {
         Some("ProfileMark")
+    } else if member.eq_ignore_ascii_case("SwitchIsSet") {
+        Some("SwitchIsSet")
     } else {
         None
     }
