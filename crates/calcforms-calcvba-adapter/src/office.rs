@@ -651,34 +651,7 @@ Private Sub CalcFormsHostForm_WriteCells(ByVal Address As String, ByVal Value As
 End Sub
 "#;
 
-/// The MSForms library as a project: compile it before the project whose forms use it.
-pub fn library_project() -> SymbolProjectManifest {
-    let modules = crate::library::modules()
-        .into_iter()
-        .map(|mut module| {
-            // The referenced library exposes its current class surface to the
-            // form source provider. W010 still owns narrowing its public API.
-            if module.module_kind == calcvba_symbol::manifest::ModuleKind::Class {
-                module.attributes.vb_exposed = true;
-                module.attributes.vb_creatable = matches!(
-                    module.module_name.as_str(),
-                    "UserForm" | "OxReducer" | "OxPicture"
-                );
-            }
-            module
-        })
-        .collect();
-    SymbolProjectManifest {
-        project_name: "MSForms".into(),
-        project_kind: calcvba_symbol::manifest::ProjectKind::Library,
-        modules,
-        references: vec![],
-        reference_projects: vec![],
-        conditional_constants: Default::default(),
-        conditional_compilation_target: Default::default(),
-        codepage: None,
-    }
-}
+pub use crate::library::project as library_project;
 
 /// The entry for [`library_project`] among a project's references.
 pub fn library_reference() -> calcvba_symbol::manifest::ProjectReference {
@@ -698,6 +671,28 @@ pub fn library_as_reference(
         conditional_constants: Default::default(),
         conditional_compilation_target: None,
     }
+}
+
+/// The library compiled when this crate was built, for
+/// `calcvba_host::Module::load_project_with_compiled_references`. A project that uses it refers to
+/// [`library_declarations`].
+pub fn library_image() -> &'static [u8] {
+    include_bytes!(concat!(env!("OUT_DIR"), "/library.oxi"))
+}
+
+/// What a project compiled against [`library_image`] needs to see of the library: its public
+/// declarations, without the code.
+pub fn library_declarations() -> calcvba_symbol::manifest::ReferencedProjectManifest {
+    let mut library = library_project();
+    let mut declarations =
+        include_str!(concat!(env!("OUT_DIR"), "/declarations.txt")).split('\0');
+    for module in &mut library.modules {
+        module.source = declarations
+            .next()
+            .expect("the build wrote one text for each module")
+            .into();
+    }
+    library_as_reference(&library)
 }
 
 /// What a project with forms has once beside its form modules ([`WorkbookForm::module`]): `Load`,

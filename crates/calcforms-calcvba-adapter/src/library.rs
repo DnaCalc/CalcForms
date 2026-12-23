@@ -1,6 +1,9 @@
-//! Embedded VBA library sources. Keep in the same roster as CalcForms.basproj.
+//! Embedded VBA library sources. Keep in the same roster as CalcForms.basproj. `build.rs` reads
+//! this file too, to compile the library.
 
-use calcvba_symbol::manifest::{ModuleAttributes, ModuleKind, ModuleUnit};
+use calcvba_symbol::manifest::{
+    ModuleAttributes, ModuleKind, ModuleUnit, ProjectKind, SymbolProjectManifest,
+};
 
 pub(crate) fn modules() -> Vec<ModuleUnit> {
     use ModuleKind::{Class, Procedural};
@@ -235,4 +238,33 @@ pub(crate) fn modules() -> Vec<ModuleUnit> {
         source: source.into(),
     })
     .collect()
+}
+
+/// The MSForms library as a project: compile it before the project whose forms use it.
+pub fn project() -> SymbolProjectManifest {
+    let modules = modules()
+        .into_iter()
+        .map(|mut module| {
+            // The referenced library exposes its current class surface to the
+            // form source provider. W010 still owns narrowing its public API.
+            if module.module_kind == ModuleKind::Class {
+                module.attributes.vb_exposed = true;
+                module.attributes.vb_creatable = matches!(
+                    module.module_name.as_str(),
+                    "UserForm" | "OxReducer" | "OxPicture"
+                );
+            }
+            module
+        })
+        .collect();
+    SymbolProjectManifest {
+        project_name: "MSForms".into(),
+        project_kind: ProjectKind::Library,
+        modules,
+        references: vec![],
+        reference_projects: vec![],
+        conditional_constants: Default::default(),
+        conditional_compilation_target: Default::default(),
+        codepage: None,
+    }
 }

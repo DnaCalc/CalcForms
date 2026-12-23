@@ -360,9 +360,13 @@ impl FormSession {
             .callbacks(Arc::new(Quiet))
             .portable_objects(objects)
             .build();
-        let session = Module::load_project_graph(
-            &form.projects(None)?,
+        let [_, mut project] = form.projects(None)?;
+        project.reference_projects = vec![crate::office::library_declarations()];
+        let session = Module::load_project_with_compiled_references(
+            &project,
+            &[crate::office::library_image()],
             &calcvba_symbol::CatalogTypeLibResolver,
+            calcvba_host::portability::Mode::for_project(&project),
         )
         .map_err(|error| format!("compile: {error}"))?
         .with_host(Arc::new(FormHost {
