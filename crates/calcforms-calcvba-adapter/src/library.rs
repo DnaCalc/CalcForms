@@ -291,6 +291,15 @@ pub fn extra_project() -> SymbolProjectManifest {
             "ColorPalette",
             include_str!("../../../vba/extra/ColorPalette.cls"),
         ),
+        (
+            "RibbonButton",
+            include_str!("../../../vba/extra/RibbonButton.cls"),
+        ),
+        (
+            "RibbonGroup",
+            include_str!("../../../vba/extra/RibbonGroup.cls"),
+        ),
+        ("ExPaint", include_str!("../../../vba/extra/ExPaint.bas")),
     ]
     .into_iter()
     .map(|(name, source)| {
@@ -299,7 +308,11 @@ pub fn extra_project() -> SymbolProjectManifest {
         attributes.vb_creatable = true;
         ModuleUnit {
             module_name: name.into(),
-            module_kind: ModuleKind::Class,
+            module_kind: if name == "ExPaint" {
+                ModuleKind::Procedural
+            } else {
+                ModuleKind::Class
+            },
             attributes,
             source: source.into(),
         }

@@ -15,6 +15,8 @@ pub enum PictureKind {
     /// Windows metafiles: drawing orders, not pixels.
     Wmf,
     Emf,
+    /// Only from [`Picture::keep_svg`]: MSForms holds none.
+    Svg,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -33,15 +35,30 @@ impl Picture {
     /// Keeps the picture file `bytes`, or `None` when it is of no kind that a form can hold.
     #[must_use]
     pub fn keep(bytes: &[u8]) -> Option<(ImageHandle, Arc<Picture>)> {
-        // FNV-1a, in the 53 bits that every number format on the way keeps.
-        let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
-        });
-        let handle = (hash >> 11).max(1);
-        let picture = Arc::new(Self::read(ImageHandle(handle), bytes)?);
+        let handle = number(bytes);
+        let picture = Self::read(ImageHandle(handle), bytes)?;
+        Some(Self::store(picture))
+    }
+    /// Keeps a picture for an application's own windows, which a program that shows web pictures
+    /// draws. The size is in points.
+    #[must_use]
+    pub fn keep_svg(source: &str, width: f32, height: f32) -> (ImageHandle, Arc<Picture>) {
+        Self::store(Self {
+            handle: ImageHandle(number(source.as_bytes())),
+            kind: PictureKind::Svg,
+            bytes: source.into(),
+            width,
+            height,
+        })
+    }
+
+    fn store(picture: Self) -> (ImageHandle, Arc<Picture>) {
+        let handle = picture.handle;
         let mut pictures = PICTURES.lock().unwrap_or_else(PoisonError::into_inner);
-        let kept = pictures.entry(handle).or_insert(picture);
-        Some((ImageHandle(handle), kept.clone()))
+        let kept = pictures
+            .entry(handle.0)
+            .or_insert_with(|| Arc::new(picture));
+        (handle, kept.clone())
     }
 
     #[must_use]
@@ -77,9 +94,19 @@ impl Picture {
             PictureKind::Jpeg => "image/jpeg",
             PictureKind::Png => "image/png",
             PictureKind::Icon => "image/x-icon",
+            PictureKind::Svg => "image/svg+xml",
             PictureKind::Wmf | PictureKind::Emf => return None,
         })
     }
+}
+
+/// A picture's number, from its content.
+fn number(bytes: &[u8]) -> u64 {
+    // FNV-1a, in the 53 bits that every number format on the way keeps.
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    (hash >> 11).max(1)
 }
 
 fn measure(bytes: &[u8]) -> Option<(PictureKind, f32, f32)> {
@@ -162,6 +189,16 @@ mod tests {
             assert_eq!(Picture::of(handle).as_deref(), Some(&*picture));
             (picture.kind, picture.width, picture.height)
         })
+    }
+
+    #[test]
+    fn an_svg_is_kept_with_the_size_that_it_is_given() {
+        let source = "<svg xmlns='http://www.w3.org/2000/svg'/>";
+        assert_eq!(size(source.as_bytes()), None);
+        let (handle, picture) = Picture::keep_svg(source, 24.0, 12.0);
+        assert_eq!(Picture::of(handle), Some(picture.clone()));
+        assert_eq!(picture.text(), format!("{};24000;12000", handle.0));
+        assert_eq!(picture.mime(), Some("image/svg+xml"));
     }
 
     #[test]

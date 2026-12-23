@@ -272,18 +272,11 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     ElseIf ShowsText Then
         mView.PaintText Surface, mCore, 0, X + 4.5, Y, W - BUTTON_WIDTH - 4.5, H
     End If
-    PaintArrow Surface, X + W - BUTTON_WIDTH / 2 - 0.5, Y + H / 2
+    ExPaintArrow Surface, mCore, X + W - BUTTON_WIDTH / 2 - 0.5, Y + H / 2
     If mFocused And mCore.FocusShown Then
         Surface.StrokeRect X, Y, W, H, OxThemeFocusAdornerColor(), 255, 1
     End If
     Surface.CloseNode
-End Sub
-
-Private Sub PaintArrow(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single)
-    Dim I As Long
-    For I = 0 To 3
-        Surface.FillRect X - 2.625 + I * 0.75, Y - 1.5 + I * 0.75, 5.25 - I * 1.5, 0.75, OxThemeResolveText(mCore), 255
-    Next I
 End Sub
 
 ' --- Input ---

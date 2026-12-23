@@ -64,6 +64,8 @@ Private mTextAlign As Long
 Private mMaskChar As String
 Private mPointer As Long ' the public MousePointer; mMousePointer is the one its default stands for
 Private mTakeFocusOnClick As Boolean
+Private mTracksPointer As Boolean
+Private mPointerInside As Boolean
 ' The control used the key that it was just given: it does no navigation or activation as well.
 Private mTookKey As Boolean
 Private mFontId As Long
@@ -475,6 +477,9 @@ End Property
 Public Property Get Focusable() As Boolean
     Focusable = mFocusable
 End Property
+Public Property Let Focusable(ByVal Value As Boolean)
+    mFocusable = Value
+End Property
 
 Public Property Get TabStop() As Boolean
     TabStop = mTabStop
@@ -606,6 +611,24 @@ Public Property Get TakeFocusOnClick() As Boolean
 End Property
 Public Property Let TakeFocusOnClick(ByVal Value As Boolean)
     mTakeFocusOnClick = Value
+End Property
+
+' A control that looks different under the pointer sets TracksPointer: it is then painted again when
+' the pointer comes and goes.
+Public Property Get TracksPointer() As Boolean
+    TracksPointer = mTracksPointer
+End Property
+Public Property Let TracksPointer(ByVal Value As Boolean)
+    mTracksPointer = Value
+End Property
+
+Public Property Get PointerInside() As Boolean
+    PointerInside = mPointerInside
+End Property
+Friend Property Let PointerInside(ByVal Value As Boolean)
+    If mPointerInside = Value Then Exit Property
+    mPointerInside = Value
+    If mTracksPointer Then MarkDirty
 End Property
 
 Public Property Let TookKey(ByVal Value As Boolean)

@@ -65,6 +65,7 @@ Private mClientStops As String
 Private mDefaultButtonName As String
 Private mCancelButtonName As String
 Private mHoverName As String
+Private mPointerRepaint As Boolean ' the control that the pointer left looks different now
 Private mCursorTargetName As String
 Private mCursorPointer As Long
 Private mAccelA As String
@@ -427,6 +428,7 @@ Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     If Len(mCaptureName) = 0 And mFormPress = 0 Then
         If OnFormBar(X, Y) Then
             ResolvePointerTarget Nothing
+            If mPointerRepaint Then Repaint
             Exit Sub
         End If
     End If
@@ -438,6 +440,7 @@ Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As In
 
     If Target Is Nothing Then
         ResolvePointerTarget Nothing
+        If mPointerRepaint Then Repaint
         mForm.OnMouseMove Button, Shift, CSng(X), CSng(Y)
         Exit Sub
     End If
@@ -445,7 +448,7 @@ Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     ResolvePointerTarget Target
     Target.OnMouseMove Button, Shift, CSng(X - Target.Core.PaintLeft), CSng(Y - Target.Core.PaintTop)
     Emit "mousemove:" & Target.Core.Name
-    If Target.Core.Dirty Then Repaint
+    If Target.Core.Dirty Or mPointerRepaint Then Repaint
 End Sub
 
 Private Sub ReduceMouseUp(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
@@ -1071,6 +1074,16 @@ Private Sub SetAcceleratorName(ByVal Slot As Long, ByVal Name As String)
 End Sub
 
 Private Sub ResolvePointerTarget(ByVal Control As IOxControl)
+    Dim Name As String, Left As IOxControl
+    If Not Control Is Nothing Then Name = Control.Core.Name
+    If Name <> mHoverName Then
+        If Len(mHoverName) > 0 Then Set Left = mForm.ControlByName(mHoverName)
+        If Not Left Is Nothing Then
+            Left.Core.PointerInside = False
+            mPointerRepaint = Left.Core.TracksPointer
+        End If
+        If Not Control Is Nothing Then Control.Core.PointerInside = True
+    End If
     If Control Is Nothing Then
         mHoverName = ""
         mCursorTargetName = ""
@@ -1514,6 +1527,7 @@ End Sub
 ' Re-render the form across the CalcForms.Surface boundary (the reducer's RequestRepaint
 ' effect). The form self-renders the invalidated controls incrementally.
 Private Sub Repaint()
+    mPointerRepaint = False
     OxProfileMark "vba_before_repaint"
     mForm.Render mDpiX, mDpiY
     OxProfileMark "vba_after_repaint"
