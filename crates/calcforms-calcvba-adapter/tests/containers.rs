@@ -126,6 +126,72 @@ Public Function Inner() As String
     Inner = Inner & (Sheet.ScrollTop > 0) & " " & (Inside.Core.PaintTop + 18 <= 100) & " " & Sheet.ActiveControl.Name
 End Function
 
+' Excel's answers of 23 December: a form with ScrollBars = 2, ScrollHeight twice InsideHeight.
+Public Function Steps() As String
+    Dim B As CommandButton, C As Object, Fr As Frame, Book As MultiPage, I As Long, T As TextBox
+    F.ScrollBars = fmScrollBarsVertical
+    F.ScrollHeight = F.ViewHeight * 2
+    F.Scroll 0, fmScrollActionLineDown
+    F.Scroll 0, fmScrollActionPageDown
+    F.ScrollTop = F.ViewHeight - 0.5
+    Log = ""
+    F.Scroll 0, fmScrollActionLineDown
+    Steps = Log & F.ScrollTop & " "
+    Log = ""
+    F.Scroll 0, fmScrollActionLineDown
+    Steps = Steps & Log & F.ScrollTop & " "
+    Log = ""
+    F.Scroll 0, fmScrollActionPageUp
+    Steps = Steps & Log & F.ScrollTop & " | "
+    F.ScrollTop = 0
+    Set Book = F.Controls.Add("Forms.MultiPage.1", "Book")
+    Book.Pages.Add
+    Book.Pages.Add "Second"
+    Steps = Steps & Book.Pages(2).Name & Book.Pages(3).Caption & " "
+    Book.Value = 1
+    Book.Pages(1).Visible = False
+    Steps = Steps & Book.Value
+    Book.Pages(1).Visible = True
+    Steps = Steps & Book.Value
+    Book.Value = 3
+    Book.Pages(3).Visible = False
+    Steps = Steps & Book.Value
+    For I = 0 To 3
+        Book.Pages(I).Visible = False
+    Next I
+    Steps = Steps & Book.Value & " | "
+    F.Font.Name = "Arial"
+    F.Font.Size = 12
+    F.Font.Bold = True
+    Set B = F.Controls.Add("Forms.CommandButton.1", "B")
+    Set Fr = F.Controls.Add("Forms.Frame.1", "Fr")
+    Set C = Fr.Controls.Add("Forms.Label.1", "Deep")
+    Steps = Steps & B.Font.Name & B.Font.Size & B.Font.Bold & " " & C.Font.Name & C.Font.Size & " | "
+    B.Move 0, 0, 84, 36
+    B.Caption = "This is a long caption for a button"
+    B.WordWrap = True
+    B.AutoSize = True
+    F.Render 96, 96
+    Steps = Steps & (B.Width <= 88) & " " & (B.Height - 12) / 12 & " "
+    B.WordWrap = False
+    B.Caption = "a" & vbCrLf & "b"
+    F.Render 96, 96
+    Steps = Steps & B.Height & " | "
+    ' A text box that never had the focus shows no bar.
+    Set T = F.Controls.Add("Forms.TextBox.1", "T")
+    T.MultiLine = True
+    T.Move 0, 0, 100, 40
+    T.ScrollBars = 2
+    T.Text = Replace(String$(20, "x"), "x", "x" & vbLf)
+    F.Render 96, 96
+    Mouse "mousemove", 90, 20
+    Steps = Steps & R.ShownPointer
+    T.SetFocus
+    F.Render 96, 96
+    Mouse "mousemove", 90, 20
+    Steps = Steps & R.ShownPointer
+End Function
+
 ' A click at the start of the box's first line in view tells which line that is.
 Public Function TextBars() As String
     Dim Box As TextBox, I As Long, Lines As String
@@ -192,7 +258,7 @@ End Function
 fn a_form_scrolls_by_its_bars_its_code_and_the_event() {
     assert_eq!(
         run_class(FORM.into(), "ScrollForm", "Whole"),
-        "200x100 187.25x100 | scroll0,2:0,12 scroll0,4:0,100 scroll0,6:0,88 low 200 | [] scroll0,8:0,-200 100"
+        "200x100 187.25x100 | scroll0,2:0,6 scroll0,4:0,75 scroll0,6:0,119 low 200 | [] scroll0,8:0,-200 100"
     );
 }
 
@@ -216,7 +282,7 @@ fn the_focus_brings_a_control_into_view_and_a_press_does_not() {
 fn a_frame_and_a_page_scroll_their_own_controls() {
     assert_eq!(
         run_class(FORM.into(), "ScrollForm", "Inner"),
-        "97 84.25 12 107 True | True True Paged"
+        "97 84.25 6 107 True | True True Paged"
     );
 }
 
@@ -326,5 +392,13 @@ fn a_wizard_hides_pages_and_all_tabs() {
 
 #[test]
 fn a_text_box_scrolls_by_its_bars_and_keeps_its_caret() {
-    assert_eq!(run_class(FORM.into(), "ScrollForm", "TextBars"), "0 0 12 84 0 03 | True True");
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "TextBars"),
+        "0 0 12 84 0 03 | True True"
+    );
+}
+
+#[test]
+fn containers_follow_excels_answers_of_23_december() {
+    assert_eq!(run_class(FORM.into(), "ScrollForm", "Steps"), "scroll0,2:0,6 100 scroll0,2:0,6 100 scroll0,3:0,-75 25 | Page3Second 222-1 | Arial12True Arial12 | True 3 36 | 30");
 }

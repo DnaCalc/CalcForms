@@ -39,6 +39,11 @@ Friend Sub HoldAsForm()
     mOfForm = True
 End Sub
 
+' Whether it is the font that every new control has by itself.
+Friend Property Get IsPlain() As Boolean
+    IsPlain = mName = "Tahoma" And mSize = 8.25 And mWeight = 400 And Not (mItalic Or mUnderline Or mStrikethrough)
+End Property
+
 Private Sub Match()
     If Not mOfForm Then Exit Sub
     mSize = CLng(mSize / 0.75) * 0.75

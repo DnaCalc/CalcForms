@@ -156,6 +156,7 @@ End Sub
 ' Called by Controls.Add (the Forms 2.0 creation path); the Controls collection owns
 ' tracking, the form owns identity + the host seam.
 Public Sub RegisterControl(ByVal Control As IOxControl)
+    If Not mFont.IsPlain Then Control.Core.FontObject().Assign mFont
     Control.Core.Bind Me, Control
     Control.Core.NodeId = IOxControlHost_AllocateNodeId()
     mStructureDirty = True
@@ -459,9 +460,15 @@ Private Sub PaintControls(ByVal List As Object, ByVal Builder As OxSceneBuilder)
         ' A control inside a container keeps the place that its container gave it.
         If Control.Core.PaintParentId = 0 Then
             If Control.Core.AutoSize And Len(Control.Core.DisplayText) > 0 And Control.Core.Picture Is Nothing Then
-                ' The control grows to its caption, so only the caption's own line breaks start a line.
-                OxCaptionSize Control.Core, 1000000, TextWidth, TextHeight
-                Control.Core.SetAutoSizeBounds TextWidth + 8, TextHeight + 6
+                ' With WordWrap the lines are those that the width gives. A button leaves 6 points around
+                ' its text (Excel's answers of 23 December); the others are not measured yet.
+                If Control.Core.Kind = oxControlCommandButton Then
+                    OxCaptionSize Control.Core, Control.Core.Width - 8, TextWidth, TextHeight
+                    Control.Core.SetAutoSizeBounds TextWidth + 12, TextHeight + 12
+                Else
+                    OxCaptionSize Control.Core, 1000000, TextWidth, TextHeight
+                    Control.Core.SetAutoSizeBounds TextWidth + 8, TextHeight + 6
+                End If
             End If
             Control.Core.SetRenderOffset -mScroller.Left, -mScroller.Top
         End If
@@ -974,9 +981,9 @@ Private Sub DoScroll()
     Dim ActualX As ReturnSingle, ActualY As ReturnSingle
     Set ActualX = New ReturnSingle
     Set ActualY = New ReturnSingle
-    ActualX.Value = mScroller.RequestX
-    ActualY.Value = mScroller.RequestY
-    If mInitialized Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, ActualX.Value, ActualY.Value, ActualX, ActualY)
+    ActualX.Value = mScroller.PossibleX
+    ActualY.Value = mScroller.PossibleY
+    If mInitialized Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, mScroller.RequestX, mScroller.RequestY, ActualX, ActualY)
     mScroller.MoveBy ActualX.Value, ActualY.Value
     mStructureDirty = True
     mInteractionRevision = mInteractionRevision + 1

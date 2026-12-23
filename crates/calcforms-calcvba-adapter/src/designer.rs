@@ -1512,7 +1512,9 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
         }
     }
     if is_text && number(5) != 0 {
-        control.properties.push(("ScrollBars", number(5).to_string()));
+        control
+            .properties
+            .push(("ScrollBars", number(5).to_string()));
     }
     if number(17) != 0 {
         control.omitted.push("ListStyle");

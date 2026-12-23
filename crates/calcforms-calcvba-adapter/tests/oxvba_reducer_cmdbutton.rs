@@ -2957,7 +2957,7 @@ fn frame_owns_nested_controls_and_renders_a_parented_scene_subtree() {
         "root should contain the Frame and the outside TextBox"
     );
     let frame = scene.get(NodeId(1)).expect("frame node");
-    assert_eq!(frame.children, vec![NodeId(1902)]);
+    assert_eq!(frame.children, vec![NodeId(1902), NodeId(1903)]);
     assert_rect_close(
         frame.clip.expect("Frame outer clip"),
         RectF::new(20.0, 20.0, 180.0, 90.0),
@@ -2980,7 +2980,8 @@ fn frame_owns_nested_controls_and_renders_a_parented_scene_subtree() {
         RectF::new(21.5, 25.5, 177.0, 83.0),
         "only children use the client clip",
     );
-    let (_, caption) = draw_text_prim(&frame.prims).expect("caption paint");
+    let above = scene.get(NodeId(1903)).expect("the caption's node");
+    let (_, caption) = draw_text_prim(&above.prims).expect("caption paint");
     assert!(
         caption.y < client.clip.unwrap().y && caption.y >= frame.clip.unwrap().y,
         "caption must remain visible above the child clip"

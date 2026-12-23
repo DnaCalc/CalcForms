@@ -93,11 +93,12 @@ Private mSelectionMargin As Boolean
 Private mDragBehavior As Long
 Private mIntegralHeight As Boolean
 
-' The bars show when the text does not fit. A press on one leaves the caret where it is, so the view
+' The bars show when the text does not fit, in a box that has or had the focus. A press on one leaves the caret where it is, so the view
 ' follows the caret only after the caret moved.
 Private mScrollBars As Long
 Private mScroller As OxScroller
 Private mFollowCaret As Boolean
+Private mHadFocus As Boolean
 Private mPressOnBar As Boolean
 Private mPointerOnBar As Boolean
 
@@ -393,7 +394,8 @@ End Sub
 ' it below one line.
 Private Sub PlaceScroller()
     Dim Bars As Long
-    Bars = mScrollBars
+    If mFocused Then mHadFocus = True
+    If mHadFocus Then Bars = mScrollBars
     If Not mMultiLine Then Bars = Bars And 1
     If mCore.Height - 2 * OX_TEXT_INSET_Y - OX_BAR < LineHeight() Then Bars = Bars And 2
     mScroller.Bars = Bars

@@ -573,13 +573,14 @@ Private Function ShowsTab(ByVal Index As Long) As Boolean
     ShowsTab = mPages.Item(Index).Visible
 End Function
 
-' Where the selected page goes away, the next one is selected, or else the one before it.
+' Where the selected page goes away, the next one is selected, or else the one before it. Without
+' any, Value is -1.
 Friend Sub NotifyPageShown(ByVal Index As Long)
     Dim Other As Long
     If Index = mValue And Not mPages.Item(Index).Visible Then
         Other = Usable(Index + 1, 1)
         If Other < 0 Then Other = Usable(Index - 1, -1)
-        If Other >= 0 Then SetValue Other, False
+        SetValue Other, False
     End If
     NotifyPageChanged
 End Sub

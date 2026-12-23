@@ -271,5 +271,8 @@ fn the_host_learns_which_pointer_to_show() {
             .unwrap();
         session.pointer()
     };
-    assert_eq!((over("textbox"), over("button"), over("textbox")), (3, 0, 3));
+    assert_eq!(
+        (over("textbox"), over("button"), over("textbox")),
+        (3, 0, 3)
+    );
 }

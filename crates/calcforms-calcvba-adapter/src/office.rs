@@ -38,6 +38,10 @@ const RESERVED: [&str; 4] = [
 /// The faces that the present text renderers draw alike.
 const FACES: [&str; 3] = ["Tahoma", "MS Sans Serif", "Microsoft Sans Serif"];
 
+fn is_default_face(name: &str) -> bool {
+    FACES.iter().any(|face| face.eq_ignore_ascii_case(name))
+}
+
 #[derive(Clone, Debug)]
 pub struct WorkbookForm {
     pub name: String,
@@ -422,6 +426,18 @@ impl WorkbookForm {
     /// before its variable is set, so that its handlers do not run: loading a form raises no events.
     fn build_controls(&self, members: &mut String, build: &mut String) -> Result<()> {
         let mut kinds: Vec<ControlKind> = Vec::new();
+        let own_font = self.properties.iter().any(|(property, value)| {
+            property.starts_with("Font.") && *property != "Font.Size" && *value != literal(FACES[0])
+        });
+        let fonts = own_font
+            || self.controls.iter().any(|control| {
+                matches!(control.kind, ControlKind::Frame | ControlKind::MultiPage)
+                    && (!is_default_face(&control.font_name)
+                        || control.bold
+                        || control.italic
+                        || control.underline
+                        || control.strikethrough)
+            });
         for control in &self.controls {
             let class = control.kind.class_name();
             let new = format!("CalcFormsHostNew{class}");
@@ -442,7 +458,7 @@ impl WorkbookForm {
                 "    Set {new} = {owner}.Controls.Add(\"Forms.{class}.1\", {})\n",
                 literal(&control.name)
             ));
-            for (property, value) in control_state(control)? {
+            for (property, value) in control_state(control, fonts)? {
                 build.push_str(&format!("    {new}.{property} = {value}\n"));
             }
             if self.cells && !(control.row_source.is_empty() && control.control_source.is_empty()) {
@@ -480,8 +496,9 @@ impl WorkbookForm {
                             literal(&tab.caption)
                         ));
                         for (property, value) in &tab.properties {
-                            build
-                                .push_str(&format!("    {new}.Tabs({index}).{property} = {value}\n"));
+                            build.push_str(&format!(
+                                "    {new}.Tabs({index}).{property} = {value}\n"
+                            ));
                         }
                     }
                 }
@@ -708,8 +725,9 @@ pub fn support_modules() -> [ModuleUnit; 3] {
     })
 }
 
-/// The properties to set on a new control, in order, and their values as VBA expressions.
-fn control_state(control: &PersistedControl) -> Result<Vec<(&'static str, String)>> {
+/// The properties to set on a new control, in order, and their values as VBA expressions. A new control
+/// has its container's font: `fonts` says that some container has another one than the default.
+fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'static str, String)>> {
     use ControlKind as K;
     let kind = control.kind;
     let mut state = Vec::new();
@@ -740,11 +758,10 @@ fn control_state(control: &PersistedControl) -> Result<Vec<(&'static str, String
     if kind.has_font() {
         state.push(("Core.FontSize", control.font_size.to_string()));
         // MS Sans Serif stands for the default face in every form that the library is measured on.
-        if !FACES
-            .iter()
-            .any(|face| face.eq_ignore_ascii_case(&control.font_name))
-        {
+        if !is_default_face(&control.font_name) {
             state.push(("Font.Name", literal(&control.font_name)));
+        } else if fonts {
+            state.push(("Font.Name", literal(FACES[0])));
         }
         for (property, value) in [
             ("Font.Bold", control.bold),
@@ -752,8 +769,8 @@ fn control_state(control: &PersistedControl) -> Result<Vec<(&'static str, String
             ("Font.Underline", control.underline),
             ("Font.Strikethrough", control.strikethrough),
         ] {
-            if value {
-                state.push((property, "True".into()));
+            if value || fonts {
+                state.push((property, boolean(value).into()));
             }
         }
     }

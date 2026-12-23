@@ -31,7 +31,7 @@ Private mRequestY As Single
 
 Private Sub Class_Initialize()
     mKeep = 3
-    mLineStep = 12
+    mLineStep = 6
 End Sub
 
 Public Property Get Bars() As Long
@@ -161,14 +161,23 @@ Public Function AskPosition(ByVal NewLeft As Single, ByVal NewTop As Single, ByV
     AskPosition = (mRequestX <> 0 Or mRequestY <> 0)
 End Function
 
-' The actions of the Scroll method, by the numbers of fmScrollAction.
+' The actions of the Scroll method and of the bars, by the numbers of fmScrollAction. As in Excel, the
+' whole step is asked for, also where less of it is left, and nothing at all at the end.
 Public Function AskAction(ByVal AcrossAction As Long, ByVal DownAction As Long) As Boolean
-    AskAction = AskPosition( _
-        AfterAction(mLeft, AcrossAction, ViewWidth, mContentWidth), _
-        AfterAction(mTop, DownAction, ViewHeight, mContentHeight), 0)
     mActionX = AcrossAction
     mActionY = DownAction
+    mRequestX = StepOf(mLeft, AcrossAction, ViewWidth, mContentWidth)
+    mRequestY = StepOf(mTop, DownAction, ViewHeight, mContentHeight)
+    AskAction = (mRequestX <> 0 Or mRequestY <> 0)
 End Function
+
+' What the request can move.
+Public Property Get PossibleX() As Single
+    PossibleX = Held(mLeft + mRequestX, mContentWidth - ViewWidth) - mLeft
+End Property
+Public Property Get PossibleY() As Single
+    PossibleY = Held(mTop + mRequestY, mContentHeight - ViewHeight) - mTop
+End Property
 
 ' So far that the rectangle, in the owner's scrolled coordinates, is in view: its start wins.
 Public Function AskView(ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single) As Boolean
@@ -181,15 +190,14 @@ Private Function ToSee(ByVal Position As Single, ByVal View As Single, ByVal Sta
     If Start < ToSee Then ToSee = Start
 End Function
 
-Private Function AfterAction(ByVal Position As Single, ByVal Action As Long, ByVal View As Single, ByVal Content As Single) As Single
-    AfterAction = Position
+Private Function StepOf(ByVal Position As Single, ByVal Action As Long, ByVal View As Single, ByVal Content As Single) As Single
     Select Case Action
-        Case 1: AfterAction = Position - mLineStep
-        Case 2: AfterAction = Position + mLineStep
-        Case 3: AfterAction = Position - View
-        Case 4: AfterAction = Position + View
-        Case 5: AfterAction = 0
-        Case 6: AfterAction = Content
+        Case 1: StepOf = -mLineStep
+        Case 2: StepOf = mLineStep
+        Case 3: StepOf = -View * 0.75
+        Case 4: StepOf = View * 0.75
+        Case 5: StepOf = -Position
+        Case 6: StepOf = Held(Content, Content - View) - Position
     End Select
 End Function
 

@@ -466,8 +466,8 @@ fn showcase_catalog_lists_current_live_surface_and_empty_pending_rows() {
     rt.render().expect("render showcase");
     let snap = surface.snapshot().expect("surface snapshot");
     assert_eq!(
-        snap.node_count, 34,
-        "root plus controls, Frame client, ListBox rows, container children and text/selection nodes of TextBox and ComboBox"
+        snap.node_count, 35,
+        "root plus controls, Frame client and caption, ListBox rows, container children and text/selection nodes of TextBox and ComboBox"
     );
     assert!(
         snap.scene

@@ -347,7 +347,13 @@ Private Property Get IOxControl_AccessibilityColumnCount() As Long
     IOxControl_AccessibilityColumnCount = 1
 End Property
 
+' A new control has the font of the MultiPage.
+Private Sub PassFont(ByVal Control As IOxControl)
+    If Not mOwner.Font.IsPlain Then Control.Core.FontObject().Assign mOwner.Font
+End Sub
+
 Public Sub RegisterControl(ByVal Control As IOxControl)
+    PassFont Control
     Control.Core.Bind Me, Control
     Control.Core.NodeId = mCore.AllocateNodeId()
     mCore.MarkDirty
@@ -576,9 +582,9 @@ Private Sub DoScroll()
     Dim ActualX As ReturnSingle, ActualY As ReturnSingle
     Set ActualX = New ReturnSingle
     Set ActualY = New ReturnSingle
-    ActualX.Value = mScroller.RequestX
-    ActualY.Value = mScroller.RequestY
-    If mCore.PassRaisesEvents() Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, ActualX.Value, ActualY.Value, ActualX, ActualY)
+    ActualX.Value = mScroller.PossibleX
+    ActualY.Value = mScroller.PossibleY
+    If mCore.PassRaisesEvents() Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, mScroller.RequestX, mScroller.RequestY, ActualX, ActualY)
     mScroller.MoveBy ActualX.Value, ActualY.Value
     mCore.MarkDirty
 End Sub

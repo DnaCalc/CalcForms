@@ -65,6 +65,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height
     Surface.AddChild ClientNodeId()
+    Surface.AddChild CaptionNodeId()
 
     Dim I As Long
     Dim Child As IOxControl
@@ -85,22 +86,14 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         Surface.StrokeRect mCore.PaintLeft, BorderTop, mCore.Width, BorderHeight, OxThemeResolveBorder(mCore), 255, 1
     End If
     If Len(mCore.DisplayText) > 0 Then
-        Dim RunId As String, CaptionWidth As Single, CaptionHeight As Single, TextWidth As Single
-        RunId = mCore.RunId
-        If Len(RunId) = 0 Then RunId = "0"
+        Dim CaptionWidth As Single, CaptionHeight As Single
         ' Native caption exclusion has 3pt padding on each side. Text origin stays 10.5pt.
         CaptionWidth = mCore.MeasuredWidth + 6
         If CaptionWidth > mCore.Width - 15 Then CaptionWidth = mCore.Width - 15
         If CaptionWidth < 1 Then CaptionWidth = 1
         CaptionHeight = mCore.MeasuredHeight
         If CaptionHeight < 1 Then CaptionHeight = 1
-        TextWidth = CaptionWidth - 4.5
-        If TextWidth < 1 Then TextWidth = 1
         Surface.FillRect mCore.PaintLeft + 7.5, mCore.PaintTop, CaptionWidth, CaptionHeight + 1.5, OxThemeResolveFace(mCore), 255
-        OxThemePaintTextRun mCore, Surface, _
-            mCore.PaintLeft + 10.5, mCore.PaintTop + 0.75, _
-            TextWidth, CaptionHeight, _
-            RunId, "left", False, True, False
     End If
     mScroller.Paint Surface, mCore.PaintLeft + CLIENT_LEFT, mCore.PaintTop + ClientTopMargin()
     Surface.CloseNode
@@ -120,6 +113,28 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         Child.Render Surface
         Child.Core.ClearDirty
     Next I
+    PaintCaption Surface
+End Sub
+
+' The controls start just below the frame's top line, and the caption covers what lies under it.
+Private Sub PaintCaption(ByVal Surface As OxSceneBuilder)
+    Dim RunId As String, TextWidth As Single, TextHeight As Single
+    TextHeight = mCore.MeasuredHeight
+    If TextHeight < 1 Then TextHeight = 1
+    TextWidth = mCore.MeasuredWidth
+    If TextWidth > mCore.Width - 19.5 Then TextWidth = mCore.Width - 19.5
+    If TextWidth < 1 Then TextWidth = 1
+    Surface.OpenNodeClipped CaptionNodeId(), True, mCore.NodeId, 1, _
+        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, Len(mCore.DisplayText) > 0, _
+        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height
+    If Len(mCore.DisplayText) > 0 Then
+        RunId = mCore.RunId
+        If Len(RunId) = 0 Then RunId = "0"
+        Surface.FillRect mCore.PaintLeft + 10.5, mCore.PaintTop, TextWidth, TextHeight + 0.75, OxThemeResolveFace(mCore), 255
+        OxThemePaintTextRun mCore, Surface, mCore.PaintLeft + 10.5, mCore.PaintTop + 0.75, _
+            TextWidth + 1.5, TextHeight, RunId, "left", False, True, False
+    End If
+    Surface.CloseNode
 End Sub
 
 ' The client area without the scroll bars holds the frame's controls.
@@ -131,6 +146,10 @@ End Sub
 
 Private Function ClientNodeId() As Long
     ClientNodeId = mCore.NodeId * 1000 + 902
+End Function
+
+Private Function CaptionNodeId() As Long
+    CaptionNodeId = mCore.NodeId * 1000 + 903
 End Function
 
 Private Function ClientTopMargin() As Single
@@ -358,6 +377,7 @@ End Property
 
 ' --- Child owner / invalidation host ---
 Public Sub RegisterControl(ByVal Control As IOxControl)
+    If Not mCore.FontObject().IsPlain Then Control.Core.FontObject().Assign mCore.FontObject()
     Control.Core.Bind Me, Control
     Control.Core.NodeId = mCore.AllocateNodeId()
     mCore.MarkDirty
@@ -667,9 +687,9 @@ Private Sub DoScroll()
     Dim ActualX As ReturnSingle, ActualY As ReturnSingle
     Set ActualX = New ReturnSingle
     Set ActualY = New ReturnSingle
-    ActualX.Value = mScroller.RequestX
-    ActualY.Value = mScroller.RequestY
-    If mCore.PassRaisesEvents() Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, ActualX.Value, ActualY.Value, ActualX, ActualY)
+    ActualX.Value = mScroller.PossibleX
+    ActualY.Value = mScroller.PossibleY
+    If mCore.PassRaisesEvents() Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, mScroller.RequestX, mScroller.RequestY, ActualX, ActualY)
     mScroller.MoveBy ActualX.Value, ActualY.Value
     mCore.MarkDirty
 End Sub
