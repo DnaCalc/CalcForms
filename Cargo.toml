@@ -3,6 +3,7 @@ members = [
     "crates/calcforms-pal",
     "crates/calcforms-calcvba-adapter",
     "crates/calcforms-headless-runner",
+    "crates/calcforms-pal-web",
     "crates/calcforms-pal-win",
     "crates/calcforms-bootstrap",
 ]
@@ -14,7 +15,7 @@ edition = "2021"
 
 [workspace.metadata.calcforms.calcvba_baseline]
 repo = "https://github.com/DnaCalc/CalcVBA.git"
-rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a"
+rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2"
 branch = "master"
-note = "Published CalcVBA master b9f6845d, the rev DNA Calc pins; VM3 object sessions use calcvba-engine. calcvba-host is the separate procedure embedding API. Historical September evidence retains its original baseline."
+note = "Published CalcVBA master 70e635d5; DNA Calc still pins b9f6845d; VM3 object sessions use calcvba-engine. calcvba-host is the separate procedure embedding API. Historical September evidence retains its original baseline."
 policy = "Committed manifests use pinned git dependencies for CalcVBA crates; mutable ../CalcVBA path overrides are local-only."

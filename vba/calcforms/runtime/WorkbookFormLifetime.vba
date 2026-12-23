@@ -7,6 +7,10 @@ Private Sub ICalcFormsLifecycle_LoadForm()
     CalcFormsHostLoad
 End Sub
 
+Private Function ICalcFormsLifecycle_IsLoaded() As Boolean
+    ICalcFormsLifecycle_IsLoaded = CalcFormsHostLoaded
+End Function
+
 Private Function ICalcFormsLifecycle_UnloadForm(ByVal CloseMode As Integer) As Boolean
     ICalcFormsLifecycle_UnloadForm = CalcFormsHostUnload(CloseMode)
 End Function
@@ -14,7 +18,7 @@ End Function
 Private Sub Class_Initialize()
     Set CalcFormsHostForm = Nothing
     Set CalcFormsHostReducer = Nothing
-    CalcFormsHostLoad
+    If Not CalcFormsHostForgetting Then CalcFormsHostLoad
 End Sub
 
 Public Property Get Controls() As Controls
@@ -30,11 +34,70 @@ Private Sub CalcFormsHostLoad()
 End Sub
 
 Public Sub Show(Optional ByVal Modal As Long = 1)
-    If Modal <> 0 Then Err.Raise 5, "CalcForms", "Modal form pumps are not implemented"
+    If Modal <> 0 Then
+        CalcFormsHostShowModal
+        Exit Sub
+    End If
     CalcFormsHostLoad
     If CalcFormsHostVisible Then Exit Sub
     CalcFormsHostVisible = True
     CalcFormsHostReducer.Dispatch "show", 0, 0, 0, 0
+End Sub
+
+' The macro stays here until a handler hides or unloads the form. The host gives one input at a
+' time; a page's host pauses the macro at NextInput, a desktop host may block there.
+Private Sub CalcFormsHostShowModal()
+    If CalcFormsHostVisible Then Err.Raise 400, "CalcForms", "Form already displayed; can't show modally"
+    Dim Pump As Object
+    On Error Resume Next
+    Set Pump = CreateObject("CalcForms.Pump")
+    On Error GoTo 0
+    If Pump Is Nothing Then Err.Raise 5, "CalcForms", "This host has no modal form pump"
+    CalcFormsHostLoad
+    CalcFormsHostVisible = True
+    CalcFormsHostReducer.Dispatch "show", 0, 0, 0, 0
+    CalcFormsHostPerformActivate
+    Pump.Opened "%FORM_NAME%", CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height)
+    Dim Turn As String
+    Do While CalcFormsHostVisible And CalcFormsHostLoaded
+        CalcFormsHostRender
+        Turn = Pump.NextInput("%FORM_NAME%")
+        CalcFormsHostTurn Turn, Pump
+    Loop
+    Pump.Closed "%FORM_NAME%"
+End Sub
+
+' One input: its kind and arguments, separated by tabs. Text comes last and may hold tabs.
+Private Sub CalcFormsHostTurn(ByVal Turn As String, ByVal Pump As Object)
+    Dim Part() As String
+    Select Case Left$(Turn, InStr(Turn & vbTab, vbTab) - 1)
+        Case "mouse"
+            Part = Split(Turn, vbTab)
+            CalcFormsHostDispatch Part(1), CLng(Part(2)), CLng(Part(3)), CInt(Part(4)), CInt(Part(5))
+        Case "key"
+            Part = Split(Turn, vbTab)
+            CalcFormsHostDispatchKey Part(1), CInt(Part(2)), CInt(Part(3))
+        Case "char"
+            CalcFormsHostDispatchChar Mid$(Turn, 6)
+        Case "clipboard"
+            CalcFormsHostSetClipboardText Mid$(Turn, 11)
+        Case "close"
+            CalcFormsHostUnload 0
+        Case "focus"
+            Pump.Answer CalcFormsHostFocusName
+        Case "accessibility"
+            Pump.Answer CalcFormsHostAccessibilitySnapshot
+        Case "call"
+            ' A public method of the form, for a host that inspects it while it is open.
+            Part = Split(Turn, vbTab, 3)
+            If UBound(Part) = 1 Then
+                Pump.Answer CStr(CallByName(Me, Part(1), VbMethod))
+            Else
+                Pump.Answer CStr(CallByName(Me, Part(1), VbMethod, Part(2)))
+            End If
+        Case Else
+            Err.Raise 5, "CalcForms", "Unknown form input"
+    End Select
 End Sub
 
 Public Sub Hide()
@@ -61,10 +124,21 @@ Private Function CalcFormsHostUnload(ByVal CloseMode As Integer) As Boolean
     Hide
     CalcFormsHostLoaded = False
     CalcFormsHostPerformTerminate
-    RaiseEvent CalcFormsHostUnloading("CalcFormsWorkbook.%FORM_NAME%")
+    CalcFormsHostForgetDefault
     CalcFormsHostClosing = False
     CalcFormsHostUnload = True
 End Function
+
+' The next use of an unloaded default form loads a new one. The name alone makes a default form
+' where there is none; the flag keeps that one from loading, and it is dropped again.
+Private Sub CalcFormsHostForgetDefault()
+    Dim Lifecycle As ICalcFormsLifecycle
+    CalcFormsHostForgetting = True
+    Set Lifecycle = %FORM_NAME%
+    If Not Lifecycle.IsLoaded Then Set %FORM_NAME% = Nothing
+    Set Lifecycle = Nothing
+    CalcFormsHostForgetting = False
+End Sub
 
 Private Sub Class_Terminate()
     If CalcFormsHostLoaded Then

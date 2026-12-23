@@ -277,8 +277,8 @@ Current committed CalcForms baseline (authoritative in workspace manifests and
 `[workspace.metadata.calcforms.calcvba_baseline]` in `Cargo.toml`):
 
 - Repo: `https://github.com/DnaCalc/CalcVBA.git`
-- Commit: `b9f6845d42c2dbbc26a9059ea9257f676b13682a` (2026-12-23), the revision
-  DNA Calc's `calc-vba` and `calc-doc` crates pin, so both hosts build one CalcVBA.
+- Commit: `70e635d5214bfe2f7a40a0065989517fc082b5b2` (2026-12-23). A macro can wait inside a
+  form's `Show` and its handlers from this revision. DNA Calc still pins `b9f6845d`.
 - Previous baseline: `1be365b231e243318dd8289fc71f05e7163116ea` (2026-12-08). Moving from it needed only
   libffi 5.2.0 in `Cargo.lock`. Before that: `4cbe8b9c1ccc74c18dd76102b25b658cada4e625` (2026-11-07), 608
   commits earlier on the same line. Earlier: `1590c089` (the CalcForms crate
@@ -298,9 +298,9 @@ Committed Rust manifests use pinned git dependencies:
 
 ```toml
 [dependencies]
-calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 ```
 
 Use local `../CalcVBA` path overrides only for explicitly coordinated cross-repo

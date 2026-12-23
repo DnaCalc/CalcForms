@@ -10,13 +10,17 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 use std::path::Path;
-use std::sync::Arc;
 
-use crate::host_services::HostServices;
-use crate::runtime::OxRuntime;
-use crate::surface::{register_surface, SharedShaper, SurfaceFactory};
-use calcvba_office::{ModuleKind, OfficeFile};
-use calcvba_symbol::manifest::{ModuleAttributes, ModuleUnit};
+#[cfg(feature = "engine")]
+use crate::{
+    host_services::HostServices,
+    runtime::OxRuntime,
+    surface::{register_surface, SharedShaper, SurfaceFactory},
+};
+use calcvba_office::{ModuleKind, OfficeFile, ReadLimits};
+use calcvba_symbol::manifest::{ModuleAttributes, ModuleUnit, SymbolProjectManifest};
+#[cfg(feature = "engine")]
+use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
 const MAX_STREAM: usize = 4 * 1024 * 1024;
@@ -94,6 +98,7 @@ impl WorkbookForm {
     /// Compile the selected form with the embedded VBA library and initialize it
     /// on VM3. Window creation belongs to the host; the returned Scene can also
     /// be inspected and rendered without a desktop.
+    #[cfg(feature = "engine")]
     pub fn runtime(
         &self,
         shaper: SharedShaper,
@@ -103,12 +108,53 @@ impl WorkbookForm {
     }
 
     /// Run an original, parameterless workbook entry before attaching its default form.
+    #[cfg(feature = "engine")]
     pub fn runtime_with_entry(
         &self,
         shaper: SharedShaper,
         host_services: HostServices,
         entry: Option<&str>,
     ) -> Result<(OxRuntime, Arc<SurfaceFactory>)> {
+        let programs = calcvba_bind::bind_projects(
+            &self.projects(entry)?,
+            &calcvba_symbol::CatalogTypeLibResolver,
+        )
+        .map_err(|error| format!("bind UserForm project: {error}"))?;
+        let bundles = programs
+            .iter()
+            .map(calcvba_oxir::elaborate::elaborate)
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|error| format!("compile UserForm project: {error}"))?;
+        let projection = Arc::new(calcvba_com::PortableComProjection::new());
+        let surface = Arc::new(SurfaceFactory::with_shaper(shaper));
+        register_surface(&projection, surface.clone());
+        let profile = calcvba_engine::HostProfileProvider::new()
+            .with_portable_com_projection(projection)
+            .with_host_policy(calcvba_hal::model::HostPolicy::native());
+        let engine = calcvba_engine::Engine::new(calcvba_engine::HostConfig::vm3())
+            .with_host_profile_provider(profile);
+        let mut session = engine
+            .prepare_image_session(calcvba_oxir::OxImage::new(bundles))
+            .map_err(|error| format!("prepare UserForm VM3: {error}"))?;
+        let host = session
+            .create_class_instance("CalcFormsWorkbookHost")
+            .map_err(|error| format!("create workbook host: {}", error.message()))?;
+        session
+            .invoke_member_values(
+                host.clone(),
+                "Start",
+                Some(calcvba_bundle::ProjectMemberKind::Method),
+                vec![],
+            )
+            .map_err(|error| format!("workbook entry: {}", error.message()))?;
+        let mut runtime = OxRuntime::attach_default(session, host, host_services)?
+            .with_member_prefix("CalcFormsHost");
+        runtime.render()?;
+        Ok((runtime, surface))
+    }
+    /// The MSForms library and the workbook's project with this form, ready to compile. `entry`
+    /// is the procedure that the private class `CalcFormsWorkbookHost` runs.
+    pub(crate) fn projects(&self, entry: Option<&str>) -> Result<[SymbolProjectManifest; 2]> {
         let library: Vec<_> = crate::library::modules()
             .into_iter()
             .map(|mut module| {
@@ -192,7 +238,7 @@ impl WorkbookForm {
             attributes: ModuleAttributes::named("ICalcFormsLifecycle"),
             source: include_str!("../../../vba/calcforms/runtime/ICalcFormsLifecycle.vba").into(),
         });
-        let manifest = calcvba_symbol::manifest::SymbolProjectManifest {
+        let manifest = SymbolProjectManifest {
             project_name: "CalcFormsWorkbook".into(),
             project_kind: calcvba_symbol::manifest::ProjectKind::Library,
             modules,
@@ -210,7 +256,7 @@ impl WorkbookForm {
             conditional_compilation_target: Default::default(),
             codepage: None,
         };
-        let library_manifest = calcvba_symbol::manifest::SymbolProjectManifest {
+        let library_manifest = SymbolProjectManifest {
             project_name: "MSForms".into(),
             project_kind: calcvba_symbol::manifest::ProjectKind::Library,
             modules: library,
@@ -220,103 +266,24 @@ impl WorkbookForm {
             conditional_compilation_target: Default::default(),
             codepage: None,
         };
-        // Project event ids include private events in compiler source order.
-        // Resolve the generated capability by symbol identity: an application
-        // event with the same string payload must never reset the default slot.
-        let environment = calcvba_symbol::build_resolution_environment(
-            &manifest,
-            &calcvba_symbol::CatalogTypeLibResolver,
-        )
-        .map_err(|error| format!("resolve UserForm lifecycle event: {error}"))?;
-        let form_scope = environment
-            .modules()
-            .find(|module| module.module_name.eq_ignore_ascii_case(&self.name))
-            .ok_or("missing UserForm module scope")?
-            .module_scope;
-        let unload_name = environment
-            .symbols
-            .lookup_name("CalcFormsHostUnloading")
-            .ok_or("missing UserForm lifecycle event symbol")?;
-        let unload_event_id = environment
-            .symbols
-            .symbols()
-            .iter()
-            .filter(|symbol| {
-                symbol.scope == form_scope && symbol.kind == calcvba_symbol::SymbolKind::Event
-            })
-            .position(|symbol| symbol.name == unload_name)
-            .ok_or("missing UserForm lifecycle event ordinal")?
-            as i32;
-        let programs = calcvba_bind::bind_projects(
-            &[library_manifest, manifest],
-            &calcvba_symbol::CatalogTypeLibResolver,
-        )
-        .map_err(|error| format!("bind UserForm project: {error}"))?;
-        let bundles = programs
-            .iter()
-            .map(calcvba_oxir::elaborate::elaborate)
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(|error| format!("compile UserForm project: {error}"))?;
-        let projection = Arc::new(calcvba_com::PortableComProjection::new());
-        let surface = Arc::new(SurfaceFactory::with_shaper(shaper));
-        register_surface(&projection, surface.clone());
-        let profile = calcvba_engine::HostProfileProvider::new()
-            .with_portable_com_projection(projection)
-            .with_host_policy(calcvba_hal::model::HostPolicy::native());
-        let engine = calcvba_engine::Engine::new(calcvba_engine::HostConfig::vm3())
-            .with_host_profile_provider(profile);
-        let mut session = engine
-            .prepare_image_session(calcvba_oxir::OxImage::new(bundles))
-            .map_err(|error| format!("prepare UserForm VM3: {error}"))?;
-        // This same-thread callback can clear the exact compiler-owned slot
-        // without resolving (and accidentally constructing) its default object.
-        let defaults = session
-            .default_instances()
-            .map_err(|error| format!("default UserForm instances: {error}"))?;
-        let form_class = format!("CalcFormsWorkbook.{}", self.name);
-        let form_name = self.name.clone();
-        session.set_project_event_sink(move |owner, event_id, arguments| {
-            let owned_form = calcvba_runtime::ObjectRefExt::try_class_descriptor(&owner)
-                .is_some_and(|descriptor| {
-                    descriptor.name.eq_ignore_ascii_case(&form_name)
-                        && descriptor.project_identity.is_some_and(|identity| {
-                            identity.unit_name.eq_ignore_ascii_case("CalcFormsWorkbook")
-                        })
-                });
-            if event_id == unload_event_id
-                && owned_form
-                && arguments.len() == 1
-                && arguments[0]
-                    .as_bstr()
-                    .is_some_and(|name| name.as_str() == form_class)
-            {
-                defaults
-                    .reset_if_same(&form_class, &owner)
-                    .map_err(|error| error.to_string())?;
-            }
-            Ok(())
-        });
-        let host = session
-            .create_class_instance("CalcFormsWorkbookHost")
-            .map_err(|error| format!("create workbook host: {}", error.message()))?;
-        session
-            .invoke_member_values(
-                host.clone(),
-                "Start",
-                Some(calcvba_bundle::ProjectMemberKind::Method),
-                vec![],
-            )
-            .map_err(|error| format!("workbook entry: {}", error.message()))?;
-        let mut runtime = OxRuntime::attach_default(session, host, host_services)?
-            .with_member_prefix("CalcFormsHost");
-        runtime.render()?;
-        Ok((runtime, surface))
+        Ok([library_manifest, manifest])
     }
     /// Load a selected, self-contained UserForm from an actual Office workbook.
     /// Nothing in this path starts Office or executes the workbook's entry macros.
     pub fn open(path: impl AsRef<Path>, form_name: &str) -> Result<Self> {
-        let office =
-            OfficeFile::open(path).map_err(|error| format!("read Office project: {error}"))?;
+        Self::select(OfficeFile::open(path), form_name)
+    }
+
+    /// [`Self::open`] for a workbook that is already in memory, as in a browser.
+    pub fn read(workbook: &[u8], form_name: &str) -> Result<Self> {
+        Self::select(
+            OfficeFile::read(workbook, &ReadLimits::default()),
+            form_name,
+        )
+    }
+
+    fn select(office: calcvba_office::Result<OfficeFile>, form_name: &str) -> Result<Self> {
+        let office = office.map_err(|error| format!("read Office project: {error}"))?;
         let module = office
             .project
             .modules
@@ -325,18 +292,10 @@ impl WorkbookForm {
                 module.kind == ModuleKind::Form && module.name.eq_ignore_ascii_case(form_name)
             })
             .ok_or_else(|| format!("workbook has no UserForm {form_name:?}"))?;
-        // The Office crate currently exposes resources through its canonical
-        // source-folder export. Keep this private and remove it on return.
-        let temporary = tempfile::tempdir().map_err(|error| error.to_string())?;
-        let folder = temporary.path().join("project");
-        office
+        let (frm, frx) = office
             .project
-            .export_folder(&folder)
-            .map_err(|error| format!("export Office source: {error}"))?;
-        let frm = std::fs::read_to_string(folder.join(format!("{}.frm", module.name)))
-            .map_err(|error| error.to_string())?;
-        let frx = std::fs::read(folder.join(format!("{}.frx", module.name)))
-            .map_err(|error| error.to_string())?;
+            .form_files(&module.name)
+            .map_err(|error| format!("export Office form: {error}"))?;
         let mut form = Self::from_export(&module.name, &module.source, &frm, &frx)?;
         form.project_modules = office
             .project
@@ -457,7 +416,7 @@ impl WorkbookForm {
             .unwrap_or(lines.len());
         let declarations = lines[..procedure].join("\n");
         let procedures = lines[procedure..].join("\n");
-        let mut members = String::from("Implements ICalcFormsLifecycle\nPrivate Event CalcFormsHostUnloading(ByVal FormClass As String)\n");
+        let mut members = String::from("Implements ICalcFormsLifecycle\n");
         let mut build = format!("    Set CalcFormsHostForm = New UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), self.width, self.height);
         for control in &self.controls {
             let name = &control.name;

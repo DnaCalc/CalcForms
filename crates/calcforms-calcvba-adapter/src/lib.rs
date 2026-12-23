@@ -12,7 +12,9 @@
 pub mod host_services;
 mod library;
 pub mod office;
+#[cfg(feature = "engine")]
 pub mod runtime;
+pub mod session;
 pub mod surface;
 
 /// The embedded VBA runtime library, for hosts compiling an authored application.

@@ -1,0 +1,436 @@
+//! A workbook form on `calcvba-host`, for a host that cannot block: a page in a browser.
+//!
+//! `Show` is a loop in the form's own VBA (`WorkbookFormLifetime.vba`). It asks `CalcForms.Pump`
+//! for the next input. With none there the call asks to wait, CalcVBA parks the macro, and
+//! [`FormSession`] returns a [`Step`]. The next input or answer goes on from that call.
+
+use crate::office::WorkbookForm;
+use crate::surface::{register_surface, SharedShaper, SurfaceFactory};
+use calcvba_com::platform::portable::{PortableDispatch, PortableObjectFactory};
+use calcvba_com::PortableComProjection;
+use calcvba_hal::adapters::builder::HostBuilder;
+use calcvba_hal::callbacks::HostCallbacks;
+use calcvba_hal::error::{HalError, HalResult};
+use calcvba_hal::model::{CapabilityId, HalDescriptor, HalProfileId, HostPolicy, WasmRuntimeClass};
+use calcvba_hal::traits::*;
+use calcvba_hal::{wait, InputBoxCall, MsgBoxCall};
+use calcvba_host::{Backend, BoundProcedure, Module, OwnedSession};
+use calcvba_host_api::CallProgress;
+use calcvba_runtime::Variant;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+type Result<T> = std::result::Result<T, String>;
+
+/// A form that its macro shows and waits for. Sizes are of the client area, in points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenForm {
+    pub name: String,
+    pub caption: String,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// A question of VBA's own that the macro waits for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Prompt {
+    MsgBox {
+        text: String,
+        title: String,
+        buttons: i32,
+    },
+    InputBox {
+        text: String,
+        title: String,
+        default: String,
+    },
+}
+
+/// The answer to a [`Prompt`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reply {
+    Button(i32),
+    /// Empty when the person cancels.
+    Text(String),
+}
+
+/// Where the macro is.
+#[derive(Clone, Debug)]
+pub enum Step {
+    /// It ended with this value.
+    Returned(Variant),
+    /// It waits for input to this form, the innermost one that is open.
+    Form(OpenForm),
+    Prompt(Prompt),
+}
+
+/// Input to the innermost open form. Positions are in points of its client area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormInput<'a> {
+    /// `kind`: `mousedown`, `mousemove`, `mouseup` or `dblclick`.
+    Mouse {
+        kind: &'a str,
+        x: i32,
+        y: i32,
+        button: i16,
+        shift: i16,
+    },
+    /// `kind`: `keydown` or `keyup`.
+    Key {
+        kind: &'a str,
+        code: i16,
+        shift: i16,
+    },
+    Text(&'a str),
+    /// The text a paste will insert.
+    Clipboard(&'a str),
+    /// The window's own close button.
+    Close,
+}
+
+#[derive(Default)]
+struct Waiting {
+    turns: VecDeque<String>,
+    answer: Option<String>,
+    open: Vec<OpenForm>,
+    prompt: Option<Prompt>,
+    reply: Option<Reply>,
+}
+
+#[derive(Clone, Default)]
+struct Pump(Arc<Mutex<Waiting>>);
+
+impl Pump {
+    fn state(&self) -> MutexGuard<'_, Waiting> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+    /// The answer to `prompt`, or a wait for it.
+    fn ask(
+        &self,
+        prompt: Prompt,
+        profile: HalProfileId,
+        member: &'static str,
+    ) -> HalResult<Variant> {
+        let mut state = self.state();
+        if let Some(reply) = state.reply.take() {
+            state.prompt = None;
+            return Ok(match reply {
+                Reply::Button(button) => Variant::from_i32(button),
+                Reply::Text(text) => Variant::from_string(text),
+            });
+        }
+        let detail = if wait::request() {
+            state.prompt = Some(prompt);
+            "waits for its answer"
+        } else {
+            "cannot wait for an answer here"
+        };
+        Err(HalError::adapter_fault(
+            profile,
+            CapabilityId::UiInteraction,
+            member,
+            detail,
+        ))
+    }
+}
+
+impl PortableObjectFactory for Pump {
+    fn create(&self) -> Box<dyn PortableDispatch> {
+        Box::new(self.clone())
+    }
+}
+
+impl PortableDispatch for Pump {
+    fn invoke(&self, member: &str, args: &[Variant]) -> Result<Variant> {
+        let argument = |index: usize| args.get(index).map(text).unwrap_or_default();
+        let number = |index: usize| args.get(index).and_then(Variant::as_f64).unwrap_or(0.0);
+        let mut state = self.state();
+        match member.to_ascii_lowercase().as_str() {
+            "opened" => state.open.push(OpenForm {
+                name: argument(0),
+                caption: argument(1),
+                width: number(2),
+                height: number(3),
+            }),
+            "nextinput" => {
+                return match state.turns.pop_front() {
+                    Some(turn) => Ok(Variant::from_string(turn)),
+                    None if wait::request() => Err("waits for input".into()),
+                    None => Err("a modal form cannot wait for input here".into()),
+                }
+            }
+            "answer" => state.answer = Some(argument(0)),
+            "closed" => {
+                state.open.pop();
+            }
+            _ => return Err(format!("CalcForms.Pump has no {member}")),
+        }
+        Ok(Variant::empty())
+    }
+    fn get(&self, member: &str) -> Result<Variant> {
+        self.invoke(member, &[])
+    }
+    fn put(&self, member: &str, _: Variant) -> Result<()> {
+        Err(format!("CalcForms.Pump.{member} cannot be set"))
+    }
+    fn member_names(&self) -> Vec<String> {
+        ["Opened", "NextInput", "Answer", "Closed"]
+            .map(String::from)
+            .to_vec()
+    }
+}
+
+/// The base host with prompts that wait.
+struct FormHost {
+    base: Arc<dyn HostServices>,
+    pump: Pump,
+}
+
+impl HostServices for FormHost {
+    fn profile(&self) -> HalProfileId {
+        self.base.profile()
+    }
+    fn descriptor(&self) -> HalDescriptor {
+        self.base.descriptor()
+    }
+    fn policy(&self) -> &HostPolicy {
+        self.base.policy()
+    }
+    fn console(&self) -> &dyn ConsoleHal {
+        self.base.console()
+    }
+    fn ui(&self) -> &dyn UiInteractionHal {
+        self
+    }
+    fn events(&self) -> &dyn EventPumpHal {
+        self.base.events()
+    }
+    fn fs(&self) -> &dyn FileSystemHal {
+        self.base.fs()
+    }
+    fn process(&self) -> &dyn ProcessEnvHal {
+        self.base.process()
+    }
+    fn com(&self) -> &dyn ComHal {
+        self.base.com()
+    }
+    fn time_locale(&self) -> &dyn TimeLocaleHal {
+        self.base.time_locale()
+    }
+    fn dynlink(&self) -> &dyn DynamicLinkHal {
+        self.base.dynlink()
+    }
+    fn diag(&self) -> &dyn DiagnosticsHal {
+        self.base.diag()
+    }
+    fn enter_com_policy(&self) -> calcvba_com::ComPolicyScope {
+        self.base.enter_com_policy()
+    }
+    fn enter_policy(&self) -> calcvba_hal::capability::HostPolicyScope {
+        self.base.enter_policy()
+    }
+}
+
+impl UiInteractionHal for FormHost {
+    fn msg_box(&self, call: MsgBoxCall) -> HalResult<Variant> {
+        let prompt = Prompt::MsgBox {
+            text: text(&call.prompt),
+            title: text(&call.title),
+            buttons: call.buttons.as_i32().unwrap_or(0),
+        };
+        self.pump.ask(prompt, self.profile(), "msg_box")
+    }
+    fn input_box(&self, call: InputBoxCall) -> HalResult<Variant> {
+        let prompt = Prompt::InputBox {
+            text: text(&call.prompt),
+            title: text(&call.title),
+            default: text(&call.default),
+        };
+        self.pump.ask(prompt, self.profile(), "input_box")
+    }
+}
+
+/// `Debug.Print` and the status bar go nowhere; prompts do not come here.
+struct Quiet;
+impl HostCallbacks for Quiet {
+    fn on_msg_box(&self, _: &str, _: i32) -> i32 {
+        1
+    }
+    fn on_input_box(&self, _: &str, default: &str) -> String {
+        default.into()
+    }
+    fn on_status_bar(&self, _: &str) {}
+    fn on_debug_print(&self, _: &str) {}
+}
+
+fn text(value: &Variant) -> String {
+    value
+        .as_bstr()
+        .map(|text| text.to_string())
+        .unwrap_or_default()
+}
+
+/// A workbook's code with one of its forms, compiled and ready to run on CalcVBA's VM.
+pub struct FormSession {
+    session: OwnedSession,
+    pump: Pump,
+    surface: Arc<SurfaceFactory>,
+}
+
+impl FormSession {
+    pub fn new(form: &WorkbookForm, shaper: SharedShaper) -> Result<Self> {
+        let surface = Arc::new(SurfaceFactory::with_shaper(shaper));
+        let pump = Pump::default();
+        let objects = Arc::new(PortableComProjection::new());
+        register_surface(&objects, surface.clone());
+        objects.register_object("CalcForms.Pump", Arc::new(pump.clone()));
+        let base = HostBuilder::new()
+            .profile(if cfg!(target_arch = "wasm32") {
+                HalProfileId::Wasm
+            } else if cfg!(windows) {
+                HalProfileId::Windows
+            } else {
+                HalProfileId::Linux
+            })
+            .policy(HostPolicy::native().with_wasm_runtime_class(WasmRuntimeClass::BrowserSandbox))
+            .callbacks(Arc::new(Quiet))
+            .portable_objects(objects)
+            .build();
+        let session = Module::load_project_graph(
+            &form.projects(None)?,
+            &calcvba_symbol::CatalogTypeLibResolver,
+        )
+        .map_err(|error| format!("compile: {error}"))?
+        .with_host(Arc::new(FormHost {
+            base,
+            pump: pump.clone(),
+        }))
+        .into_session(Backend::Interpreter)
+        .map_err(|error| format!("prepare: {error}"))?;
+        Ok(Self {
+            session,
+            pump,
+            surface,
+        })
+    }
+
+    /// What the form drew last.
+    pub fn surface(&self) -> &Arc<SurfaceFactory> {
+        &self.surface
+    }
+
+    /// Run a public procedure of a standard module, without arguments.
+    pub fn start(&self, module: &str, procedure: &str) -> Result<Step> {
+        let bound = self.bind(module, procedure)?;
+        *self.pump.state() = Waiting::default();
+        self.step(self.session.call_bound_waiting(&bound, &[], u64::MAX))
+    }
+
+    fn bind(&self, module: &str, name: &str) -> Result<BoundProcedure> {
+        let procedure = self
+            .session
+            .procedures()
+            .find(|procedure| {
+                procedure.module.eq_ignore_ascii_case(module)
+                    && procedure.name.eq_ignore_ascii_case(name)
+            })
+            .ok_or_else(|| format!("no procedure {module}.{name}"))?;
+        self.session
+            .bind_procedure(procedure)
+            .map_err(|error| error.to_string())
+    }
+
+    /// One input to the innermost form. The step is that same form when the macro still waits there.
+    pub fn input(&self, input: FormInput<'_>) -> Result<Step> {
+        self.turn(match input {
+            FormInput::Mouse {
+                kind,
+                x,
+                y,
+                button,
+                shift,
+            } => format!("mouse\t{kind}\t{x}\t{y}\t{button}\t{shift}"),
+            FormInput::Key { kind, code, shift } => format!("key\t{kind}\t{code}\t{shift}"),
+            FormInput::Text(text) => format!("char\t{text}"),
+            FormInput::Clipboard(text) => format!("clipboard\t{text}"),
+            FormInput::Close => "close".into(),
+        })
+    }
+
+    fn turn(&self, turn: String) -> Result<Step> {
+        {
+            let mut state = self.pump.state();
+            if state.prompt.is_some() || state.open.is_empty() {
+                return Err("no form waits for input".into());
+            }
+            state.turns.push_back(turn);
+        }
+        self.step(self.session.resume_waiting())
+    }
+
+    /// Answer the prompt that the macro waits for.
+    pub fn answer(&self, reply: Reply) -> Result<Step> {
+        {
+            let mut state = self.pump.state();
+            if state.prompt.is_none() {
+                return Err("no prompt waits for an answer".into());
+            }
+            state.reply = Some(reply);
+        }
+        self.step(self.session.resume_waiting())
+    }
+
+    /// The name of the control with the focus.
+    pub fn focus(&self) -> Result<String> {
+        self.read("focus".into())
+    }
+
+    /// One row for each control, for assistive technology.
+    pub fn accessibility(&self) -> Result<String> {
+        self.read("accessibility".into())
+    }
+
+    /// Call a public method of the open form and give its result as text.
+    pub fn call(&self, member: &str, argument: Option<&str>) -> Result<String> {
+        self.read(match argument {
+            Some(argument) => format!("call\t{member}\t{argument}"),
+            None => format!("call\t{member}"),
+        })
+    }
+
+    fn read(&self, turn: String) -> Result<String> {
+        self.turn(turn)?;
+        self.pump
+            .state()
+            .answer
+            .take()
+            .ok_or_else(|| "the form gave no answer".into())
+    }
+
+    /// Give the macro up and reset the project, as the VBE's Reset does: its forms go without their
+    /// events, and its variables start again.
+    pub fn cancel(&self) -> Result<()> {
+        self.session.cancel_waiting();
+        *self.pump.state() = Waiting::default();
+        self.session.reset().map_err(|error| error.to_string())
+    }
+
+    fn step(
+        &self,
+        progress: std::result::Result<CallProgress, calcvba_host::Error>,
+    ) -> Result<Step> {
+        match progress.map_err(|error| error.to_string())? {
+            CallProgress::Returned(value) => Ok(Step::Returned(value)),
+            CallProgress::Waiting => {
+                let state = self.pump.state();
+                match (&state.prompt, state.open.last()) {
+                    (Some(prompt), _) => Ok(Step::Prompt(prompt.clone())),
+                    (None, Some(form)) => Ok(Step::Form(form.clone())),
+                    (None, None) => Err("the macro waits for nothing".into()),
+                }
+            }
+        }
+    }
+}

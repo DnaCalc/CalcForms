@@ -1,0 +1,14 @@
+[package]
+name = "calcforms-pal-web"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Browser backend for CalcForms: text measuring and Scene drawing on a canvas."
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# The versions DNA Calc's own page uses.
+[dependencies]
+calcforms-pal = { path = "../calcforms-pal" }
+web-sys = { version = "=0.3.94", features = ["CanvasRenderingContext2d", "TextMetrics"] }

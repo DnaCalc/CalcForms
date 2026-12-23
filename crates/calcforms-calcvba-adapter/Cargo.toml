@@ -8,28 +8,35 @@ description = "CalcVBA-specific adapter that projects CalcForms PAL services int
 [lints.rust]
 unsafe_code = "forbid"
 
+[features]
+# `runtime::OxRuntime` on calcvba-engine, for the desktop runners. It brings in the JIT, so a build
+# for the browser leaves it out and uses `session::FormSession` alone.
+default = ["engine"]
+engine = ["dep:calcvba-bind", "dep:calcvba-bundle", "dep:calcvba-engine", "dep:calcvba-oxir"]
+
 [dependencies]
+calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", default-features = false }
+calcvba-host-api = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 calcforms-pal = { path = "../calcforms-pal" }
 cfb = "0.10"
-tempfile = "3"
-calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", optional = true }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", optional = true }
+calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 serde_json = "1.0"
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 # The runtime effect runner drives an CalcVBA session (creates instances, invokes
 # native control members), so the host + bundle crates are runtime dependencies.
-calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", optional = true }
+calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", optional = true }
 
 [dev-dependencies]
-calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 # Desktop backend (shaper + rasterizer) used ONLY by the end-to-end glyph-coverage
 # test, which drives a real VBA self-render through the real AbGlyphShaper and asserts
 # captions rasterize. The production adapter stays backend-independent.
 calcforms-pal-win = { path = "../calcforms-pal-win" }
-calcvba-project = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-project = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 # vm3 image pipeline (tests build sessions via calcvba_oxir::elaborate + OxImage).

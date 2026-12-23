@@ -865,7 +865,7 @@ _LOADER_CARGO_TARGETS = {
 }
 
 _REVIEWED_OXVBA_REPO = "https://github.com/DnaCalc/CalcVBA.git"
-_REVIEWED_OXVBA_REV = "b9f6845d42c2dbbc26a9059ea9257f676b13682a"
+_REVIEWED_OXVBA_REV = "70e635d5214bfe2f7a40a0065989517fc082b5b2"
 _REVIEWED_LOADER_OXVBA_DEPENDENCIES = (
     "calcvba-bind",
     "calcvba-bundle",

@@ -525,7 +525,7 @@ resolver = "2"
 
 [workspace.metadata.calcforms.calcvba_baseline]
 repo = "https://github.com/DnaCalc/CalcVBA.git"
-rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a"
+rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2"
 ''',
                 encoding="utf-8",
             )
@@ -541,14 +541,14 @@ version = "0.0.0"
 
 [dependencies]
 calcforms-calcvba-adapter = {{ path = "../calcforms-calcvba-adapter" }}
-calcvba-bind = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
-calcvba-bundle = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
-calcvba-com = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
-calcvba-hal = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
-calcvba-engine = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
-calcvba-oxir = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
-calcvba-runtime = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
-calcvba-symbol = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }}
+calcvba-bind = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
+calcvba-bundle = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
+calcvba-com = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
+calcvba-hal = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
+calcvba-engine = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
+calcvba-oxir = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
+calcvba-runtime = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
+calcvba-symbol = {{ git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }}
 ''',
                     encoding="utf-8",
                 )
@@ -560,15 +560,15 @@ name = "calcforms-calcvba-adapter"
 version = "0.0.0"
 
 [dependencies]
-calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
-calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 ''',
                 encoding="utf-8",
             )
@@ -665,7 +665,7 @@ exclude = false
             ),
             "wrong_root_rev": (
                 "Cargo.toml",
-                "b9f6845d42c2dbbc26a9059ea9257f676b13682a",
+                "70e635d5214bfe2f7a40a0065989517fc082b5b2",
                 "0000000000000000000000000000000000000000",
             ),
             "wrong_dependency_repo": (
@@ -675,22 +675,22 @@ exclude = false
             ),
             "wrong_dependency_rev": (
                 "crates/calcforms-bootstrap/Cargo.toml",
-                "b9f6845d42c2dbbc26a9059ea9257f676b13682a",
+                "70e635d5214bfe2f7a40a0065989517fc082b5b2",
                 "0000000000000000000000000000000000000000",
             ),
             "missing_dependency": (
                 "crates/calcforms-bootstrap/Cargo.toml",
-                'calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }\n',
+                'calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }\n',
                 "",
             ),
             "wrong_adapter_rev": (
                 "crates/calcforms-calcvba-adapter/Cargo.toml",
-                "b9f6845d42c2dbbc26a9059ea9257f676b13682a",
+                "70e635d5214bfe2f7a40a0065989517fc082b5b2",
                 "0000000000000000000000000000000000000000",
             ),
             "missing_adapter_dependency": (
                 "crates/calcforms-calcvba-adapter/Cargo.toml",
-                'calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }\n',
+                'calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }\n',
                 "",
             ),
             "loader_adapter_feature": (
@@ -753,14 +753,14 @@ default = ["calcvba-com/fixture-typelibs"]
 ''',
             "target_dependency": '''
 [target.'cfg(windows)'.dependencies]
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a", features = ["fixture-typelibs"] }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", features = ["fixture-typelibs"] }
 ''',
             "build_dependency": '''
 [build-dependencies]
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 ''',
             "aliased_dependency": '''
-alternate-com = { package = "calcvba-com", git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b9f6845d42c2dbbc26a9059ea9257f676b13682a", features = ["fixture-typelibs"] }
+alternate-com = { package = "calcvba-com", git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", features = ["fixture-typelibs"] }
 ''',
         }
         for label, addition in alternate_feature_paths.items():

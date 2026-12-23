@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A workbook's form, while its macro waits</title>
+<style>
+  body { font: 13px "Segoe UI", sans-serif; margin: 24px; }
+  textarea { display: block; width: 640px; height: 130px; font: 12px Consolas, monospace; margin: 6px 0; }
+  figure { display: inline-block; margin: 12px 0; border: 1px solid #888; box-shadow: 0 6px 24px #0004; }
+  figure[hidden] { display: none; }
+  figcaption { padding: 6px 10px; background: #fff; display: flex; justify-content: space-between; }
+  canvas { display: block; outline: none; }
+  dialog { border: 1px solid #888; min-width: 220px; }
+</style>
+<label for="code">This macro runs beside the code in order-entry.xlsm:</label>
+<textarea id="code" spellcheck="false">Public Function TakeOrder() As String
+    OrderEntryForm.Show
+    If MsgBox("Keep this order?", vbYesNo, "Order") = vbYes Then
+        TakeOrder = OrderEntryForm.State
+    Else
+        TakeOrder = "Dropped"
+    End If
+End Function</textarea>
+<button id="run">Run TakeOrder</button> <output id="said"></output>
+<br>
+<figure hidden><figcaption><span></span><button aria-label="Close">✕</button></figcaption><canvas tabindex="0"></canvas></figure>
+<dialog><h4></h4><p></p><form method="dialog"></form></dialog>
+<script type="module" src="page.js"></script>

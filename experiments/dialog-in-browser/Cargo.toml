@@ -8,20 +8,22 @@ description = "Trial: DNA Calc's Series dialog drawn by CalcForms in a browser, 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# Sibling checkouts of CalcVBA and DnaCalc, as on a developer's machine.
+# DnaCalc is a sibling checkout, as on a developer's machine.
 [dependencies]
+calcforms-calcvba-adapter = { path = "../../crates/calcforms-calcvba-adapter", default-features = false }
 calcforms-pal = { path = "../../crates/calcforms-pal" }
-calcvba-com = { path = "../../../calcvba/crates/calcvba-com" }
-calcvba-hal = { path = "../../../calcvba/crates/calcvba-hal" }
-calcvba-host = { path = "../../../calcvba/crates/calcvba-host", default-features = false }
-calcvba-runtime = { path = "../../../calcvba/crates/calcvba-runtime" }
-calcvba-symbol = { path = "../../../calcvba/crates/calcvba-symbol" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2", default-features = false }
+calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
 dna-skin-runtime = { path = "../../../dnacalc/apps/dna-skin-runtime" }
 serde_json = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+calcforms-pal-web = { path = "../../crates/calcforms-pal-web" }
 wasm-bindgen = "=0.2.117"
-web-sys = { version = "=0.3.94", features = ["CanvasRenderingContext2d", "TextMetrics"] }
+web-sys = { version = "=0.3.94", features = ["CanvasRenderingContext2d"] }
 js-sys = "=0.3.94"
 
 # The profile DNA Calc's own page is built with.

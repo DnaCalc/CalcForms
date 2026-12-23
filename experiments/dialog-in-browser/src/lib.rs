@@ -3,18 +3,14 @@
 //! DNA Calc's dialog model says what the dialog holds and what a key does. This crate is the drawer:
 //! it builds the controls from the model, passes input to CalcForms and the changes back to the model.
 
-#[path = "../../../crates/calcforms-calcvba-adapter/src/library.rs"]
-mod library;
 #[path = "../../../../dnacalc/apps/dna-kit/src/dialog/model.rs"]
 #[allow(dead_code)]
 pub mod model;
 pub mod series;
-#[path = "../../../crates/calcforms-calcvba-adapter/src/surface.rs"]
-#[allow(dead_code)]
-mod surface;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+use calcforms_calcvba_adapter::surface::{self, SharedShaper, SurfaceFactory};
 use calcforms_pal::scene::Scene;
 use calcvba_hal::adapters::builder::HostBuilder;
 use calcvba_hal::callbacks::HostCallbacks;
@@ -25,7 +21,6 @@ use dna_skin_runtime::commands::KeyInput;
 use model::{FieldId, Focus, KeyAction, Kind, State, Value, caption};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use surface::{SharedShaper, SurfaceFactory};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -50,7 +45,7 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new(shaper: SharedShaper) -> Result<Self> {
-        let mut library = library::modules();
+        let mut library = calcforms_calcvba_adapter::library_modules();
         for module in &mut library {
             if module.module_kind == m::ModuleKind::Class {
                 module.attributes.vb_exposed = true;
