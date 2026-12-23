@@ -45,6 +45,7 @@
   </ItemGroup>
   <ItemGroup Label="Rendering (Scene self-render)">
     <Module Include="OxTheme.bas" />
+    <Module Include="OxFlatLook.bas" />
     <Module Include="OxControlPaint.bas" />
     <ClassModule Include="OxSceneBuilder.cls" />
   </ItemGroup>

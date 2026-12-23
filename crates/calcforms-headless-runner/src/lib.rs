@@ -665,6 +665,7 @@ fn calcforms_modules(repo_root: &Path) -> Result<Vec<ModuleUnit>, String> {
         ("OptionButton", Class, "vba/calcforms/OptionButton.cls"),
         ("UserForm", Class, "vba/calcforms/UserForm.cls"),
         ("OxTheme", Procedural, "vba/calcforms/OxTheme.bas"),
+        ("OxFlatLook", Procedural, "vba/calcforms/OxFlatLook.bas"),
         (
             "OxControlPaint",
             Procedural,

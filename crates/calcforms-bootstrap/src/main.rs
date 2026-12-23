@@ -614,6 +614,11 @@ fn calcforms_modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/OxTheme.bas"),
         ),
         unit(
+            "OxFlatLook",
+            Procedural,
+            include_str!("../../../vba/calcforms/OxFlatLook.bas"),
+        ),
+        unit(
             "OxControlPaint",
             Procedural,
             include_str!("../../../vba/calcforms/OxControlPaint.bas"),

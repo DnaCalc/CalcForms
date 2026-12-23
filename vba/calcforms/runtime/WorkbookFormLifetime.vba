@@ -381,8 +381,10 @@ Public Property Get ActiveControl() As Object
     Set ActiveControl = CalcFormsHostReducer.ActiveControl
 End Property
 
+' A macro that runs on shows what it did to the form so far.
 Public Sub Repaint()
     CalcFormsHostAlive
+    If CalcFormsHostVisible And Not CalcFormsHostPump Is Nothing Then CalcFormsHostRefresh
 End Sub
 
 ' Initialize sets the size without the event.

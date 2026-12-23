@@ -309,19 +309,19 @@ Private Sub PaintBar(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y
     Dim Button As Single, Start As Single, Size As Single
     ThumbOf Length, Position, Content, Button, Start, Size
     If Vertical Then
-        Surface.FillRect X, Y, BAR, Length, &HE8E8E8, 255
+        Surface.FillRect X, Y, BAR, Length, OxThemeTrackColor(), 255
     Else
-        Surface.FillRect X, Y, Length, BAR, &HE8E8E8, 255
+        Surface.FillRect X, Y, Length, BAR, OxThemeTrackColor(), 255
     End If
-    PaintPart Surface, X, Y, 0, Button, Vertical
-    PaintPart Surface, X, Y, Length - Button, Button, Vertical
+    PaintPart Surface, X, Y, 0, Button, Vertical, False
+    PaintPart Surface, X, Y, Length - Button, Button, Vertical, False
     PaintArrow Surface, X, Y, Button / 2, -1, Vertical, Size > 0
     PaintArrow Surface, X, Y, Length - Button / 2, 1, Vertical, Size > 0
-    If Size > 0 Then PaintPart Surface, X, Y, Start, Size, Vertical
+    If Size > 0 Then PaintPart Surface, X, Y, Start, Size, Vertical, True
 End Sub
 
 Private Sub PaintPart(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, _
-        ByVal Offset As Single, ByVal Length As Single, ByVal Vertical As Boolean)
+        ByVal Offset As Single, ByVal Length As Single, ByVal Vertical As Boolean, ByVal IsThumb As Boolean)
     Dim W As Single, H As Single
     W = BAR
     H = BAR
@@ -333,7 +333,7 @@ Private Sub PaintPart(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal 
         W = Length
     End If
     Surface.FillRect X, Y, W, H, OxThemeFaceColor(oxControlScrollBar, False, True), 255
-    Surface.DrawEdge X, Y, W, H, "raised", OxThemeEdgeLight(), OxThemeEdgeShadow()
+    OxThemePaintBarPart Surface, X, Y, W, H, IsThumb, False
 End Sub
 
 Private Sub PaintArrow(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, _

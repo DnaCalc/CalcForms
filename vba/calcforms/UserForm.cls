@@ -226,6 +226,11 @@ Public Sub ClearInvalidations()
     Set mInvalidated = New Collection
 End Sub
 
+' The next painting draws the whole form.
+Public Sub Repaint()
+    mStructureDirty = True
+End Sub
+
 ' Coalesce a bulk multi-setter update into a single re-emit (MSForms shape). While
 ' suspended, render-affecting setters still mark their control dirty (Core.Dirty) but the
 ' host is not notified, so no control is scheduled mid-update; ResumeLayout re-derives the
@@ -315,7 +320,7 @@ Private Sub PaintEdge(ByVal Builder As OxSceneBuilder)
     Dim EdgeName As String
     EdgeName = OxThemeEdgeName(mSpecialEffect)
     If Len(EdgeName) > 0 Then
-        Builder.DrawEdge 0, 0, mWidth, mHeight, EdgeName, OxThemeEdgeLight(), OxThemeEdgeShadow()
+        OxThemeDrawEdge Builder, 0, 0, mWidth, mHeight, EdgeName
     ElseIf mBorderStyle = fmBorderStyleSingle Then
         Builder.StrokeRect 0, 0, mWidth, mHeight, OxThemeSceneColor(mBorderColor), 255, 0.75
     End If

@@ -16,6 +16,10 @@ Public Function OxThemeFaceColor( _
         ByVal Kind As OxControlKind, _
         ByVal IsPressed As Boolean, _
         ByVal IsEnabled As Boolean) As Long
+    If OxIsFlat() Then
+        OxThemeFaceColor = OxFlatFace(Kind, IsPressed, IsEnabled)
+        Exit Function
+    End If
     If Not IsEnabled Then
         OxThemeFaceColor = &HF0F0F0
         Exit Function
@@ -61,6 +65,10 @@ End Function
 Public Function OxThemeTextColor( _
         ByVal Kind As OxControlKind, _
         ByVal IsEnabled As Boolean) As Long
+    If OxIsFlat() Then
+        OxThemeTextColor = OxLook(IIf(IsEnabled, oxLookInk, oxLookPaleInk))
+        Exit Function
+    End If
     If Not IsEnabled Then
         OxThemeTextColor = &H808080
         Exit Function
@@ -71,17 +79,55 @@ End Function
 
 ' Flat single-line border color (fmBorderStyleSingle).
 Public Function OxThemeBorderColor() As Long
+    If OxIsFlat() Then
+        OxThemeBorderColor = OxLook(oxLookLine)
+        Exit Function
+    End If
     OxThemeBorderColor = &H646464
 End Function
 
 ' 3D edge light/shadow for raised/sunken effects (classic button highlight/shadow).
 Public Function OxThemeEdgeLight() As Long
+    If OxIsFlat() Then
+        OxThemeEdgeLight = OxLook(oxLookLine)
+        Exit Function
+    End If
     OxThemeEdgeLight = &HFFFFFF
 End Function
 
 Public Function OxThemeEdgeShadow() As Long
+    If OxIsFlat() Then
+        OxThemeEdgeShadow = OxLook(oxLookLine)
+        Exit Function
+    End If
     OxThemeEdgeShadow = &H808080
 End Function
+
+' What lies under a scroll bar's thumb.
+Public Function OxThemeTrackColor() As Long
+    OxThemeTrackColor = &HE8E8E8
+    If OxIsFlat() Then OxThemeTrackColor = OxLook(oxLookGround)
+End Function
+
+' An edge of a tab or a group: two lines of light and shadow, or one line in the flat look.
+Public Sub OxThemeDrawEdge(ByVal Surface As OxSceneBuilder, _
+        ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single, ByVal EdgeName As String)
+    If OxIsFlat() Then
+        Surface.StrokeRect X, Y, W, H, OxLook(oxLookLine), 255, 0.75
+    Else
+        Surface.DrawEdge X, Y, W, H, EdgeName, OxThemeEdgeLight(), OxThemeEdgeShadow()
+    End If
+End Sub
+
+' A button or the thumb of a scroll bar.
+Public Sub OxThemePaintBarPart(ByVal Surface As OxSceneBuilder, _
+        ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single, ByVal IsThumb As Boolean, ByVal Pressed As Boolean)
+    If OxIsFlat() Then
+        If IsThumb Then OxFlatThumb Surface, X, Y, W, H
+    Else
+        Surface.DrawEdge X, Y, W, H, IIf(Pressed, "sunken", "raised"), OxThemeEdgeLight(), OxThemeEdgeShadow()
+    End If
+End Sub
 
 ' Map a SpecialEffect to the generic edge name the kernel understands. Returning
 ' an empty string means "no edge" (Flat) -- the control then omits DrawEdge.
@@ -113,6 +159,10 @@ Public Function OxThemeSceneColor(ByVal Color As Long) As Long
     If Color >= 0 Then
         OxThemeSceneColor = (Color And &HFF&) * &H10000 + (Color And &HFF00&) + _
             (Color And &HFF0000) \ &H10000
+        Exit Function
+    End If
+    If OxIsFlat() Then
+        OxThemeSceneColor = OxFlatSystemColor(Color And &HFF&)
         Exit Function
     End If
     Select Case Color And &HFF&
@@ -167,24 +217,44 @@ Public Function OxThemeResolveBorder(ByVal Core As OxControlCore) As Long
 End Function
 
 Public Function OxThemeSelectionBackColor() As Long
+    If OxIsFlat() Then
+        OxThemeSelectionBackColor = OxLook(oxLookAccent)
+        Exit Function
+    End If
     OxThemeSelectionBackColor = &H0078D7
 End Function
 
 Public Function OxThemeSelectionTextColor() As Long
+    If OxIsFlat() Then
+        OxThemeSelectionTextColor = OxLook(oxLookInkOnAccent)
+        Exit Function
+    End If
     OxThemeSelectionTextColor = &HFFFFFF
 End Function
 
 Public Function OxThemeCaretColor() As Long
+    If OxIsFlat() Then
+        OxThemeCaretColor = OxLook(oxLookInk)
+        Exit Function
+    End If
     OxThemeCaretColor = &H0
 End Function
 
 Public Function OxThemeFocusAdornerColor() As Long
+    If OxIsFlat() Then
+        OxThemeFocusAdornerColor = OxLook(oxLookAccent)
+        Exit Function
+    End If
     OxThemeFocusAdornerColor = &H0
 End Function
 
 Public Sub OxThemePaintControlFrame( _
         ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
         Optional ByVal DefaultOutline As Boolean = False)
+    If OxIsFlat() Then
+        OxFlatFrame Core, Surface, DefaultOutline
+        Exit Sub
+    End If
     If Core.BackStyle <> 0 Then
         Surface.FillRect Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, OxThemeResolveFace(Core), 255
     End If
@@ -231,6 +301,7 @@ End Sub
 
 Private Sub PaintDropButtonEdge(ByVal Surface As OxSceneBuilder, _
         ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single)
+    If OxIsFlat() Then Exit Sub
     If W < 4 Or H < 4 Then Exit Sub
     ' The native drop button has a thin enclosing highlight, then a raised
     ' white top/left and two shadow layers only on the bottom/right.
@@ -243,6 +314,10 @@ End Sub
 Private Sub PaintBevel(ByVal Surface As OxSceneBuilder, _
         ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single, _
         ByVal Effect As String)
+    If OxIsFlat() Then
+        Surface.StrokeRect X, Y, W, H, OxLook(IIf(Effect = "sunken", oxLookAccent, oxLookLine)), 255, 0.75
+        Exit Sub
+    End If
     If Effect <> "raised" And Effect <> "sunken" Then
         Surface.DrawEdge X, Y, W, H, Effect, OxThemeEdgeLight(), OxThemeEdgeShadow()
         Exit Sub
@@ -398,6 +473,10 @@ End Sub
 ' The marks of CheckBoxes and OptionButtons, and of the rows of a list with them.
 Private Sub PaintCheckGlyph(ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
         ByVal BoxX As Single, ByVal BoxY As Single, ByVal Checked As Boolean)
+    If OxIsFlat() Then
+        OxFlatCheck Core, Surface, BoxX, BoxY, Checked
+        Exit Sub
+    End If
     Const BoxSize As Single = 9.5
     Surface.FillRect BoxX, BoxY, BoxSize, BoxSize, _
         OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255
@@ -413,6 +492,10 @@ End Sub
 
 Private Sub PaintOptionGlyph(ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
         ByVal GlyphX As Single, ByVal GlyphY As Single, ByVal Checked As Boolean)
+    If OxIsFlat() Then
+        OxFlatOption Core, Surface, GlyphX, GlyphY, Checked
+        Exit Sub
+    End If
     Const DotSize As Single = 4.5
     Const GlyphSize As Single = 9.75
     Surface.Ellipse GlyphX, GlyphY, GlyphSize, GlyphSize, _

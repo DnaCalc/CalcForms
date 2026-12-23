@@ -75,7 +75,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     TrackLength = Along() - (Btn * 2)
     If TrackLength < 1 Then TrackLength = 1
 
-    PaintPart Surface, "", Btn, TrackLength, 2, &HE8E8E8
+    PaintPart Surface, "", Btn, TrackLength, 2, OxThemeTrackColor()
     PaintPart Surface, "left", 0, Btn, 0, oxColorAuto
     PaintPart Surface, "right", Along() - Btn, Btn, 0, oxColorAuto
     PaintArrow Surface, -1, Btn / 2
@@ -511,14 +511,6 @@ Private Function ValueAt(ByVal X As Single, ByVal Y As Single) As Long
     ValueAt = CLng(mMin + ((mMax - mMin) * (Pos / Span)))
 End Function
 
-Private Function ButtonEdge(ByVal Part As String) As String
-    If mPressedPart = Part Then
-        ButtonEdge = "sunken"
-    Else
-        ButtonEdge = "raised"
-    End If
-End Function
-
 ' The bar's length in its direction, and its thickness.
 Private Function Along() As Single
     If IsVertical() Then Along = mCore.Height Else Along = mCore.Width
@@ -545,7 +537,7 @@ Private Sub PaintPart(ByVal Surface As OxSceneBuilder, ByVal Part As String, ByV
     End If
     If Fill <> oxColorAuto Then Surface.FillRect X, Y, W, H, Fill, 255
     If Len(Part) > 0 Then
-        Surface.DrawEdge X, Y, W, H, ButtonEdge(Part), OxThemeEdgeLight(), OxThemeEdgeShadow()
+        OxThemePaintBarPart Surface, X, Y, W, H, Part = "thumb", mPressedPart = Part
     End If
 End Sub
 

@@ -202,6 +202,11 @@ pub(crate) fn modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/OxTheme.bas"),
         ),
         (
+            "OxFlatLook",
+            Procedural,
+            include_str!("../../../vba/calcforms/OxFlatLook.bas"),
+        ),
+        (
             "OxControlPaint",
             Procedural,
             include_str!("../../../vba/calcforms/OxControlPaint.bas"),

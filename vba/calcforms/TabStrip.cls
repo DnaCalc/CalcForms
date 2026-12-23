@@ -69,8 +69,8 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
 
     Surface.FillRect mCore.PaintLeft, mCore.PaintTop + HeaderBodyTop(), _
         mCore.Width, mCore.Height - HeaderBodyTop(), OxThemeFaceColor(oxControlFrame, False, mCore.Enabled), 255
-    Surface.DrawEdge mCore.PaintLeft, mCore.PaintTop + HeaderBodyTop(), _
-        mCore.Width, mCore.Height - HeaderBodyTop(), "raised", OxThemeEdgeLight(), OxThemeEdgeShadow()
+    OxThemeDrawEdge Surface, mCore.PaintLeft, mCore.PaintTop + HeaderBodyTop(), _
+        mCore.Width, mCore.Height - HeaderBodyTop(), "raised"
 
     Dim I As Long
     For I = 0 To mTabs.Count - 1
@@ -509,7 +509,7 @@ Private Sub PaintTab(ByVal Surface As OxSceneBuilder, ByVal Index As Long)
         TextTop = mCore.PaintTop + 1.5
     End If
     Surface.FillRect X, TopY, W, BottomY - TopY, OxThemeResolveFace(mCore), 255
-    Surface.DrawEdge X, TopY, W, BottomY - TopY, "raised", OxThemeEdgeLight(), OxThemeEdgeShadow()
+    OxThemeDrawEdge Surface, X, TopY, W, BottomY - TopY, "raised"
     If Index = mValue Then Surface.FillRect X + 1.5, BottomY - 1.5, W - 3, 3, OxThemeResolveFace(mCore), 255
 
     Dim RunId As String

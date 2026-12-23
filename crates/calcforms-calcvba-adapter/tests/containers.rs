@@ -297,6 +297,23 @@ Public Function ListHeads() As String
     ListHeads = ListHeads & Rows.TopIndex
 End Function
 
+' The flat look takes the host's colors, for a form on the screen at its Repaint, and gives the classic one back.
+Public Function Flat() As String
+    Dim Kind As Variant
+    For Each Kind In Array("CheckBox", "OptionButton", "TextBox", "ScrollBar", "SpinButton", "TabStrip", "MultiPage", "Frame", "ToggleButton")
+        F.Controls.Add "Forms." & Kind & ".1", CStr(Kind)
+    Next Kind
+    NewRows 30
+    F.Render 96, 96
+    Flat = Hex$(OxThemeFaceColor(oxControlTextBox, False, True)) & " "
+    OxUseLook "1,2,3,4,5,6,7,8,30,9"
+    F.Repaint
+    F.Render 96, 96
+    Flat = Flat & Hex$(OxThemeFaceColor(oxControlTextBox, False, True)) & Hex$(OxThemeSceneColor(&H8000000F)) & Hex$(OxThemeSceneColor(255)) & " "
+    OxUseLook ""
+    Flat = Flat & Hex$(OxThemeFaceColor(oxControlTextBox, False, True))
+End Function
+
 ' The opened list of a ComboBox with heads, marks and a bar along its bottom.
 Public Function PickHeads() As String
     F.Height = 200
@@ -553,5 +570,13 @@ fn an_opened_combo_box_has_heads_marks_and_a_bottom_bar() {
     assert_eq!(
         run_class(FORM.into(), "ScrollForm", "PickHeads"),
         "True picka3 False 1picka3 picka2 "
+    );
+}
+
+#[test]
+fn a_host_can_give_its_own_windows_a_flat_look() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "Flat"),
+        "FFFFFF 21FF0000 FFFFFF"
     );
 }

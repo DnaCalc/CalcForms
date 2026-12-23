@@ -182,6 +182,11 @@ fn prepare_session_with_surface(
             "vba/calcforms/OxTheme.bas",
         ),
         module_unit(
+            "OxFlatLook",
+            ModuleKind::Procedural,
+            "vba/calcforms/OxFlatLook.bas",
+        ),
+        module_unit(
             "OxControlPaint",
             ModuleKind::Procedural,
             "vba/calcforms/OxControlPaint.bas",

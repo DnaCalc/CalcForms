@@ -80,8 +80,8 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     If BorderHeight < 1 Then BorderHeight = 1
     EdgeName = OxThemeEdgeName(mCore.SpecialEffect)
     If Len(EdgeName) > 0 Then
-        Surface.DrawEdge mCore.PaintLeft, BorderTop, mCore.Width, BorderHeight, _
-            EdgeName, OxThemeEdgeLight(), OxThemeEdgeShadow()
+        OxThemeDrawEdge Surface, mCore.PaintLeft, BorderTop, mCore.Width, BorderHeight, _
+            EdgeName
     ElseIf mCore.BorderStyle = fmBorderStyleSingle Then
         Surface.StrokeRect mCore.PaintLeft, BorderTop, mCore.Width, BorderHeight, OxThemeResolveBorder(mCore), 255, 1
     End If
