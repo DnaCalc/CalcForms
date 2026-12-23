@@ -167,10 +167,6 @@ Private Sub CalcFormsHostLoad()
     CalcFormsHostLoaded = True
     CalcFormsHostWidth = -1
     CalcFormsHostHeight = -1
-    ' A host that limits what a macro runs counts the library's work apart from here on.
-    On Error Resume Next
-    CreateObject("CalcForms.Pump").Loading
-    On Error GoTo 0
     CalcFormsHostBuild
     CalcFormsHostPerformInitialize
     CalcFormsHostInitialized = True

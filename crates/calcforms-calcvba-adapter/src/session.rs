@@ -204,7 +204,7 @@ impl PortableDispatch for Pump {
                     None => Err("a modal form cannot wait for input here".into()),
                 }
             }
-            "loading" | "corner" | "waitinginput" => return Ok(Variant::from_string("")),
+            "corner" | "waitinginput" => return Ok(Variant::from_string("")),
             "copied" => state.copied = Some(argument(1)),
             "answer" => state.answer = Some(argument(0)),
             "closed" => {
@@ -226,7 +226,6 @@ impl PortableDispatch for Pump {
             "Opened",
             "Corner",
             "Changed",
-            "Loading",
             "NextInput",
             "WaitingInput",
             "Copied",
