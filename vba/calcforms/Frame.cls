@@ -7,6 +7,8 @@ Public Event Enter()
 Public Event [Exit](ByVal Cancel As ReturnBoolean)
 Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+Public Event MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
 ' Representative MSForms-shaped Frame. The Frame is a control and a child owner:
 ' its children keep local Left/Top object-model coordinates, while render/input
@@ -212,9 +214,11 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    RaiseEvent MouseUp(Button, Shift, X, Y)
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    RaiseEvent MouseMove(Button, Shift, X, Y)
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean

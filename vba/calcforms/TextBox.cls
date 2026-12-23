@@ -1034,12 +1034,14 @@ End Function
 
 ' --- IOxControl reducer input surface (delegates to the concrete Perform*) ---
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If (Shift And OX_SHIFT_MASK) <> 0 Then
-        MoveCaretTo IndexFromPoint(X, Y), True
-    Else
-        CollapseSelection IndexFromPoint(X, Y)
+    If Button = OX_BUTTON_LEFT Then
+        If (Shift And OX_SHIFT_MASK) <> 0 Then
+            MoveCaretTo IndexFromPoint(X, Y), True
+        Else
+            CollapseSelection IndexFromPoint(X, Y)
+        End If
+        mGoalX = -1
     End If
-    mGoalX = -1
     PerformMouseDown Button, Shift, X, Y
 End Sub
 

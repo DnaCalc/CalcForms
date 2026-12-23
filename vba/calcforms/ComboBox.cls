@@ -12,6 +12,7 @@ Public Event Change()
 Public Event Click()
 Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+Public Event MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
 Public Event KeyUp(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
@@ -370,6 +371,7 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
         Exit Sub
     End If
     RaiseEvent MouseDown(Button, Shift, X, Y)
+    If Button <> 1 Then Exit Sub
     If X >= mCore.Width - BUTTON_WIDTH Or mStyle = 2 Then
         ToggleDropDown True
     Else
@@ -391,13 +393,15 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     Dim Row As Long, Editor As IOxControl
-    If mDropDownOpen Then
-        If Not ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then Exit Sub
+    If mDropDownOpen And ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then
         Row = RowAt(X, Y)
         If Row < 0 Or Row = mHotRow Then Exit Sub
         mHotRow = Row
         mCore.MarkDirty
-    ElseIf (Button And 1) <> 0 And mStyle <> 2 And X < mCore.Width - BUTTON_WIDTH Then
+        Exit Sub
+    End If
+    RaiseEvent MouseMove(Button, Shift, X, Y)
+    If (Button And 1) <> 0 And mStyle <> 2 And X < mCore.Width - BUTTON_WIDTH Then
         PlaceEditor
         Set Editor = mEditor
         Editor.OnMouseMove Button, Shift, X, Y

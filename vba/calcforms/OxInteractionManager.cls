@@ -37,6 +37,7 @@ Private mForm As UserForm
 ' through a WithEvents variable: error 438.
 Private WithEvents mFormEvents As UserForm
 Private mCaptureName As String    ' control holding the mouse capture ("" = none)
+Private mOtherName As String ' has the press of another button
 Private mFormPress As Integer      ' the press began on the form itself: 1, 2 for a second click, else 0
 Private mPressedName As String    ' control whose pressed visual is armed ("" = none)
 Private mFocusName As String      ' the focused control ("" = form / no control focused)
@@ -299,11 +300,13 @@ Private Sub PrepareShownControls(ByVal List As Controls)
 End Sub
 
 Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer, ByVal Second As Boolean)
-    If Button <> OX_BUTTON_LEFT Then Exit Sub
-
     Dim Hit As IOxControl
     Set Hit = HitTest(X, Y)
     CloseListUnlessHit Hit
+    If Button <> OX_BUTTON_LEFT Then
+        PressOther Hit, X, Y, Button, Shift
+        Exit Sub
+    End If
     If Hit Is Nothing Then
         ResolvePointerTarget Nothing
         If Second Then
@@ -355,6 +358,34 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     End If
 End Sub
 
+' The right and the middle button only raise their events: they move no focus and click nothing.
+' The release goes to the control that had the press, as with the left button.
+Private Sub PressOther(ByVal Hit As IOxControl, ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
+    ResolvePointerTarget Hit
+    mOtherName = ""
+    If Hit Is Nothing Then
+        mForm.OnMouseDown Button, Shift, CSng(X), CSng(Y)
+    Else
+        mOtherName = Hit.Core.Name
+        Hit.OnMouseDown Button, Shift, CSng(X - Hit.Core.PaintLeft), CSng(Y - Hit.Core.PaintTop)
+        Emit "mousedown:" & Hit.Core.Name
+        If Hit.Core.Dirty Then Repaint
+    End If
+End Sub
+
+Private Sub ReleaseOther(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
+    Dim Target As IOxControl
+    If Len(mOtherName) > 0 Then Set Target = mForm.ControlByName(mOtherName)
+    mOtherName = ""
+    If Target Is Nothing Then
+        mForm.OnMouseUp Button, Shift, CSng(X), CSng(Y)
+    Else
+        Target.OnMouseUp Button, Shift, CSng(X - Target.Core.PaintLeft), CSng(Y - Target.Core.PaintTop)
+        Emit "mouseup:" & Target.Core.Name
+        If Target.Core.Dirty Then Repaint
+    End If
+End Sub
+
 ' A press beside an open list closes it.
 Private Sub CloseListUnlessHit(ByVal Hit As IOxControl)
     Dim Name As String
@@ -384,7 +415,10 @@ Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As In
 End Sub
 
 Private Sub ReduceMouseUp(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
-    If Button <> OX_BUTTON_LEFT Then Exit Sub
+    If Button <> OX_BUTTON_LEFT Then
+        ReleaseOther X, Y, Button, Shift
+        Exit Sub
+    End If
 
     If mFormPress > 0 Then
         Dim First As Boolean

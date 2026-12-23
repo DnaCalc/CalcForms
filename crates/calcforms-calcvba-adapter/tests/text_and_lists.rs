@@ -8,6 +8,37 @@ Private R As OxReducer
 Private WithEvents Memo As TextBox
 Private WithEvents Pick As ComboBox
 Private Log As String
+Private WithEvents Go As CommandButton
+Private WithEvents Whole As UserForm
+
+Private Sub Go_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Log = Log & "down" & Button & " "
+End Sub
+Private Sub Go_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Log = Log & "move" & X & " "
+End Sub
+Private Sub Go_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Log = Log & "up" & Button & " "
+End Sub
+Private Sub Go_Click()
+    Log = Log & "click "
+End Sub
+Private Sub Whole_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Log = Log & "form" & Button & " "
+End Sub
+
+Public Function Buttons() As String
+    Dim Ignored As String
+    Set Whole = F
+    Set Go = F.Controls.Add("Forms.CommandButton.1", "Go")
+    Go.Move 10, 100, 60, 24
+    Memo.SetFocus
+    Ignored = R.Dispatch("mousemove", 20, 110, 0, 0)
+    Ignored = R.Dispatch("mousedown", 20, 110, 2, 0)
+    Ignored = R.Dispatch("mouseup", 200, 190, 2, 0)
+    Ignored = R.Dispatch("mousedown", 200, 190, 2, 0)
+    Buttons = Log & R.FocusName
+End Function
 
 Private Sub CalcFormsHostBuild()
     Set F = New UserForm
@@ -185,4 +216,9 @@ fn members_of_every_control() {
         run("Members"),
         "50 pt;0 pt;72 pt 700 True Pick 50 pt;0 pt;72 pt front=Memo front=Pick"
     );
+}
+
+#[test]
+fn the_right_button_raises_events_without_a_click_or_a_new_focus() {
+    assert_eq!(run("Buttons"), "move10 down2 up2 form2 Memo");
 }

@@ -871,20 +871,19 @@ fn mouse_down_outside_any_control_routes_nowhere() {
 }
 
 #[test]
-fn non_left_button_is_ignored() {
+fn a_right_button_raises_its_mouse_events_and_no_click() {
     let (mut session, _surface) = prepare_session();
     let form = build_form(&mut session, "ReducerCmdButtonForm");
 
-    // Right button (2) inside the control: the reducer bails before any routing.
     let down = dispatch_btn(&mut session, &form, "mousedown", INSIDE.0, INSIDE.1, 2);
-    assert_eq!(down, "", "a right press produces no effects");
+    assert_eq!(down, "mousedown:Btn1", "no focus and no press");
     assert!(!pressed(&mut session, &form), "a right press arms nothing");
     let up = dispatch_btn(&mut session, &form, "mouseup", INSIDE.0, INSIDE.1, 2);
-    assert_eq!(up, "", "a right release produces no effects");
+    assert_eq!(up, "mouseup:Btn1");
     assert_eq!(
         handler_log(&mut session, &form),
-        "",
-        "no control events for a non-left button"
+        "MouseDown\nMouseUp",
+        "a Click comes from the left button only"
     );
 }
 
