@@ -2,6 +2,7 @@
 name = "calcforms-pal-win"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
 description = "CalcForms desktop PAL backend (Windows-first): winit window + softbuffer present + tiny-skia raster + ab_glyph text. See docs/specs/RENDERING_ARCHITECTURE.md s15."
 

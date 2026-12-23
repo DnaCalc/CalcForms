@@ -3,6 +3,7 @@ name = "calcforms-bootstrap"
 default-run = "calcforms-bootstrap"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
 description = "Thin W007 bootstrap: assembles an CalcVBA runtime (calcforms-calcvba-adapter) and the desktop backend (calcforms-pal-win), invokes the VBA startup, and runs the platform loop. See docs/specs/RENDERING_ARCHITECTURE.md s16."
 

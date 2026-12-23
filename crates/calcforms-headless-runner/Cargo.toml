@@ -2,6 +2,7 @@
 name = "calcforms-headless-runner"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
 description = "Headless CalcForms runner for deterministic input, rendering, tracing, and profiling."
 
