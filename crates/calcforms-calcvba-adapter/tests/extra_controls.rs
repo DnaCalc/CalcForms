@@ -149,6 +149,11 @@ Public Function Keys() As String
     Keys = Keys & Take() & Box.Text
 End Function
 
+' MSForms counts controls from 0.
+Public Function ByIndex() As String
+    ByIndex = F.Controls.Item(0).Core.Name & " " & F.Controls(F.Controls.Count - 1).Core.Name & " " & F.Controls("Box").Core.Name
+End Function
+
 Public Function OpenBox() As String
     Wide.Value = 4
     Box.Value = 7
@@ -180,6 +185,12 @@ fn a_color_is_chosen_with_the_keys() {
         call_text(&mut form, "Keys", vec![]),
         "True|False|change:11:FF0000 click|False||done|change:-2:0 click|Automatic|more|Automatic"
     );
+}
+
+#[test]
+fn a_forms_controls_are_found_by_number_and_by_name() {
+    let (mut form, _) = palettes(Arc::new(calcforms_pal::scene::StubShaper));
+    assert_eq!(call_text(&mut form, "ByIndex", vec![]), "Wide Done Box");
 }
 
 fn palettes(

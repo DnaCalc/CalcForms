@@ -85,7 +85,7 @@ Public Property Get MaterializationCatalog() As String
     Dim I As Long
     Dim Control As IOxControl
     For I = 1 To mForm.Controls.Count
-        Set Control = mForm.Controls.Item(I)
+        Set Control = mForm.Controls.Members.Item(I)
         Text = Text & vbLf & ControlCatalogRow(Control)
     Next I
 

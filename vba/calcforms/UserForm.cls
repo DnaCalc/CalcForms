@@ -201,7 +201,7 @@ Private Function ControlByNameIn(ByVal List As Controls, ByVal Name As String) A
     Dim I As Long
     Dim Control As IOxControl
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         If Control.HasChildren Then
             Set Found = ControlByNameIn(Control.Children, Name)
             If Not Found Is Nothing Then
@@ -245,7 +245,7 @@ Public Sub ResumeLayout()
         Dim I As Long
         Dim Control As IOxControl
         For I = 1 To mControls.Count
-            Set Control = mControls.Item(I)
+            Set Control = mControls.Members.Item(I)
             If Control.Core.Dirty Then RecordInvalidated Control
         Next I
     End If
@@ -290,7 +290,7 @@ Public Function BuildScenePatch( _
     ' Root/form node: client background plus the controls' paint-order children.
     Builder.OpenNode 0, False, 0, 0, 0, 0, mWidth, mHeight, True
     For I = 1 To mControls.Count
-        Set Control = mControls.Item(I)
+        Set Control = mControls.Members.Item(I)
         Builder.AddChild Control.Core.NodeId
     Next I
     mScroller.Place mWidth, mHeight
@@ -304,7 +304,7 @@ Public Function BuildScenePatch( _
     Builder.CloseNode
 
     ' Measure every caption in ONE batched crossing, then lay out + paint each control.
-    EmitControls mControls, Builder, Surface
+    EmitControls mControls.Members, Builder, Surface
     If mScroller.ShowsHorizontal Or mScroller.ShowsVertical Then
         Builder.OpenNode BARS_NODE, True, 0, 1999999999, 0, 0, mWidth, mHeight, True
         mScroller.Paint Builder, 0, 0
@@ -334,7 +334,7 @@ End Sub
 ' invariant (c), RENDERING_ARCHITECTURE.md §10) -- only the measure FAN-OUT changed (N crossings
 ' -> 1). Both BuildScenePatch (all controls) and RenderIncremental (the invalidated set) use it.
 Private Sub EmitControls( _
-        ByVal List As Object, ByVal Builder As OxSceneBuilder, ByVal Surface As Object)
+        ByVal List As Collection, ByVal Builder As OxSceneBuilder, ByVal Surface As Object)
     OxProfileMark "vba_emit_controls_start"
     Dim MeasureList As Collection
     Set MeasureList = New Collection
@@ -374,13 +374,13 @@ Private Function BoxesOfLines(ByVal List As Collection) As Collection
     Next I
 End Function
 
-Private Sub AddControlsRecursive(ByVal Source As Object, ByVal Target As Collection)
+Private Sub AddControlsRecursive(ByVal Source As Collection, ByVal Target As Collection)
     Dim I As Long
     Dim Control As IOxControl
     For I = 1 To Source.Count
         Set Control = Source.Item(I)
         Target.Add Control
-        If Control.HasChildren Then AddControlsRecursive Control.Children, Target
+        If Control.HasChildren Then AddControlsRecursive Control.Children.Members, Target
     Next I
 End Sub
 
@@ -391,7 +391,7 @@ End Sub
 ' need no measurement (empty run, zero size), except TextBox: an empty field still
 ' needs the real font line height for its caret. If no control needs metrics,
 ' no crossing happens.
-Private Sub MeasureControls(ByVal List As Object, ByVal Surface As Object)
+Private Sub MeasureControls(ByVal List As Collection, ByVal Surface As Object)
     Dim I As Long, Control As IOxControl, TextCount As Long, Part As Long
     Dim Core As OxControlCore
     For I = 1 To List.Count
@@ -448,7 +448,7 @@ Private Function FontEmRoundingFor(ByVal Control As IOxControl) As Long
         Case oxControlTextBox
             Dim I As Long, Root As IOxControl
             For I = 1 To mControls.Count
-                Set Root = mControls.Item(I)
+                Set Root = mControls.Members.Item(I)
                 If Root.Core.NodeId = Core.NodeId Then
                     FontEmRoundingFor = 1
                     Exit Function
@@ -460,7 +460,7 @@ End Function
 ' Pass 2 -- layout + paint: no crossing. An AutoSize control with a caption shrink-wraps its
 ' measured run (measured size + 4pt/3pt insets per side = +8pt/+6pt total), written WITHOUT
 ' MarkDirty (see SetAutoSizeBounds) so a re-render leaves no phantom dirty. Then it emits its node.
-Private Sub PaintControls(ByVal List As Object, ByVal Builder As OxSceneBuilder)
+Private Sub PaintControls(ByVal List As Collection, ByVal Builder As OxSceneBuilder)
     Dim I As Long, Control As IOxControl, TextWidth As Single, TextHeight As Single
     For I = 1 To List.Count
         Set Control = List.Item(I)
@@ -500,7 +500,7 @@ End Sub
 Private Sub PrepareShownControls(ByVal List As Controls)
     Dim I As Long, Control As IOxControl, ListControl As ListBox
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         If Control.Core.Kind = oxControlListBox Then
             Set ListControl = Control
             ListControl.PrepareFirstShow
@@ -772,7 +772,7 @@ End Sub
 Private Sub FollowCellsIn(ByVal List As Controls)
     Dim I As Long, Control As IOxControl
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         Control.Core.FollowCells
         If Control.HasChildren Then FollowCellsIn Control.Children
     Next I

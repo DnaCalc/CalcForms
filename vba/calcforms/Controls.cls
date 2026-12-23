@@ -149,23 +149,26 @@ Public Property Get Count() As Long
     Count = mItems.Count
 End Property
 
+' The controls in order, from 1: how this library walks them. Item is for people's code.
+Public Property Get Members() As Collection
+    Set Members = mItems
+End Property
+
 Public Property Get NewEnum() As IUnknown
 Attribute NewEnum.VB_UserMemId = -4
     Set NewEnum = mItems.[_NewEnum]
 End Property
 
-' Item by 1-based index or by control Name (MSForms Controls supports both). Name lookup resolves
-' against live Core.Name values first, then falls back to the original Collection key/index path.
+' Item by index, which counts from 0 in MSForms, or by control Name. Name lookup resolves against
+' live Core.Name values first, then falls back to the name that the control was added with.
 Public Function Item(ByVal IndexOrName As Variant) As IOxControl
 Attribute Item.VB_UserMemId = 0
-    Dim ByName As IOxControl
-    Set ByName = ItemByName(CStr(IndexOrName))
-    If Not ByName Is Nothing Then
-        Set Item = ByName
+    If VarType(IndexOrName) <> vbString Then
+        Set Item = mItems.Item(CLng(IndexOrName) + 1)
         Exit Function
     End If
-
-    Set Item = mItems.Item(IndexOrName)
+    Set Item = ItemByName(CStr(IndexOrName))
+    If Item Is Nothing Then Set Item = mItems.Item(IndexOrName)
 End Function
 
 ' Name lookup scans live Core.Name values instead of the collection's original Add key, so a

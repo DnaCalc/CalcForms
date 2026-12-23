@@ -22,7 +22,7 @@ Private Sub AppendControlRows( _
     Dim I As Long
     Dim Control As IOxControl
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         Dim EffectiveVisible As Boolean
         Dim EffectiveEnabled As Boolean
         EffectiveVisible = ParentVisible And Control.Core.Visible

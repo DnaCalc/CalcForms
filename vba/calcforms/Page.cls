@@ -87,13 +87,13 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight, mCore.Visible, _
         mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight
     For I = 1 To mControls.Count
-        Set Child = mControls.Item(I)
+        Set Child = mControls.Members.Item(I)
         Surface.AddChild Child.Core.NodeId
     Next I
     Surface.CloseNode
 
     For I = 1 To mControls.Count
-        Set Child = mControls.Item(I)
+        Set Child = mControls.Members.Item(I)
         Child.Core.SetRenderOffset mCore.ChildClipLeft - mScroller.Left, mCore.ChildClipTop - mScroller.Top
         Child.Core.SetRenderParentId ClientNodeId()
         Child.Render Surface

@@ -102,12 +102,12 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         ClientPaintLeft(), ClientPaintTop(), ClientWidth(), ClientHeight(), mCore.Visible, _
         ClientPaintLeft(), ClientPaintTop(), ClientWidth(), ClientHeight()
     For I = 1 To mControls.Count
-        Set Child = mControls.Item(I)
+        Set Child = mControls.Members.Item(I)
         Surface.AddChild Child.Core.NodeId
     Next I
     Surface.CloseNode
     For I = 1 To mControls.Count
-        Set Child = mControls.Item(I)
+        Set Child = mControls.Members.Item(I)
         Child.Core.SetRenderOffset ClientPaintLeft() - mScroller.Left, ClientPaintTop() - mScroller.Top
         Child.Core.SetRenderParentId ClientNodeId()
         Child.Render Surface

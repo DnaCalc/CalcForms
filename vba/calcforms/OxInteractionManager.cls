@@ -51,8 +51,8 @@ Private mEffects As String        ' ordered '|'-joined effect log for the curren
 Private mInteractionIndexDirty As Boolean
 Private mIndexedInteractionRevision As Long
 Private mInteractionIndexBuildCount As Long
-Private mTabNextByName As Collection
-Private mTabPrevByName As Collection
+' The names of the tab stops, in their order.
+Private mTabNames As Collection
 Private mFirstTabName As String
 Private mLastTabName As String
 ' A MultiPage is two Tab stops (native, round 13): its header row, then the selected page. The
@@ -97,8 +97,7 @@ Private mAccelZ As String
 Private Sub Class_Initialize()
     Set mForm = Nothing
     Set mFormEvents = Nothing
-    Set mTabNextByName = Nothing
-    Set mTabPrevByName = Nothing
+    Set mTabNames = Nothing
 End Sub
 
 Public Sub Init(ByVal Form As UserForm)
@@ -119,8 +118,7 @@ Public Sub Init(ByVal Form As UserForm)
     mInteractionIndexDirty = True
     mIndexedInteractionRevision = -1
     mInteractionIndexBuildCount = 0
-    Set mTabNextByName = New Collection
-    Set mTabPrevByName = New Collection
+    Set mTabNames = New Collection
     mFirstTabName = ""
     mLastTabName = ""
     mDefaultButtonName = ""
@@ -660,8 +658,7 @@ Private Sub EnsureInteractionIndex()
 End Sub
 
 Private Sub BuildInteractionIndex()
-    Set mTabNextByName = New Collection
-    Set mTabPrevByName = New Collection
+    Set mTabNames = New Collection
     mFirstTabName = ""
     mLastTabName = ""
     mClientStops = ""
@@ -671,39 +668,19 @@ Private Sub BuildInteractionIndex()
     Dim I As Long
     ClearAccelerators
 
-    Dim AllNames As Collection
-    Dim TabNames As Collection
-    Set AllNames = New Collection
-    Set TabNames = New Collection
-    CollectInteractionControls mForm.Controls, AllNames
-    CollectTabControls mForm.Controls, TabNames
+    CollectInteractionControls mForm.Controls
+    CollectTabControls mForm.Controls, mTabNames
 
-    If TabNames.Count > 0 Then
-        mFirstTabName = TabNames.Item(1)
-        mLastTabName = TabNames.Item(TabNames.Count)
+    If mTabNames.Count > 0 Then
+        mFirstTabName = mTabNames.Item(1)
+        mLastTabName = mTabNames.Item(mTabNames.Count)
     End If
-
-    Dim Name As String
-    For I = 1 To AllNames.Count
-        Name = AllNames.Item(I)
-        If TabPosition(TabNames, Name) > 0 Then
-            mTabNextByName.Add TabNeighbor(TabNames, Name, False), Name
-            mTabPrevByName.Add TabNeighbor(TabNames, Name, True), Name
-        Else
-            mTabNextByName.Add "", Name
-            mTabPrevByName.Add "", Name
-        End If
-    Next I
 
     ' A MultiPage whose selected page holds no tab-stop control is a second stop.
     Dim Token As String
-    For I = 1 To TabNames.Count
-        Token = TabNames.Item(I)
-        If IsPageClientToken(Token) Then
-            mClientStops = mClientStops & "|" & TokenName(Token) & "|"
-            mTabNextByName.Add TabNeighbor(TabNames, Token, False), Token
-            mTabPrevByName.Add TabNeighbor(TabNames, Token, True), Token
-        End If
+    For I = 1 To mTabNames.Count
+        Token = mTabNames.Item(I)
+        If IsPageClientToken(Token) Then mClientStops = mClientStops & "|" & TokenName(Token) & "|"
     Next I
 
     mIndexedInteractionRevision = mForm.InteractionRevision
@@ -711,15 +688,11 @@ Private Sub BuildInteractionIndex()
     mInteractionIndexBuildCount = mInteractionIndexBuildCount + 1
 End Sub
 
-Private Sub CollectInteractionControls( _
-        ByVal List As Controls, _
-        ByVal AllNames As Collection)
+Private Sub CollectInteractionControls(ByVal List As Controls)
     Dim I As Long
     Dim Ctl As IOxControl
     For I = 1 To List.Count
-        Set Ctl = List.Item(I)
-        AllNames.Add Ctl.Core.Name
-
+        Set Ctl = List.Members.Item(I)
         If Len(mDefaultButtonName) = 0 _
             And Ctl.Core.Visible And Ctl.Core.Enabled And Ctl.IsDefault Then
             mDefaultButtonName = Ctl.Core.Name
@@ -734,7 +707,7 @@ Private Sub CollectInteractionControls( _
         End If
 
         If Ctl.HasChildren And Ctl.Core.Visible And Ctl.Core.Enabled Then _
-            CollectInteractionControls Ctl.Children, AllNames
+            CollectInteractionControls Ctl.Children
     Next I
 End Sub
 
@@ -745,21 +718,19 @@ Private Sub CollectTabControls( _
         ByVal List As Controls, _
         ByVal TabNames As Collection, _
         Optional ByVal LabelName As String = "")
-    Dim Names As Collection, Keys As Collection
-    Set Names = New Collection
-    Set Keys = New Collection
+    Dim Sorted As New Collection
     Dim I As Long, Ctl As IOxControl
     For I = 1 To List.Count
-        Set Ctl = List.Item(I)
+        Set Ctl = List.Members.Item(I)
         If Ctl.Core.Visible And Ctl.Core.Enabled Then
             If Participates(Ctl) Or Ctl.HasChildren Or Ctl.Core.Name = LabelName Then
-                AddSortedTabParticipant Names, Keys, Ctl.Core.Name, Ctl.Core.TabIndex
+                AddSortedTabParticipant Sorted, Ctl
             End If
         End If
     Next I
     Dim Before As Long
-    For I = 1 To Names.Count
-        Set Ctl = List.Item(CStr(Names.Item(I)))
+    For I = 1 To Sorted.Count
+        Set Ctl = Sorted.Item(I)
         Before = TabNames.Count
         If Participates(Ctl) Or Ctl.Core.Name = LabelName Then TabNames.Add Ctl.Core.Name
         If Ctl.HasChildren Then CollectTabControls Ctl.Children, TabNames, LabelName
@@ -852,7 +823,7 @@ Private Function EffectiveControlStateIn( _
     Dim I As Long
     Dim Control As IOxControl
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         Dim ChildVisible As Boolean
         Dim ChildEnabled As Boolean
         ChildVisible = ParentVisible And Control.Core.Visible
@@ -885,20 +856,17 @@ Private Sub ClearPressedVisual()
     mPressedName = ""
 End Sub
 
-Private Sub AddSortedTabParticipant( _
-        ByVal Names As Collection, ByVal Keys As Collection, _
-        ByVal Name As String, ByVal Key As Long)
-    Dim Pos As Long
-    For Pos = 1 To Keys.Count
-        If Key < CLng(Keys.Item(Pos)) Then
-            Keys.Add Key, , Pos
-            Names.Add Name, , Pos
+' Controls are mostly added in the order of their tab index, so the place is looked for from the end.
+Private Sub AddSortedTabParticipant(ByVal Sorted As Collection, ByVal Added As IOxControl)
+    Dim Pos As Long, Other As IOxControl
+    For Pos = Sorted.Count To 1 Step -1
+        Set Other = Sorted.Item(Pos)
+        If Other.Core.TabIndex <= Added.Core.TabIndex Then
+            Sorted.Add Added, , , Pos
             Exit Sub
         End If
     Next Pos
-
-    Keys.Add Key
-    Names.Add Name
+    If Sorted.Count = 0 Then Sorted.Add Added Else Sorted.Add Added, , 1
 End Sub
 
 Private Function TabNeighbor( _
@@ -1247,7 +1215,7 @@ Private Function FirstShowTargetIn(ByVal List As Controls) As String
     Dim Control As IOxControl, Candidate As String
     BestKey = 2147483647
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         If Control.Core.Visible And Control.Core.Enabled Then
             Candidate = ""
             If Control.HasChildren Then Candidate = FirstShowTargetIn(Control.Children)
@@ -1272,11 +1240,7 @@ Private Function TabTarget(ByVal CurrentName As String, ByVal Shift As Boolean) 
     If mFocusClient And CurrentName = mFocusName Then
         If InStr(mClientStops, "|" & CurrentName & "|") > 0 Then Token = CurrentName & TAB_PAGE_CLIENT
     End If
-    If Shift Then
-        TabTarget = mTabPrevByName.Item(Token)
-    Else
-        TabTarget = mTabNextByName.Item(Token)
-    End If
+    TabTarget = TabNeighbor(mTabNames, Token, Shift)
 End Function
 
 ' The stop that follows a Label in the tab order, or "" when the form has none.
@@ -1412,7 +1376,7 @@ End Sub
 Private Sub ExitActiveChildren(ByVal List As Controls)
     Dim I As Long, Control As IOxControl
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         If Control.HasChildren Then
             ExitActiveChild Control, Control
             Control.Core.ActiveChild = ""
@@ -1433,7 +1397,7 @@ End Function
 Private Function FindFocusPath(ByVal List As Controls, ByVal Name As String, ByVal Path As Collection) As Boolean
     Dim I As Long, Control As IOxControl
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         FindFocusPath = (Control.Core.Name = Name)
         If Not FindFocusPath And Control.HasChildren Then
             FindFocusPath = FindFocusPath(Control.Children, Name, Path)
@@ -1510,7 +1474,7 @@ Private Function HitTestControls(ByVal List As Controls, ByVal X As Long, ByVal 
     Dim BestZ As Long
     Dim I As Long, Control As IOxControl
     For I = 1 To List.Count
-        Set Control = List.Item(I)
+        Set Control = List.Members.Item(I)
         If ContainsPoint(Control, X, Y) Then
             Dim ChildHit As IOxControl
             If Control.HasChildren And Control.Core.ContainsChildHitPoint(X, Y) Then
