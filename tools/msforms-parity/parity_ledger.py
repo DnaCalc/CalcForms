@@ -842,7 +842,7 @@ _LOADER_REVIEWED_TOKEN_SHA256 = {
 
 _ADAPTER_REVIEWED_TOKEN_SHA256 = {
     "crates/calcforms-calcvba-adapter/src/lib.rs": (
-        "af626522943592079806fb08bb4d802ccc48dfd8dce0feb241a8f332cf59d319"
+        "1ea4653bfdf90fa3ce9bbbef01dd404ff48e3334d3c12352cfe2f126df074e49"
     ),
     "crates/calcforms-calcvba-adapter/src/runtime.rs": (
         "c6b0b0fbcf9aef4b39f4f381435af938dd8788eea00be48c3b54df592738fac0"
@@ -883,10 +883,26 @@ _REVIEWED_ADAPTER_OXVBA_DEPENDENCIES = (
     "calcvba-com",
     "calcvba-engine",
     "calcvba-hal",
+    "calcvba-host",
+    "calcvba-host-api",
     "calcvba-office",
     "calcvba-oxir",
     "calcvba-runtime",
     "calcvba-symbol",
+)
+# The desktop loaders use the default feature. A browser build leaves it out and runs
+# session.rs on calcvba-host's VM alone.
+_REVIEWED_ADAPTER_FEATURES = {
+    "default": ["engine"],
+    "engine": [
+        "dep:calcvba-bind",
+        "dep:calcvba-bundle",
+        "dep:calcvba-engine",
+        "dep:calcvba-oxir",
+    ],
+}
+_REVIEWED_ADAPTER_OPTIONAL_DEPENDENCIES = frozenset(
+    item.removeprefix("dep:") for item in _REVIEWED_ADAPTER_FEATURES["engine"]
 )
 
 
@@ -1065,7 +1081,7 @@ def _validate_loader_cargo_targets(repo_root: Path) -> None:
         or "build" in adapter_package
         or "workspace" in adapter_manifest
         or "lib" in adapter_manifest
-        or "features" in adapter_manifest
+        or adapter_manifest.get("features") != _REVIEWED_ADAPTER_FEATURES
         or "target" in adapter_manifest
         or not isinstance(adapter_build_dependencies, dict)
         or any(
@@ -1090,8 +1106,17 @@ def _validate_loader_cargo_targets(repo_root: Path) -> None:
         _REVIEWED_ADAPTER_OXVBA_DEPENDENCIES
     ) or any(
         specification
-        != {"git": _REVIEWED_OXVBA_REPO, "rev": _REVIEWED_OXVBA_REV}
-        for specification in adapter_calcvba_dependencies.values()
+        != {
+            "git": _REVIEWED_OXVBA_REPO,
+            "rev": _REVIEWED_OXVBA_REV,
+            **(
+                {"optional": True}
+                if name in _REVIEWED_ADAPTER_OPTIONAL_DEPENDENCIES
+                else {}
+            ),
+            **({"default-features": False} if name == "calcvba-host" else {}),
+        }
+        for name, specification in adapter_calcvba_dependencies.items()
     ):
         raise LedgerError(
             "reviewed production adapter CalcVBA dependency repository/revision set differs"
