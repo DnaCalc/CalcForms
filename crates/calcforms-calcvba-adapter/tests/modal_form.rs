@@ -248,3 +248,28 @@ fn assistive_technology_learns_where_controls_stand_and_can_enter_one() {
     session.input(FormInput::Enter("NoSuchControl")).unwrap();
     assert_eq!(session.focus().unwrap(), other.name);
 }
+
+#[test]
+fn the_host_learns_which_pointer_to_show() {
+    let form = order_entry(
+        "Public Function Ask() As String\nOrderEntryForm.Show\nAsk = \"\"\nEnd Function\n",
+    );
+    let session = FormSession::new(&form, Arc::new(StubShaper)).unwrap();
+    session.start("ModalEntry", "Ask").unwrap();
+    let rows = session.accessibility().unwrap();
+    let shown = calcforms_pal::accessibility::AccessibilitySnapshot::parse(&rows).unwrap();
+    let over = |role: &str| {
+        let node = shown.nodes.iter().find(|node| node.role == role).unwrap();
+        session
+            .input(FormInput::Mouse {
+                kind: "mousemove",
+                x: node.place[0] as i32 + 4,
+                y: node.place[1] as i32 + 4,
+                button: 0,
+                shift: 0,
+            })
+            .unwrap();
+        session.pointer()
+    };
+    assert_eq!((over("textbox"), over("button"), over("textbox")), (3, 0, 3));
+}

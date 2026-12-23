@@ -115,6 +115,7 @@ struct Waiting {
     turns: VecDeque<String>,
     answer: Option<String>,
     copied: Option<String>,
+    pointer: i32,
     /// The windows of the open forms, the innermost last.
     open: Vec<(i32, OpenForm)>,
     windows: i32,
@@ -206,6 +207,7 @@ impl PortableDispatch for Pump {
             }
             "corner" | "waitinginput" => return Ok(Variant::from_string("")),
             "copied" => state.copied = Some(argument(1)),
+            "pointer" => state.pointer = args.get(1).and_then(Variant::as_i32).unwrap_or(0),
             "answer" => state.answer = Some(argument(0)),
             "closed" => {
                 let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
@@ -229,6 +231,7 @@ impl PortableDispatch for Pump {
             "NextInput",
             "WaitingInput",
             "Copied",
+            "Pointer",
             "Answer",
             "Closed",
         ]
@@ -427,6 +430,11 @@ impl FormSession {
             state.reply = Some(reply);
         }
         self.step(self.session.resume_waiting())
+    }
+
+    /// The mouse pointer that the open form asks for, by the numbers of `fmMousePointer`.
+    pub fn pointer(&self) -> i32 {
+        self.pump.state().pointer
     }
 
     /// The text the person copied or cut since the last call, for the clipboard.

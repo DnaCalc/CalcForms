@@ -99,6 +99,7 @@ Private mScrollBars As Long
 Private mScroller As OxScroller
 Private mFollowCaret As Boolean
 Private mPressOnBar As Boolean
+Private mPointerOnBar As Boolean
 
 Private mWordWrap As Boolean
 Private mMaxLength As Long
@@ -404,6 +405,10 @@ End Sub
 Private Function FollowsCaret() As Boolean
     FollowsCaret = mFollowCaret Or mScrollBars = 0
 End Function
+
+Public Property Get PointerOnBar() As Boolean
+    PointerOnBar = mPointerOnBar
+End Property
 
 Private Sub PaintBars(ByVal Surface As OxSceneBuilder)
     mScroller.Paint Surface, mCore.PaintLeft + OX_EDGE, mCore.PaintTop + OX_EDGE
@@ -1158,6 +1163,7 @@ Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    mPointerOnBar = mPressOnBar Or mScroller.Holds(X - OX_EDGE, Y - OX_EDGE)
     If mPressOnBar Then
         If mScroller.AskDrag(X - OX_EDGE, Y - OX_EDGE) Then DoScroll
         Exit Sub

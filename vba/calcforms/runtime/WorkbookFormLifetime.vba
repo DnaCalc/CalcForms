@@ -10,6 +10,7 @@ Private CalcFormsHostInitialized As Boolean
 Private CalcFormsHostModal As Boolean
 Private CalcFormsHostPump As Object
 Private CalcFormsHostWindow As Long
+Private CalcFormsHostPointer As Long
 
 Private Sub ICalcFormsLifecycle_LoadForm()
     CalcFormsHostLoad
@@ -429,6 +430,7 @@ End Sub
 ' window when it knows it: left and top in points, separated by a tab.
 Private Sub CalcFormsHostOpen()
     Dim Corner() As String
+    CalcFormsHostPointer = 0
     CalcFormsHostWindow = CalcFormsHostPump.Opened("%FORM_NAME%", CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height), CalcFormsHostModal, CLng(CalcFormsHostPlace), CDbl(CalcFormsHostForm.Left), CDbl(CalcFormsHostForm.Top))
     If CalcFormsHostPlace <> 1 And CalcFormsHostPlace <> 2 Then Exit Sub
     Corner = Split(CalcFormsHostPump.Corner(CalcFormsHostWindow), vbTab)
@@ -456,6 +458,10 @@ Private Sub CalcFormsHostRefresh()
     CalcFormsHostRender
     If CBool(CalcFormsHostPump.Changed(CalcFormsHostWindow, CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height))) Then
         CalcFormsHostPump.Described CalcFormsHostWindow, CalcFormsHostAccessibilitySnapshot
+    End If
+    If CalcFormsHostReducer.ShownPointer <> CalcFormsHostPointer Then
+        CalcFormsHostPointer = CalcFormsHostReducer.ShownPointer
+        CalcFormsHostPump.Pointer CalcFormsHostWindow, CalcFormsHostPointer
     End If
 End Sub
 

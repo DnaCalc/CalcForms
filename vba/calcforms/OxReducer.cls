@@ -68,6 +68,10 @@ Public Property Get CursorPointer() As Long
     CursorPointer = mInteraction.CursorPointer
 End Property
 
+Public Property Get ShownPointer() As Long
+    ShownPointer = mInteraction.ShownPointer
+End Property
+
 Public Property Get InteractionStateSummary() As String
     InteractionStateSummary = mInteraction.InteractionStateSummary
 End Property
