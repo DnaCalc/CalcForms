@@ -263,12 +263,20 @@ End Sub
             .position(|control| control.name == name)
             .unwrap()
     };
-    let [label, password, lines, combo, button] =
-        ["Label1", "TextBox1", "TextBox2", "ComboBox1", "CommandButton1"].map(control);
+    let [label, password, lines, combo, button] = [
+        "Label1",
+        "TextBox1",
+        "TextBox2",
+        "ComboBox1",
+        "CommandButton1",
+    ]
+    .map(control);
     let controls = &mut form.controls;
     controls[label].set_various(0x1080_0013);
     controls[password].set_letter("PasswordChar", '"');
-    controls[password].properties.push(("MaxLength", "8".into()));
+    controls[password]
+        .properties
+        .push(("MaxLength", "8".into()));
     controls[password].set_various(0x2c80_081b | 1 << 2);
     controls[password].set_text_align(2);
     controls[lines].set_various(0x2c00_081b | 1 << 20);
@@ -296,9 +304,9 @@ fn pictures(session: &FormSession) -> Vec<[f32; 8]> {
     let prims = scene.nodes.iter().flat_map(|node| &node.prims);
     prims
         .filter_map(|prim| match prim {
-            Prim::DrawImage { src, dst, .. } => Some([
-                src.x, src.y, src.w, src.h, dst.x, dst.y, dst.w, dst.h,
-            ]),
+            Prim::DrawImage { src, dst, .. } => {
+                Some([src.x, src.y, src.w, src.h, dst.x, dst.y, dst.w, dst.h])
+            }
             _ => None,
         })
         .collect()

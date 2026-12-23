@@ -439,9 +439,14 @@ fn each_control_draws_with_its_own_face_and_style() {
         .values()
         .map(|run| (run.source.clone(), FontFace::of(run.key.font)))
         .collect();
-    let own = faces.iter().find(|face| face.1.name == "Arial").expect("Arial");
+    let own = faces
+        .iter()
+        .find(|face| face.1.name == "Arial")
+        .expect("Arial");
     assert!(own.1.bold && own.1.underline && !own.1.italic, "{own:?}");
-    assert!(faces.iter().any(|face| face.1.name == "Tahoma" && !face.1.bold));
+    assert!(faces
+        .iter()
+        .any(|face| face.1.name == "Tahoma" && !face.1.bold));
 }
 
 #[test]

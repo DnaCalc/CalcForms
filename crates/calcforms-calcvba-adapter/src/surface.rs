@@ -55,8 +55,8 @@ use calcvba_runtime::{
 
 use calcforms_pal::input::DpiScale;
 use calcforms_pal::scene::{
-    FontEmRounding, FontFace, FontId, NodeId, Prim, Scene, SceneError, ScenePatch, SceneRenderReport,
-    TextKey, TextRun, TextShaper,
+    FontEmRounding, FontFace, FontId, NodeId, Prim, Scene, SceneError, ScenePatch,
+    SceneRenderReport, TextKey, TextRun, TextShaper,
 };
 use calcforms_pal::SurfaceSize;
 
@@ -225,7 +225,9 @@ impl PortableDispatch for SurfaceDispatch {
                     &bstr_arg("FontId", args, 0, "name")?,
                     u32_arg("FontId", args, 1, "style")? as u8,
                 );
-                Ok(Variant::from_i32(i32::try_from(id.0).map_err(|_| "too many fonts")?))
+                Ok(Variant::from_i32(
+                    i32::try_from(id.0).map_err(|_| "too many fonts")?,
+                ))
             }
             "MeasureBatch" => self.measure_batch(args),
             "KeepPicture" => {

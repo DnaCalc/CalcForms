@@ -237,7 +237,11 @@ fn assistive_technology_learns_where_controls_stand_and_can_enter_one() {
         .iter()
         .find(|node| node.focusable && node.enabled && node.visible && node.name != first)
         .unwrap();
-    assert!(other.place[2] > 0 && other.place[3] > 0, "{:?}", other.place);
+    assert!(
+        other.place[2] > 0 && other.place[3] > 0,
+        "{:?}",
+        other.place
+    );
     session.input(FormInput::Enter(&other.name)).unwrap();
     assert_eq!(session.focus().unwrap(), other.name);
     assert!(list().by_name(&other.name).unwrap().focused);
