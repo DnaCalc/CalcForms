@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg_attr(not(feature = "files"), allow(dead_code))]
 mod designer;
 pub mod host_services;
 mod library;

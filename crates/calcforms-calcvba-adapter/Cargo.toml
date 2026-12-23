@@ -11,7 +11,9 @@ unsafe_code = "forbid"
 [features]
 # `runtime::OxRuntime` on calcvba-engine, for the desktop runners. It brings in the JIT, so a build
 # for the browser leaves it out and uses `session::FormSession` alone.
-default = ["engine"]
+default = ["engine", "files"]
+# `WorkbookForm::open` and `read`. A host with a reader of its own builds without it.
+files = ["dep:calcvba-office"]
 engine = ["dep:calcvba-bind", "dep:calcvba-bundle", "dep:calcvba-engine", "dep:calcvba-oxir"]
 
 [dependencies]
@@ -19,7 +21,7 @@ calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa
 calcvba-host-api = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
 calcforms-pal = { path = "../calcforms-pal" }
 cfb = "0.10"
-calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c", optional = true }
 calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c", optional = true }
 calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
 calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c", optional = true }

@@ -9,7 +9,7 @@ description = "Trial: a workbook's modal UserForm in a browser, while its macro 
 crate-type = ["cdylib"]
 
 [dependencies]
-calcforms-calcvba-adapter = { path = "../../crates/calcforms-calcvba-adapter", default-features = false }
+calcforms-calcvba-adapter = { path = "../../crates/calcforms-calcvba-adapter", default-features = false, features = ["files"] }
 calcforms-pal-web = { path = "../../crates/calcforms-pal-web" }
 calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
 serde_json = "1"

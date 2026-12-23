@@ -5,6 +5,7 @@
 //! A control from outside MSForms is an error, rather than silently missing from the form.
 //! [`WorkbookForm::omitted`] names the saved properties that have no effect yet.
 
+#[cfg(feature = "files")]
 use std::path::Path;
 
 pub use crate::designer::{ControlKind, PersistedControl, PersistedPage};
@@ -15,6 +16,7 @@ use crate::{
     runtime::OxRuntime,
     surface::{register_surface, SharedShaper, SurfaceFactory},
 };
+#[cfg(feature = "files")]
 use calcvba_office::{ModuleKind, OfficeFile, ReadLimits};
 use calcvba_symbol::manifest::{ModuleAttributes, ModuleUnit, SymbolProjectManifest};
 #[cfg(feature = "engine")]
@@ -169,6 +171,7 @@ impl WorkbookForm {
         runtime.render()?;
         Ok((runtime, surface))
     }
+
     /// The MSForms library and the workbook's project with this form, ready to compile. `entry`
     /// is the procedure that the private class `CalcFormsWorkbookHost` runs.
     pub(crate) fn projects(&self, entry: Option<&str>) -> Result<[SymbolProjectManifest; 2]> {
@@ -237,119 +240,6 @@ impl WorkbookForm {
         };
         Ok([library, manifest])
     }
-    /// Load a selected, self-contained UserForm from an actual Office workbook.
-    /// Nothing in this path starts Office or executes the workbook's entry macros.
-    pub fn open(path: impl AsRef<Path>, form_name: &str) -> Result<Self> {
-        Self::select(OfficeFile::open(path), form_name)
-    }
-
-    /// [`Self::open`] for a workbook that is already in memory, as in a browser.
-    pub fn read(workbook: &[u8], form_name: &str) -> Result<Self> {
-        Self::select(
-            OfficeFile::read(workbook, &ReadLimits::default()),
-            form_name,
-        )
-    }
-
-    fn select(office: calcvba_office::Result<OfficeFile>, form_name: &str) -> Result<Self> {
-        let office = office.map_err(|error| format!("read Office project: {error}"))?;
-        let module = office
-            .project
-            .modules
-            .iter()
-            .find(|module| {
-                module.kind == ModuleKind::Form && module.name.eq_ignore_ascii_case(form_name)
-            })
-            .ok_or_else(|| format!("workbook has no UserForm {form_name:?}"))?;
-        let (frm, frx) = office
-            .project
-            .form_files(&module.name)
-            .map_err(|error| format!("export Office form: {error}"))?;
-        let mut form = Self::from_export(&module.name, &module.source, &frm, &frx)?;
-        form.project_modules = office
-            .project
-            .modules
-            .iter()
-            .filter(|module| module.kind == ModuleKind::Standard)
-            .map(|module| ModuleUnit {
-                module_name: module.name.clone(),
-                module_kind: calcvba_symbol::manifest::ModuleKind::Procedural,
-                attributes: ModuleAttributes::named(&module.name),
-                source: module
-                    .source
-                    .lines()
-                    .filter(|line| !line.trim_start().starts_with("Attribute VB_"))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            })
-            .collect();
-        Ok(form)
-    }
-
-    fn from_export(name: &str, source: &str, frm: &str, frx: &[u8]) -> Result<Self> {
-        if !valid_name(name) {
-            return Err("invalid VBA form name".into());
-        }
-        let resource = frm
-            .lines()
-            .find(|line| line.trim_start().starts_with("OleObjectBlob"))
-            .ok_or("form has no OleObjectBlob")?;
-        if !resource.trim_end().ends_with(":0000") {
-            return Err("nonzero OleObjectBlob offsets are not supported".into());
-        }
-        if frx.len() < 24
-            || &frx[..4] != b"LB\x08\0"
-            || u32::from_le_bytes(frx[4..8].try_into().map_err(|_| "resource length")?) as usize
-                != frx.len() - 24
-        {
-            return Err("invalid VBE form resource header".into());
-        }
-        let saved = crate::designer::read(&frx[24..])?;
-        let caption = frm
-            .lines()
-            .find_map(|line| {
-                let (key, value) = line.trim().split_once('=')?;
-                (key.trim() == "Caption")
-                    .then(|| value.trim().trim_matches('"').replace("\"\"", "\""))
-            })
-            .unwrap_or_else(|| name.into());
-        let dimension = |key: &str| -> Result<f64> {
-            let value = frm
-                .lines()
-                .find_map(|line| {
-                    let (name, value) = line.trim().split_once('=')?;
-                    (name.trim() == key).then_some(value.trim())
-                })
-                .ok_or_else(|| format!("form is missing {key}"))?;
-            let twips = value.parse::<f64>().map_err(|_| format!("invalid {key}"))?;
-            if !twips.is_finite() || twips <= 0.0 || twips > 200_000.0 {
-                return Err(format!("unsupported {key} {twips}"));
-            }
-            Ok(twips / 20.0)
-        };
-        // Excel leaves the line out for 0.
-        let start_up_position = frm
-            .lines()
-            .filter_map(|line| line.trim().split_once('='))
-            .find(|(key, _)| key.trim().eq_ignore_ascii_case("StartUpPosition"))
-            .and_then(|(_, value)| value.split('\'').next()?.trim().parse().ok())
-            .filter(|position| (0..=3).contains(position))
-            .unwrap_or(0);
-        Ok(Self {
-            name: name.into(),
-            caption,
-            start_up_position,
-            width: dimension("ClientWidth")?,
-            height: dimension("ClientHeight")?,
-            controls: saved.controls,
-            back_color: saved.back_color,
-            form_omitted: saved.omitted,
-            cells: false,
-            original_source: source.into(),
-            project_modules: vec![],
-        })
-    }
-
     /// Compose host-owned private entrypoints and persisted control fields with
     /// the original form's declarations and procedure bodies. The VBA compiler
     /// binds the ordinary Name_Event handlers to the actual WithEvents controls.
@@ -549,6 +439,123 @@ impl WorkbookForm {
             }
         }
         Ok(())
+    }
+}
+
+/// Reading a workbook file.
+#[cfg(feature = "files")]
+impl WorkbookForm {
+    /// Load a selected, self-contained UserForm from an actual Office workbook.
+    /// Nothing in this path starts Office or executes the workbook's entry macros.
+    pub fn open(path: impl AsRef<Path>, form_name: &str) -> Result<Self> {
+        Self::select(OfficeFile::open(path), form_name)
+    }
+
+    /// [`Self::open`] for a workbook that is already in memory, as in a browser.
+    pub fn read(workbook: &[u8], form_name: &str) -> Result<Self> {
+        Self::select(
+            OfficeFile::read(workbook, &ReadLimits::default()),
+            form_name,
+        )
+    }
+
+    fn select(office: calcvba_office::Result<OfficeFile>, form_name: &str) -> Result<Self> {
+        let office = office.map_err(|error| format!("read Office project: {error}"))?;
+        let module = office
+            .project
+            .modules
+            .iter()
+            .find(|module| {
+                module.kind == ModuleKind::Form && module.name.eq_ignore_ascii_case(form_name)
+            })
+            .ok_or_else(|| format!("workbook has no UserForm {form_name:?}"))?;
+        let (frm, frx) = office
+            .project
+            .form_files(&module.name)
+            .map_err(|error| format!("export Office form: {error}"))?;
+        let mut form = Self::from_export(&module.name, &module.source, &frm, &frx)?;
+        form.project_modules = office
+            .project
+            .modules
+            .iter()
+            .filter(|module| module.kind == ModuleKind::Standard)
+            .map(|module| ModuleUnit {
+                module_name: module.name.clone(),
+                module_kind: calcvba_symbol::manifest::ModuleKind::Procedural,
+                attributes: ModuleAttributes::named(&module.name),
+                source: module
+                    .source
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with("Attribute VB_"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            })
+            .collect();
+        Ok(form)
+    }
+
+    fn from_export(name: &str, source: &str, frm: &str, frx: &[u8]) -> Result<Self> {
+        if !valid_name(name) {
+            return Err("invalid VBA form name".into());
+        }
+        let resource = frm
+            .lines()
+            .find(|line| line.trim_start().starts_with("OleObjectBlob"))
+            .ok_or("form has no OleObjectBlob")?;
+        if !resource.trim_end().ends_with(":0000") {
+            return Err("nonzero OleObjectBlob offsets are not supported".into());
+        }
+        if frx.len() < 24
+            || &frx[..4] != b"LB\x08\0"
+            || u32::from_le_bytes(frx[4..8].try_into().map_err(|_| "resource length")?) as usize
+                != frx.len() - 24
+        {
+            return Err("invalid VBE form resource header".into());
+        }
+        let saved = crate::designer::read(&frx[24..])?;
+        let caption = frm
+            .lines()
+            .find_map(|line| {
+                let (key, value) = line.trim().split_once('=')?;
+                (key.trim() == "Caption")
+                    .then(|| value.trim().trim_matches('"').replace("\"\"", "\""))
+            })
+            .unwrap_or_else(|| name.into());
+        let dimension = |key: &str| -> Result<f64> {
+            let value = frm
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.trim().split_once('=')?;
+                    (name.trim() == key).then_some(value.trim())
+                })
+                .ok_or_else(|| format!("form is missing {key}"))?;
+            let twips = value.parse::<f64>().map_err(|_| format!("invalid {key}"))?;
+            if !twips.is_finite() || twips <= 0.0 || twips > 200_000.0 {
+                return Err(format!("unsupported {key} {twips}"));
+            }
+            Ok(twips / 20.0)
+        };
+        // Excel leaves the line out for 0.
+        let start_up_position = frm
+            .lines()
+            .filter_map(|line| line.trim().split_once('='))
+            .find(|(key, _)| key.trim().eq_ignore_ascii_case("StartUpPosition"))
+            .and_then(|(_, value)| value.split('\'').next()?.trim().parse().ok())
+            .filter(|position| (0..=3).contains(position))
+            .unwrap_or(0);
+        Ok(Self {
+            name: name.into(),
+            caption,
+            start_up_position,
+            width: dimension("ClientWidth")?,
+            height: dimension("ClientHeight")?,
+            controls: saved.controls,
+            back_color: saved.back_color,
+            form_omitted: saved.omitted,
+            cells: false,
+            original_source: source.into(),
+            project_modules: vec![],
+        })
     }
 }
 
