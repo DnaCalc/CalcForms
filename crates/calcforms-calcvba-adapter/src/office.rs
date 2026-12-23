@@ -95,19 +95,12 @@ impl WorkbookForm {
             .map(|property| format!("{}.{property}", self.name))
             .collect();
         for control in &self.controls {
-            let styled =
-                control.bold || control.italic || control.underline || control.strikethrough;
-            let face = FACES
-                .iter()
-                .any(|face| face.eq_ignore_ascii_case(&control.font_name));
-            let font = (control.kind.has_font() && (styled || !face)).then_some("Font");
             omitted.extend(
                 control
                     .omitted
                     .iter()
                     .copied()
                     .filter(|property| !(self.cells && property.ends_with("Source")))
-                    .chain(font)
                     .map(|property| format!("{}.{property}", control.name)),
             );
         }

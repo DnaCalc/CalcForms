@@ -83,7 +83,8 @@ impl TextResolver for SceneTextResolver<'_> {
     }
 
     fn font(&self, font: FontId) -> Option<&FontArc> {
-        self.fonts.get(font)
+        // A backend with one face draws the other names and styles with it.
+        self.fonts.get(font).or_else(|| self.fonts.get(FontId(1)))
     }
 }
 
@@ -772,7 +773,7 @@ mod tests {
         assert!(resolver.run(id).is_some(), "the resident run resolves");
         assert!(resolver.font(FontId(1)).is_some(), "the font resolves");
         assert!(resolver.run(TextRunId(999)).is_none());
-        assert!(resolver.font(FontId(2)).is_none());
+        assert!(resolver.font(FontId(2)).is_some(), "the one face stands for all");
     }
 
     #[test]

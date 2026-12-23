@@ -421,12 +421,27 @@ fn code_behind_hide_and_unload_preserve_window_lifetime_readback() {
 }
 
 #[test]
-fn a_second_persisted_face_is_reported_as_omitted() {
+fn each_control_draws_with_its_own_face_and_style() {
+    use calcforms_pal::scene::FontFace;
     let mut form = workbook();
-    assert_eq!(form.omitted(), Vec::<String>::new());
     form.controls[4].font_name = "Arial".into();
-    assert_eq!(form.font_name(), "Tahoma");
-    assert_eq!(form.omitted(), ["Output.Font"]);
+    form.controls[4].bold = true;
+    form.controls[4].underline = true;
+    form.controls[4].caption = "Result".into();
+    assert_eq!(form.omitted(), Vec::<String>::new());
+    let (mut runtime, surface) = form
+        .runtime(Arc::new(StubShaper), HostServices::headless())
+        .unwrap();
+    runtime.show_modeless().unwrap();
+    let scene = surface.snapshot().unwrap().scene.unwrap();
+    let faces: Vec<_> = scene
+        .text
+        .values()
+        .map(|run| (run.source.clone(), FontFace::of(run.key.font)))
+        .collect();
+    let own = faces.iter().find(|face| face.1.name == "Arial").expect("Arial");
+    assert!(own.1.bold && own.1.underline && !own.1.italic, "{own:?}");
+    assert!(faces.iter().any(|face| face.1.name == "Tahoma" && !face.1.bold));
 }
 
 #[test]

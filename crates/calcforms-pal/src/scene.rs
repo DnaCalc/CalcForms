@@ -14,6 +14,7 @@
 //!   in bead `oxforms-rq5.1`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -190,6 +191,58 @@ pub struct TextFlags {
 /// Opaque handle to a font registered with the kernel text service.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct FontId(pub u64);
+
+/// The font names that a [`FontId`] can stand for, in the order they were first used.
+static FACES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// What a [`FontId`] stands for, for a backend that chooses its font by name and style.
+/// Id 1 is Tahoma, the MSForms default, in its regular style.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FontFace {
+    pub name: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strikethrough: bool,
+}
+
+impl FontFace {
+    pub const DEFAULT_NAME: &'static str = "Tahoma";
+
+    /// `style`: bold 1, italic 2, underline 4, strikethrough 8.
+    #[must_use]
+    pub fn id(name: &str, style: u8) -> FontId {
+        let place = if name.eq_ignore_ascii_case(Self::DEFAULT_NAME) {
+            0
+        } else {
+            let mut faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
+            let known = faces
+                .iter()
+                .position(|face| face.eq_ignore_ascii_case(name));
+            1 + known.unwrap_or_else(|| {
+                faces.push(name.to_owned());
+                faces.len() - 1
+            })
+        };
+        FontId(1 + u64::from(style & 15) + 16 * place as u64)
+    }
+
+    #[must_use]
+    pub fn of(id: FontId) -> Self {
+        let number = id.0.saturating_sub(1);
+        let faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
+        let name = usize::try_from(number / 16)
+            .ok()
+            .and_then(|place| faces.get(place.checked_sub(1)?).cloned());
+        Self {
+            name: name.unwrap_or_else(|| Self::DEFAULT_NAME.into()),
+            bold: number & 1 != 0,
+            italic: number & 2 != 0,
+            underline: number & 4 != 0,
+            strikethrough: number & 8 != 0,
+        }
+    }
+}
 
 /// Opaque handle to a measured text run (see the text-metrics service). Paint
 /// references runs, never raw strings, so a recolor/reposition re-measures nothing.

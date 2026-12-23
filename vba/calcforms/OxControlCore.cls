@@ -56,6 +56,9 @@ Private mBorderStyle As fmBorderStyle
 Private mFontSize As Single
 Private mFontName As String
 Private mFont As Font
+' The font's bold 1, italic 2, underline 4 and strikethrough 8, and the surface's number for it all; 0 = to be asked.
+Private mFontStyle As Long
+Private mFontId As Long
 Private mFontOutOfSync As Boolean
 Private mTag As String
 Private mControlTipText As String
@@ -130,6 +133,8 @@ Public Sub Init(ByVal Kind As OxControlKind)
     ' MSForms default font is 8pt (Microsoft Sans Serif / Tahoma).
     mFontSize = 8
     mFontName = "Tahoma"
+    mFontStyle = 0
+    mFontId = 1
     Set mFont = Nothing
     mFontOutOfSync = False
     mTag = ""
@@ -590,8 +595,7 @@ Public Property Let FontSize(ByVal Value As Single)
     End If
 End Property
 
-' Font family name. The runtime renders every control in the one UI face, so the name does not
-' change the glyphs yet; it does take part in the ListBox whole-row snap (row metrics differ by family).
+' Font family name. It also takes part in the ListBox whole-row snap (row metrics differ by family).
 Friend Property Get FontName() As String
     FontName = mFontName
 End Property
@@ -610,8 +614,20 @@ Friend Function FontObject() As Font
     Set FontObject = mFont
 End Function
 
+' The number under which the surface knows the font's name and style.
+Public Function FontIdOn(ByVal Surface As Object) As Long
+    If mFontId = 0 Then mFontId = Surface.FontId(mFontName, mFontStyle)
+    FontIdOn = mFontId
+End Function
+
 Friend Sub NoteFontChanged(ByVal Source As Font)
-    Dim Changed As Boolean
+    Dim Changed As Boolean, Style As Long
+    Style = -Source.Bold - 2 * Source.Italic - 4 * Source.Underline - 8 * Source.Strikethrough
+    If mFontStyle <> Style Then
+        mFontStyle = Style
+        If mAutoSize Then MarkInteractionDirty
+        Changed = True
+    End If
     If mFontName <> Source.Name Then
         mFontName = Source.Name
         Changed = True
@@ -623,6 +639,7 @@ Friend Sub NoteFontChanged(ByVal Source As Font)
         Changed = True
     End If
     If Not Changed Then Exit Sub
+    mFontId = 0
     MarkDirty
     If mKind = oxControlListBox Then
         Dim List As ListBox

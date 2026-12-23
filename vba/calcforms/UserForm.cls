@@ -93,7 +93,6 @@ Private mSuspendDepth As Long
 ' `FONT_ID`, and the FontTable the rasterizer resolves against) — otherwise the run's
 ' font id would miss the FontTable and captions would be silently dropped. The end-to-end
 ' glyph-coverage test `vba_self_render_rasterizes_captions_through_the_real_shaper` pins it.
-Private Const OX_DEFAULT_FONT_ID As Long = 1
 
 ' Sentinel SubmitPatch returns when an incremental patch's base no longer matches the
 ' resident frame; the form self-heals to a full rebuild. MUST equal the adapter's
@@ -323,7 +322,7 @@ Private Sub MeasureControls(ByVal List As Object, ByVal Surface As Object)
         Set Control = List.Item(I)
         Set Core = Control.Core
         For Part = 0 To Core.MeasureTextCount - 1
-            Reqs(J).FontId = OX_DEFAULT_FONT_ID
+            Reqs(J).FontId = Core.FontIdOn(Surface)
             Reqs(J).SizeMilliPt = CLng(Core.FontSize * 1000)
             Reqs(J).Caption = Core.MeasureText(Part)
             Reqs(J).Accelerator = Core.Accelerator

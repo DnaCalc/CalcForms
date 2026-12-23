@@ -55,7 +55,7 @@ use calcvba_runtime::{
 
 use calcforms_pal::input::DpiScale;
 use calcforms_pal::scene::{
-    FontEmRounding, FontId, NodeId, Prim, Scene, SceneError, ScenePatch, SceneRenderReport,
+    FontEmRounding, FontFace, FontId, NodeId, Prim, Scene, SceneError, ScenePatch, SceneRenderReport,
     TextKey, TextRun, TextShaper,
 };
 use calcforms_pal::SurfaceSize;
@@ -219,6 +219,14 @@ impl PortableDispatch for SurfaceDispatch {
             "BeginScene" => self.begin_scene(args),
             "SubmitPatch" => self.submit_patch(args),
             "MeasureText" => self.measure_text(args),
+            "FontId" => {
+                expect_arg_count("FontId", args, 2)?;
+                let id = FontFace::id(
+                    &bstr_arg("FontId", args, 0, "name")?,
+                    u32_arg("FontId", args, 1, "style")? as u8,
+                );
+                Ok(Variant::from_i32(i32::try_from(id.0).map_err(|_| "too many fonts")?))
+            }
             "MeasureBatch" => self.measure_batch(args),
             "ProfileMark" => {
                 recorded = true;
@@ -258,6 +266,7 @@ impl PortableDispatch for SurfaceDispatch {
             "BeginScene".into(),
             "SubmitPatch".into(),
             "MeasureText".into(),
+            "FontId".into(),
             "MeasureBatch".into(),
             "ProfileMark".into(),
             "SwitchIsSet".into(),
@@ -716,6 +725,8 @@ fn canonical_member(member: &str) -> Option<&'static str> {
         Some("BeginScene")
     } else if member.eq_ignore_ascii_case("SubmitPatch") {
         Some("SubmitPatch")
+    } else if member.eq_ignore_ascii_case("FontId") {
+        Some("FontId")
     } else if member.eq_ignore_ascii_case("MeasureText") {
         Some("MeasureText")
     } else if member.eq_ignore_ascii_case("MeasureBatch") {
