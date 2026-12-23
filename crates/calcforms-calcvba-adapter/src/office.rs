@@ -242,16 +242,6 @@ impl WorkbookForm {
 
     /// [`Self::module`] and which of its lines, from 0, are not the original form's.
     pub fn module_and_generated_lines(&self) -> Result<(ModuleUnit, std::ops::Range<usize>)> {
-        if let Some(control) = self
-            .controls
-            .iter()
-            .find(|control| control.omitted.contains(&"PasswordChar"))
-        {
-            return Err(format!(
-                "{} is a password box, and the library would show its text",
-                control.name
-            ));
-        }
         if self
             .original_source
             .to_ascii_lowercase()
@@ -811,6 +801,7 @@ fn control_state(control: &PersistedControl) -> Result<Vec<(&'static str, String
         }
         _ => {}
     }
+    state.extend(control.properties.iter().cloned());
     Ok(state)
 }
 
@@ -821,7 +812,7 @@ fn boolean(value: bool) -> &'static str {
         "False"
     }
 }
-fn literal(value: &str) -> String {
+pub(crate) fn literal(value: &str) -> String {
     format!(
         "\"{}\"",
         value

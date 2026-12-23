@@ -245,11 +245,41 @@ Private Sub ComboBox1_Click(): Note "ComboBox1_Click": End Sub
 }
 
 #[test]
-fn a_password_box_is_refused_and_not_shown_in_clear() {
-    let mut form = form("controls.xlsm", "UserForm1", "");
-    let name = form.controls[1].name.clone();
-    form.controls[1].omitted.push("PasswordChar");
-    assert!(form.module().unwrap_err().starts_with(&name));
+fn saved_properties_reach_the_controls() {
+    let mut form = form(
+        "all-controls.xlsm",
+        "Ev",
+        r#"Private Sub UserForm_Initialize()
+    ComboBox1.AddItem "one"
+    Trail = TextBox1.PasswordChar & TextBox1.MaxLength & TextBox1.Locked & TextBox1.TextAlign _
+        & "|" & TextBox2.WordWrap & TextBox2.EnterKeyBehavior & "|" & Label1.BackStyle & Label1.AutoSize _
+        & "|" & ComboBox1.Style & ComboBox1.ColumnWidths & "|" & CommandButton1.Locked
+End Sub
+"#,
+    );
+    let control = |name: &str| {
+        form.controls
+            .iter()
+            .position(|control| control.name == name)
+            .unwrap()
+    };
+    let [label, password, lines, combo, button] =
+        ["Label1", "TextBox1", "TextBox2", "ComboBox1", "CommandButton1"].map(control);
+    let controls = &mut form.controls;
+    controls[label].set_various(0x1080_0013);
+    controls[password].set_letter("PasswordChar", '"');
+    controls[password].properties.push(("MaxLength", "8".into()));
+    controls[password].set_various(0x2c80_081b | 1 << 2);
+    controls[password].set_text_align(2);
+    controls[lines].set_various(0x2c00_081b | 1 << 20);
+    controls[combo].set_column_widths(&[Some(20.0), None, Some(0.0)]);
+    controls[combo].properties.push(("Style", "2".into()));
+    controls[button].set_various(1 << 2);
+    let session = open(&form);
+    assert_eq!(
+        trail(&session),
+        "\"8True2|FalseTrue|0True|220 pt;;0 pt|True"
+    );
 }
 
 /// By the rules that DNA Calc's `focus.rs` took from Excel's recorded answers (lane frm1, "f5 code").

@@ -92,6 +92,11 @@ impl ControlKind {
         self.is_check() || matches!(self, Self::Label | Self::CommandButton | Self::Frame)
     }
 
+    /// Whether the control is a `MorphData` control (MS-OFORMS 2.2.5).
+    fn is_morph(self) -> bool {
+        self.is_check() || matches!(self, Self::TextBox | Self::ListBox | Self::ComboBox)
+    }
+
     pub fn is_check(self) -> bool {
         matches!(
             self,
@@ -159,6 +164,9 @@ pub struct PersistedControl {
     pub large_change: Option<i32>,
     /// A MultiPage's pages or a TabStrip's tabs.
     pub pages: Vec<PersistedPage>,
+    /// Other properties that differ from their default, each with its value as a VBA expression.
+    /// They are set last, in this order.
+    pub properties: Vec<(&'static str, String)>,
     /// Saved properties that are read, but that the VBA library does not have yet.
     pub omitted: Vec<&'static str>,
 }
@@ -220,6 +228,7 @@ impl PersistedControl {
             small_change: None,
             large_change: None,
             pages: Vec::new(),
+            properties: Vec::new(),
             omitted: Vec::new(),
         }
     }
@@ -231,14 +240,81 @@ impl PersistedControl {
         self.italic = font.italic;
         self.underline = font.underline;
         self.strikethrough = font.strikethrough;
-        if matches!(font.align, Some(2 | 3))
-            && !matches!(
-                self.kind,
-                ControlKind::CommandButton | ControlKind::ToggleButton
-            )
-        {
-            self.omitted.push("TextAlign");
+        // The file has 1 left, 2 right and 3 centre, `fmTextAlign` 1 left, 2 centre and 3 right.
+        match font.align {
+            Some(2) => self.set_text_align(3),
+            Some(3) => self.set_text_align(2),
+            _ => {}
         }
+    }
+
+    /// `fmTextAlign`: 1 left, 2 centre, 3 right.
+    pub fn set_text_align(&mut self, align: u8) {
+        // A button's caption is always centred.
+        if self.kind.is_morph() && self.kind != ControlKind::ToggleButton
+            || self.kind == ControlKind::Label
+        {
+            self.properties.push(("TextAlign", align.to_string()));
+        }
+    }
+
+    /// The properties in a `VariousPropertyBits` that have no field of their own (MS-OFORMS
+    /// 2.5.96.1).
+    pub fn set_various(&mut self, bits: u32) {
+        use ControlKind as K;
+        let kind = self.kind;
+        let is_list = matches!(kind, K::ListBox | K::ComboBox);
+        let is_edit = matches!(kind, K::TextBox | K::ComboBox);
+        let is_captioned = matches!(kind, K::Label | K::CommandButton) || kind.is_check();
+        let is_button = kind == K::CommandButton;
+        // Each bit, the value that is not the default, and the controls that have the property.
+        for (bit, value, property, text, has) in [
+            (2, true, "Locked", "True", kind.is_morph() || is_button),
+            (
+                3,
+                false,
+                "BackStyle",
+                "0",
+                is_captioned || is_edit || kind == K::Image,
+            ),
+            (10, true, "ColumnHeads", "True", is_list),
+            (12, true, "MatchRequired", "True", kind == K::ComboBox),
+            (20, true, "EnterKeyBehavior", "True", kind == K::TextBox),
+            (21, true, "EnterFieldBehavior", "1", is_edit),
+            (22, true, "TabKeyBehavior", "True", kind == K::TextBox),
+            (23, false, "WordWrap", "False", kind == K::TextBox),
+            (
+                28,
+                true,
+                "AutoSize",
+                "True",
+                is_captioned || is_edit || kind == K::Image,
+            ),
+            (29, false, "HideSelection", "False", is_edit),
+            (30, true, "AutoTab", "True", is_edit),
+        ] {
+            if has && (bits & 1 << bit != 0) == value {
+                self.properties.push((property, text.into()));
+            }
+        }
+    }
+
+    /// The width of each column in points, `None` for one that the list sizes itself.
+    pub fn set_column_widths(&mut self, widths: &[Option<f64>]) {
+        if widths.iter().any(Option::is_some) {
+            let widths: Vec<_> = widths
+                .iter()
+                .map(|width| width.map_or(String::new(), |width| format!("{width:.2} pt")))
+                .collect();
+            self.properties
+                .push(("ColumnWidths", format!("\"{}\"", widths.join(";"))));
+        }
+    }
+
+    /// A letter as the value of a property such as `PasswordChar`.
+    pub fn set_letter(&mut self, property: &'static str, letter: char) {
+        self.properties
+            .push((property, super::office::literal(&letter.to_string())));
     }
 }
 
@@ -1147,7 +1223,7 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
         K::Label | K::CommandButton => {
             control.caption = record.text(3);
             if control.kind == K::CommandButton && record.has(9) {
-                control.omitted.push("TakeFocusOnClick");
+                control.properties.push(("TakeFocusOnClick", "False".into()));
             }
         }
         K::SpinButton | K::ScrollBar => {
@@ -1191,17 +1267,7 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
     control.integral_height = various & 1 << 11 != 0;
     control.word_wrap = various & 1 << 23 != 0;
     control.multi_line = various & 1 << 31 != 0;
-    for (bit, saved, property) in [
-        (2, true, "Locked"),
-        (3, false, "BackStyle"),
-        (10, true, "ColumnHeads"),
-        (12, true, "MatchRequired"),
-        (28, true, "AutoSize"),
-    ] {
-        if (various & 1 << bit != 0) == saved {
-            control.omitted.push(property);
-        }
-    }
+    control.set_various(various);
     for (at, property) in [(8, "Picture"), (9, "MouseIcon")] {
         if bits[at].is_some_and(|bit| record.has(bit)) {
             bytes.skip_picture()?;
@@ -1212,12 +1278,21 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
         control.set_font(text_props(&mut bytes)?);
     }
     if matches!(control.kind, K::ListBox | K::ComboBox) {
-        // The width of each column that has its own.
+        // A `MorphDataColumnInfo` for each column up to the last one with a width of its own.
+        let mut widths = Vec::new();
         for _ in 0..record.number(15).unwrap_or(0) {
             bytes.take(2)?;
             let size = bytes.packed(2)? as usize;
-            bytes.take(size)?;
+            let mut column = Bytes::new(bytes.take(size)?);
+            let has_width = column.packed(4)? & 1 != 0;
+            let width = has_width.then(|| column.packed(4)).transpose()?;
+            widths.push(
+                width
+                    .map(|width| points(width as i32))
+                    .filter(|width| *width >= 0.0),
+            );
         }
+        control.set_column_widths(&widths);
     }
     if control.kind == K::TabStrip {
         // Visible and Enabled for each tab.
@@ -1245,17 +1320,35 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
     control.text_column = record.number(12).map(|column| column as u16 as i16);
     control.column_count = record.number(13).map(|count| count as i16);
     control.multi_select = record.small(21);
-    let is_combo = control.kind == ControlKind::ComboBox;
-    let is_text = control.kind == ControlKind::TextBox;
+    let kind = control.kind;
+    let is_combo = kind == ControlKind::ComboBox;
+    let is_text = kind == ControlKind::TextBox;
+    let number = |bit| record.number(bit).unwrap_or(0);
+    if (is_text || is_combo) && number(3) != 0 {
+        control
+            .properties
+            .push(("MaxLength", number(3).to_string()));
+    }
+    if let Some(letter) = char::from_u32(number(9)).filter(|letter| is_text && *letter != '\0') {
+        control.set_letter("PasswordChar", letter);
+    }
+    if is_combo {
+        if number(10) != 0 {
+            let width = points(number(10) as i32);
+            control
+                .properties
+                .push(("ListWidth", format!("{width:.2}")));
+        }
+        if let Some(rows) = record.number(14) {
+            control.properties.push(("ListRows", rows.to_string()));
+        }
+        if style == 7 {
+            control.properties.push(("Style", "2".into()));
+        }
+    }
     for (saved, property) in [
-        (record.number(3).unwrap_or(0) != 0, "MaxLength"),
-        (is_text && record.number(5).unwrap_or(0) != 0, "ScrollBars"),
-        (record.number(9).unwrap_or(0) != 0, "PasswordChar"),
-        (record.number(10).unwrap_or(0) != 0, "ListWidth"),
-        (style == 7, "Style"),
-        (is_combo && record.has(14), "ListRows"),
-        (record.has(15), "ColumnWidths"),
-        (record.number(17).unwrap_or(0) != 0, "ListStyle"),
+        (is_text && number(5) != 0, "ScrollBars"),
+        (number(17) != 0, "ListStyle"),
     ] {
         if saved {
             control.omitted.push(property);
