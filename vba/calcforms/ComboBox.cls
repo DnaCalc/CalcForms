@@ -271,7 +271,7 @@ Public Property Let List(Optional ByVal Row As Variant, Optional ByVal Column As
         mListIndex = -1
     Else
         If IsMissing(Column) Then Column = 0
-        mRows.SetCell CLng(Row), CLng(Column), CStr(Value), mColumnCount
+        mRows.SetCell CLng(Row), CLng(Column), CStr(Value)
     End If
     RowsChanged
 End Property
@@ -656,7 +656,6 @@ Private Sub PickRow(ByVal Row As Long)
     SetDropDownOpen False, True
     If mCore.Locked Or Row = mListIndex Then Exit Sub
     SetListIndex Row, True
-    RaiseEvent Click
 End Sub
 
 Private Sub IOxControl_OnEnter()
@@ -854,7 +853,7 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
     ShowRow mListIndex
     RaiseEvent Change
     mCore.MarkDirty
-    If Not FromUser And NewIndex >= 0 Then RaiseEvent Click
+    If NewIndex >= 0 Then RaiseEvent Click
 End Sub
 
 Private Sub ToggleDropDown(ByVal RaiseDropEvent As Boolean)

@@ -6,6 +6,8 @@ Option Explicit
 Private mRows() As Variant ' each a String array of its cells
 Private mCount As Long
 Private mWidths As String
+' AddItem's rows have ten columns to write to, whatever ColumnCount is (Excel 16.0).
+Private Const MAX_COLUMNS As Long = 10
 
 Private Sub Class_Initialize()
     mCount = 0
@@ -76,12 +78,12 @@ Public Sub Clear()
 End Sub
 
 ' List(Row, Column) = Value
-Public Sub SetCell(ByVal Row As Long, ByVal Column As Long, ByVal Value As String, ByVal Columns As Long)
+Public Sub SetCell(ByVal Row As Long, ByVal Column As Long, ByVal Value As String)
     Dim Cells() As String
     If Row < 0 Or Row >= mCount Or Column < 0 Then RaiseBadIndex
     Cells = mRows(Row)
     If Column > UBound(Cells) Then
-        If Column >= Columns Then RaiseBadIndex
+        If Column >= MAX_COLUMNS Then Err.Raise 380, "CalcForms", "Could not set the List property. Invalid property value."
         ReDim Preserve Cells(0 To Column)
     End If
     Cells(Column) = Value

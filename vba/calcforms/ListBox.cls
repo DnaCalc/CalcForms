@@ -53,6 +53,8 @@ Private mBoundColumn As Long
 Private mTextColumn As Long
 Private mAnchorIndex As Long
 Private mFocused As Boolean
+' A key or the mouse has picked another row, and its Click is still to come.
+Private mRowPicked As Boolean
 Private mEditDirty As Boolean
 
 ' Kept for code that reads them back; they change nothing yet.
@@ -321,7 +323,7 @@ Public Property Let List(Optional ByVal Row As Variant, Optional ByVal Column As
         mListIndex = -1
     Else
         If IsMissing(Column) Then Column = 0
-        mRows.SetCell CLng(Row), CLng(Column), CStr(Value), mColumnCount
+        mRows.SetCell CLng(Row), CLng(Column), CStr(Value)
     End If
     RowsChanged
 End Property
@@ -403,7 +405,7 @@ End Property
 
 Public Sub AddRow(ByVal FirstColumn As String, ByVal SecondColumn As String)
     mRows.Add FirstColumn, mRows.Count, 2
-    mRows.SetCell mRows.Count - 1, 1, SecondColumn, 2
+    mRows.SetCell mRows.Count - 1, 1, SecondColumn
     RowsChanged
 End Sub
 
@@ -454,7 +456,10 @@ Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As 
     IOxControl_OnDblClick = Cancel.Value
 End Function
 
+' A click that picks the row that has the selection already is no Click (Excel 16.0).
 Private Sub IOxControl_OnClick()
+    If mMultiSelect = fmMultiSelectSingle And Not mRowPicked Then Exit Sub
+    mRowPicked = False
     RaiseEvent Click
 End Sub
 
@@ -469,6 +474,7 @@ End Property
 Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer) As Integer
     Dim Post As Integer
     Post = PerformKeyDown(KeyCode, Shift)
+    mRowPicked = False
     If Post <> 0 Then
         Select Case Post
             Case OX_KEY_UP
@@ -486,6 +492,7 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
             Case OX_KEY_SPACE
                 If mListIndex >= 0 And Not mCore.Locked Then ToggleCurrentFromKeyboard Shift
         End Select
+        If mRowPicked Then IOxControl_OnClick
     End If
     IOxControl_OnKeyDown = Post
 End Function
@@ -882,6 +889,7 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
     SelectOnly NewIndex
     If FromUser Then
         mEditDirty = True
+        mRowPicked = True
     End If
     RaiseEvent Change
     If Not FromUser And NewIndex >= 0 Then RaiseEvent Click

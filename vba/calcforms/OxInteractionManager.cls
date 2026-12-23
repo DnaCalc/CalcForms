@@ -325,14 +325,7 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     ' BeforeUpdate -> AfterUpdate -> Exit -> Enter -> MouseDown when the losing control is dirty)
     ' with no fold-back. If validation vetoes, the click is absorbed: focus stays and no MouseDown
     ' fires (oracle "veto absorbs the deferred press").
-    If Hit.Core.Focusable And Hit.Core.TakeFocusOnClick And Hit.Core.Name <> mFocusName Then
-        If Not TransferFocusTo(Hit.Core.Name) Then
-            Repaint
-            Exit Sub
-        End If
-    ElseIf mFocusClient And Hit.Core.Name = mFocusName Then
-        SetFocusPart False
-    End If
+    If Not PressTakesFocus(Hit) Then Exit Sub
 
     If Second Then
         Emit "dblclick:" & Hit.Core.Name
@@ -358,14 +351,25 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     End If
 End Sub
 
-' The right and the middle button only raise their events: they move no focus and click nothing.
-' The release goes to the control that had the press, as with the left button.
+Private Function PressTakesFocus(ByVal Hit As IOxControl) As Boolean
+    PressTakesFocus = True
+    If Hit.Core.Focusable And Hit.Core.TakeFocusOnClick And Hit.Core.Name <> mFocusName Then
+        PressTakesFocus = TransferFocusTo(Hit.Core.Name)
+        If Not PressTakesFocus Then Repaint
+    ElseIf mFocusClient And Hit.Core.Name = mFocusName Then
+        SetFocusPart False
+    End If
+End Function
+
+' The right and the middle button move the focus and raise their events, but change no value or row
+' and click nothing (the right one: Excel 16.0). The release goes to the control that had the press, as with the left button.
 Private Sub PressOther(ByVal Hit As IOxControl, ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
     ResolvePointerTarget Hit
     mOtherName = ""
     If Hit Is Nothing Then
         mForm.OnMouseDown Button, Shift, CSng(X), CSng(Y)
     Else
+        If Not PressTakesFocus(Hit) Then Exit Sub
         mOtherName = Hit.Core.Name
         Hit.OnMouseDown Button, Shift, CSng(X - Hit.Core.PaintLeft), CSng(Y - Hit.Core.PaintTop)
         Emit "mousedown:" & Hit.Core.Name

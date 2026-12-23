@@ -10,6 +10,8 @@ Private WithEvents Pick As ComboBox
 Private Log As String
 Private WithEvents Go As CommandButton
 Private WithEvents Whole As UserForm
+Private WithEvents Rows As ListBox
+Private WithEvents Tick As CheckBox
 
 Private Sub Go_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     Log = Log & "down" & Button & " "
@@ -21,6 +23,18 @@ Private Sub Go_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X 
     Log = Log & "up" & Button & " "
 End Sub
 Private Sub Go_Click()
+    Log = Log & "click "
+End Sub
+Private Sub Rows_Change()
+    Log = Log & "change" & Rows.ListIndex & " "
+End Sub
+Private Sub Rows_Click()
+    Log = Log & "click" & Rows.ListIndex & " "
+End Sub
+Private Sub Tick_Change()
+    Log = Log & "change:" & IIf(IsNull(Tick.Value), "null", Tick.Value) & " "
+End Sub
+Private Sub Tick_Click()
     Log = Log & "click "
 End Sub
 Private Sub Whole_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
@@ -38,6 +52,48 @@ Public Function Buttons() As String
     Ignored = R.Dispatch("mouseup", 200, 190, 2, 0)
     Ignored = R.Dispatch("mousedown", 200, 190, 2, 0)
     Buttons = Log & R.FocusName
+End Function
+
+' What Excel 16.0 answered on 23 December 2026.
+Public Function RowClicks() As String
+    Set Rows = F.Controls.Add("Forms.ListBox.1", "Rows")
+    Rows.Move 10, 60, 80, 60
+    Rows.AddItem "A"
+    Rows.AddItem "B"
+    Rows.AddItem "C"
+    Rows.List(0, 1) = "x"
+    F.Render 96, 96
+    RowClicks = Rows.List(0, 1)
+    On Error Resume Next
+    Rows.List(0, 10) = "x"
+    RowClicks = RowClicks & " " & Err.Number & " | "
+    On Error GoTo 0
+    Mouse "mousedown", 20, 66
+    Mouse "mouseup", 20, 66
+    Mouse "mousedown", 20, 66
+    Mouse "mouseup", 20, 66
+    Press 40
+    RowClicks = RowClicks & Log & "| "
+    Log = ""
+    Pick.SetFocus
+    Press 40
+    Press 40
+    RowClicks = RowClicks & Log
+End Function
+
+Public Function Ticks() As String
+    Dim Ignored As String, I As Long
+    Set Tick = F.Controls.Add("Forms.CheckBox.1", "Tick")
+    Tick.Move 10, 60, 80, 18
+    Tick.TripleState = True
+    Tick.Value = False
+    Log = ""
+    F.Render 96, 96
+    For I = 1 To 3
+        Mouse "mousedown", 15, 68
+        Mouse "mouseup", 15, 68
+    Next I
+    Ticks = Log
 End Function
 
 Public Function Constants() As String
@@ -196,6 +252,19 @@ fn a_text_box_with_several_lines_wraps_moves_and_edits_by_line() {
 }
 
 #[test]
+fn a_row_is_clicked_by_the_mouse_or_a_key_only_when_it_is_another() {
+    assert_eq!(
+        run("RowClicks"),
+        "x 380 | change0 click0 change1 click1 | Change(Small) Click(0) Change(Medium) Click(1) "
+    );
+}
+
+#[test]
+fn a_check_box_with_three_states_goes_through_null() {
+    assert_eq!(run("Ticks"), "change:null change:True click change:False click ");
+}
+
+#[test]
 fn the_constants_of_the_forms_library_are_known() {
     assert_eq!(run("Constants"), "3 3 1 1");
 }
@@ -230,6 +299,6 @@ fn members_of_every_control() {
 }
 
 #[test]
-fn the_right_button_raises_events_without_a_click_or_a_new_focus() {
-    assert_eq!(run("Buttons"), "move10 down2 up2 form2 Memo");
+fn the_right_button_moves_the_focus_and_clicks_nothing() {
+    assert_eq!(run("Buttons"), "move10 down2 up2 form2 Go");
 }

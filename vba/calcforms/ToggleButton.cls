@@ -362,17 +362,20 @@ End Sub
 
 Private Sub Toggle()
     If mCore.Locked Then Exit Sub
-    If mTripleState And IsNull(mValue) Then
-        mValue = False
-    ElseIf mTripleState And IsOn() Then
-        mValue = Null
-    Else
+    ' With TripleState: False, Null, True (Excel 16.0).
+    If Not mTripleState Then
         mValue = Not IsOn()
+    ElseIf IsNull(mValue) Then
+        mValue = True
+    ElseIf IsOn() Then
+        mValue = False
+    Else
+        mValue = Null
     End If
     mEditDirty = True
     mCore.MarkDirty
     RaiseEvent Change
-    RaiseEvent Click
+    If Not IsNull(mValue) Then RaiseEvent Click
 End Sub
 
 Public Sub PerformMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
