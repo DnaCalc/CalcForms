@@ -41,6 +41,7 @@ Private mFormPress As Integer      ' the press began on the form itself: 1, 2 fo
 Private mPressedName As String    ' control whose pressed visual is armed ("" = none)
 Private mFocusName As String      ' the focused control ("" = form / no control focused)
 Private mSwallowNextChar As Boolean ' a swallowed KeyDown suppresses the following character
+Private mCopied As String         ' text copied or cut since the host last took it
 Private mClipboardText As String  ' the current clipboard text (the host pushes it; "" = empty)
 Private mDpiX As Long
 Private mDpiY As Long
@@ -109,6 +110,7 @@ Public Sub Init(ByVal Form As UserForm)
     mClientStops = ""
     mSwallowNextChar = False
     mClipboardText = ""
+    mCopied = ""
     mDpiX = 96
     mDpiY = 96
     mInteractionIndexDirty = True
@@ -130,6 +132,12 @@ End Sub
 Public Sub SetClipboardText(ByVal Text As String)
     mClipboardText = Text
 End Sub
+
+' The text that was copied or cut since the last call, for the host's clipboard. "" = none.
+Public Function TakeCopied() As String
+    TakeCopied = mCopied
+    mCopied = ""
+End Function
 
 Public Property Get ClipboardText() As String
     ClipboardText = mClipboardText
@@ -494,6 +502,7 @@ Private Sub HandleClipboardShortcut(ByVal Focused As IOxControl, ByVal KeyCode A
             Copied = Focused.OnCopy()
             If Len(Copied) > 0 Then
                 mClipboardText = Copied
+                mCopied = Copied
                 Emit "copy:" & mFocusName
             End If
         Case OX_KEY_X
@@ -501,6 +510,7 @@ Private Sub HandleClipboardShortcut(ByVal Focused As IOxControl, ByVal KeyCode A
             CutText = Focused.OnCut()
             If Len(CutText) > 0 Then
                 mClipboardText = CutText
+                mCopied = CutText
                 Emit "cut:" & mFocusName
             End If
         Case OX_KEY_V

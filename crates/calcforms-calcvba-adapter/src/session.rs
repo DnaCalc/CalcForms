@@ -111,6 +111,7 @@ impl FormInput<'_> {
 struct Waiting {
     turns: VecDeque<String>,
     answer: Option<String>,
+    copied: Option<String>,
     /// The windows of the open forms, the innermost last.
     open: Vec<(i32, OpenForm)>,
     windows: i32,
@@ -201,6 +202,7 @@ impl PortableDispatch for Pump {
                 }
             }
             "corner" | "waitinginput" => return Ok(Variant::from_string("")),
+            "copied" => state.copied = Some(argument(1)),
             "answer" => state.answer = Some(argument(0)),
             "closed" => {
                 let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
@@ -223,6 +225,7 @@ impl PortableDispatch for Pump {
             "Changed",
             "NextInput",
             "WaitingInput",
+            "Copied",
             "Answer",
             "Closed",
         ]
@@ -417,6 +420,11 @@ impl FormSession {
             state.reply = Some(reply);
         }
         self.step(self.session.resume_waiting())
+    }
+
+    /// The text the person copied or cut since the last call, for the clipboard.
+    pub fn take_copied(&self) -> Option<String> {
+        self.pump.state().copied.take()
     }
 
     /// The name of the control with the focus.

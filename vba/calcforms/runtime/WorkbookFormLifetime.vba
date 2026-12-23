@@ -254,14 +254,19 @@ End Sub
 
 ' One input: its kind and arguments, separated by tabs. Text comes last and may hold tabs.
 Private Sub CalcFormsHostTurn(ByVal Turn As String, ByVal Pump As Object)
-    Dim Part() As String
+    Dim Part() As String, Window As Long, Copied As String
     Select Case Mid$(Turn, 1, InStr(Turn & vbTab, vbTab) - 1)
         Case "mouse"
             Part = Split(Turn, vbTab)
             CalcFormsHostDispatch Part(1), CLng(Part(2)), CLng(Part(3)), CInt(Part(4)), CInt(Part(5))
         Case "key"
             Part = Split(Turn, vbTab)
+            Window = CalcFormsHostWindow
             CalcFormsHostDispatchKey Part(1), CInt(Part(2)), CInt(Part(3))
+            ' Ctrl+C or Ctrl+X: the text goes to the host's clipboard.
+            If (CInt(Part(3)) And 2) = 0 Then Exit Sub
+            Copied = CalcFormsHostReducer.TakeCopied
+            If Len(Copied) > 0 Then Pump.Copied Window, Copied
         Case "char"
             CalcFormsHostDispatchChar Mid$(Turn, 6)
         Case "clipboard"

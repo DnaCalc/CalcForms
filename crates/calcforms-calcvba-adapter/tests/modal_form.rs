@@ -183,3 +183,32 @@ fn a_handlers_message_waits_with_the_form_and_the_macro() {
         Step::Form(_)
     ));
 }
+
+#[test]
+fn text_that_is_copied_or_cut_reaches_the_host() {
+    let form = order_entry(
+        "Public Function Ask() As String\nOrderEntryForm.Show\nAsk = \"\"\nEnd Function\n",
+    );
+    let session = FormSession::new(&form, Arc::new(StubShaper)).unwrap();
+    session.start("ModalEntry", "Ask").unwrap();
+    let press = |code, shift| {
+        session
+            .input(FormInput::Key {
+                kind: "keydown",
+                code,
+                shift,
+            })
+            .unwrap();
+        session.take_copied()
+    };
+    for letter in ["A", "d", "a"] {
+        session.input(FormInput::Text(letter)).unwrap();
+    }
+    assert_eq!(press(67, 2), None, "nothing is selected");
+    assert_eq!(press(36, 1), None);
+    assert_eq!(press(67, 2).as_deref(), Some("Ada"));
+    // The same text again: the clipboard may have changed meanwhile.
+    assert_eq!(press(67, 2).as_deref(), Some("Ada"));
+    assert_eq!(press(88, 2).as_deref(), Some("Ada"));
+    assert_eq!(press(88, 2), None, "the box is empty now");
+}

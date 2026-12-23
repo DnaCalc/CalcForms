@@ -20,6 +20,10 @@ Public Sub SetClipboardText(ByVal Text As String)
     mInteraction.SetClipboardText Text
 End Sub
 
+Public Function TakeCopied() As String
+    TakeCopied = mInteraction.TakeCopied
+End Function
+
 Public Property Get ClipboardText() As String
     ClipboardText = mInteraction.ClipboardText
 End Property
