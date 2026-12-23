@@ -1,0 +1,31 @@
+const {chromium}=require(process.env.PLAYWRIGHT || 'playwright');
+const http=require('http'),fs=require('fs'),path=require('path');
+const [,,which,dir]=process.argv;
+const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
+const srv=http.createServer((q,r)=>{let f=path.join(dir,decodeURIComponent(new URL(q.url,'http://x').pathname));if(f.endsWith('/'))f+='index.html';
+ fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})}).listen(0);
+const med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
+(async()=>{await new Promise(r=>srv.on('listening',r));const url=`http://localhost:${srv.address().port}/`;
+const b=await chromium.launch({executablePath:process.env.CHROME || '/usr/bin/google-chrome',args:['--no-sandbox']});
+const p=await b.newPage({viewport:{width:1280,height:800}});p.on('pageerror',e=>console.log('ERR',e.message));
+const c=await p.context().newCDPSession(p);await c.send('Performance.enable');
+const work=async()=>{const m=(await c.send('Performance.getMetrics')).metrics;return 1000*m.find(x=>x.name==='TaskDuration').value};
+const settle=()=>p.waitForTimeout(400);
+const measure=async f=>{const s=await work();await f();await settle();const e=await work();await settle();const i=await work();return (e-s)-(i-e)};
+const cal=which==='dnacalc',dlg="[data-dialog='fill-series'][data-dialog-ready='true']";
+let openIt,closeIt,step;
+await p.goto(url);
+if(cal){await p.waitForSelector('[data-cell=A1][aria-selected=true]',{timeout:40000});await p.click('[data-cell=B2]');await p.keyboard.type('10');await p.keyboard.press('Enter');await p.click('[data-cell=B2]');await settle();
+ openIt=async()=>{await p.keyboard.press('Alt');for(const k of ['h','f','i'])await p.keyboard.press(k);await settle();return measure(async()=>{await p.keyboard.press('s');await p.waitForSelector(dlg)})};
+ closeIt=async()=>{await p.keyboard.press('Escape');await p.waitForSelector(dlg,{state:'detached'});await settle()};
+}else{await p.waitForFunction(()=>window.trial,null,{timeout:20000});
+ openIt=()=>measure(()=>p.keyboard.press('Escape'));closeIt=async()=>{};}
+const res={open:[],date:[],type:[]};
+for(let i=0;i<6;i++){res.open.push(await openIt());
+ res.date.push(await measure(()=>p.keyboard.press('Alt+d')));
+ await p.keyboard.press('Alt+l');await p.keyboard.press('Alt+p');await settle();
+ res.type.push(await measure(async()=>{for(let k=0;k<20;k++)await p.keyboard.press(String(k%10))})/20);
+ if(i===0)await p.screenshot({path:`/tmp/cmp-${which}.png`});
+ await closeIt();}
+for(const k in res)console.log(which,k,'median',med(res[k]).toFixed(1),res[k].map(x=>x.toFixed(1)).join(' '));
+await b.close();srv.close()})().catch(e=>{console.log(e);process.exit(1)});

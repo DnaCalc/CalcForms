@@ -1,0 +1,34 @@
+[package]
+name = "dialog-in-browser"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Trial: DNA Calc's Series dialog drawn by CalcForms in a browser, on CalcVBA's VM."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Sibling checkouts of CalcVBA and DnaCalc, as on a developer's machine.
+[dependencies]
+calcforms-pal = { path = "../../crates/calcforms-pal" }
+calcvba-com = { path = "../../../calcvba/crates/calcvba-com" }
+calcvba-hal = { path = "../../../calcvba/crates/calcvba-hal" }
+calcvba-host = { path = "../../../calcvba/crates/calcvba-host", default-features = false }
+calcvba-runtime = { path = "../../../calcvba/crates/calcvba-runtime" }
+calcvba-symbol = { path = "../../../calcvba/crates/calcvba-symbol" }
+dna-skin-runtime = { path = "../../../dnacalc/apps/dna-skin-runtime" }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.117"
+web-sys = { version = "=0.3.94", features = ["CanvasRenderingContext2d", "TextMetrics"] }
+js-sys = "=0.3.94"
+
+# The profile DNA Calc's own page is built with.
+[profile.web]
+inherits = "release"
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[workspace]
