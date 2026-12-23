@@ -26,6 +26,70 @@ Public Property Get Controls() As Controls
     Set Controls = CalcFormsHostForm.Controls
 End Property
 
+' The form's own properties. The library's form holds the client area; Excel's Width and Height
+' include 16 pixels of borders across, and 39 pixels of caption and borders down.
+Public Property Get Name() As String
+    Name = CalcFormsHostForm.Name
+End Property
+
+Public Property Get Caption() As String
+    Caption = CalcFormsHostForm.Caption
+End Property
+Public Property Let Caption(ByVal Value As String)
+    CalcFormsHostForm.Caption = Value
+End Property
+
+Public Property Get BackColor() As Long
+    BackColor = CalcFormsHostForm.BackColor
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    CalcFormsHostForm.BackColor = Value
+End Property
+
+Public Property Get Left() As Single
+    Left = CalcFormsHostForm.Left
+End Property
+Public Property Let Left(ByVal Value As Single)
+    CalcFormsHostForm.Left = Value
+End Property
+
+Public Property Get Top() As Single
+    Top = CalcFormsHostForm.Top
+End Property
+Public Property Let Top(ByVal Value As Single)
+    CalcFormsHostForm.Top = Value
+End Property
+
+Public Property Get Width() As Single
+    Width = CalcFormsHostForm.Width + 12
+End Property
+Public Property Let Width(ByVal Value As Single)
+    CalcFormsHostForm.Width = Value - 12
+End Property
+
+Public Property Get Height() As Single
+    Height = CalcFormsHostForm.Height + 29.25
+End Property
+Public Property Let Height(ByVal Value As Single)
+    CalcFormsHostForm.Height = Value - 29.25
+End Property
+
+Public Property Get InsideWidth() As Single
+    InsideWidth = CalcFormsHostForm.Width
+End Property
+
+Public Property Get InsideHeight() As Single
+    InsideHeight = CalcFormsHostForm.Height
+End Property
+
+' The control with the focus. For one inside a Frame or MultiPage this is the outermost container.
+Public Property Get ActiveControl() As Object
+    Set ActiveControl = CalcFormsHostReducer.ActiveControl
+End Property
+
+Public Sub Repaint()
+End Sub
+
 Private Sub CalcFormsHostLoad()
     If CalcFormsHostLoaded Then Exit Sub
     CalcFormsHostLoaded = True
@@ -60,6 +124,7 @@ Private Sub CalcFormsHostShowModal()
     Pump.Opened "%FORM_NAME%", CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height)
     Dim Turn As String
     Do While CalcFormsHostVisible And CalcFormsHostLoaded
+        Pump.Changed CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height)
         CalcFormsHostRender
         Turn = Pump.NextInput("%FORM_NAME%")
         CalcFormsHostTurn Turn, Pump
@@ -70,7 +135,7 @@ End Sub
 ' One input: its kind and arguments, separated by tabs. Text comes last and may hold tabs.
 Private Sub CalcFormsHostTurn(ByVal Turn As String, ByVal Pump As Object)
     Dim Part() As String
-    Select Case Left$(Turn, InStr(Turn & vbTab, vbTab) - 1)
+    Select Case Mid$(Turn, 1, InStr(Turn & vbTab, vbTab) - 1)
         Case "mouse"
             Part = Split(Turn, vbTab)
             CalcFormsHostDispatch Part(1), CLng(Part(2)), CLng(Part(3)), CInt(Part(4)), CInt(Part(5))

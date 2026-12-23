@@ -32,6 +32,8 @@ pub struct WorkbookForm {
     /// The client area, in MSForms points. The OS supplies the window frame.
     pub width: f64,
     pub height: f64,
+    /// An `OLE_COLOR`; the button face when absent.
+    pub back_color: Option<u32>,
     /// In the designer's order. A Frame or MultiPage comes before the controls in it.
     pub controls: Vec<PersistedControl>,
     /// Saved properties of the form itself that the VBA library does not have yet.
@@ -318,7 +320,7 @@ impl WorkbookForm {
         {
             return Err("invalid VBE form resource header".into());
         }
-        let (controls, form_omitted) = crate::designer::read(&frx[24..])?;
+        let saved = crate::designer::read(&frx[24..])?;
         let caption = frm
             .lines()
             .find_map(|line| {
@@ -346,8 +348,9 @@ impl WorkbookForm {
             caption,
             width: dimension("ClientWidth")?,
             height: dimension("ClientHeight")?,
-            controls,
-            form_omitted,
+            controls: saved.controls,
+            back_color: saved.back_color,
+            form_omitted: saved.omitted,
             original_source: source.into(),
             project_modules: vec![],
         })
@@ -394,6 +397,12 @@ impl WorkbookForm {
         let procedures = lines[procedure..].join("\n");
         let mut members = String::from("Implements ICalcFormsLifecycle\n");
         let mut build = format!("    Set CalcFormsHostForm = New UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), self.width, self.height);
+        if let Some(color) = self.back_color {
+            build.push_str(&format!(
+                "    CalcFormsHostForm.BackColor = {}\n",
+                color as i32
+            ));
+        }
         self.build_controls(&mut members, &mut build)?;
         build.push_str("    Set CalcFormsHostReducer = New OxReducer\n    CalcFormsHostReducer.Init CalcFormsHostForm\n");
         let mut host = include_str!("../../../vba/calcforms/runtime/WorkbookFormHost.vba")

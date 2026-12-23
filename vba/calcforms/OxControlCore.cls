@@ -79,6 +79,8 @@ Private mCaretStopsMilliPtCsv As String
 Private mRenderOffsetX As Single
 Private mRenderOffsetY As Single
 Private mRenderParentId As Long
+Private mFocusShown As Boolean
+Private mActiveChild As String
 Private mHasChildClip As Boolean
 Private mChildClipLeft As Single
 Private mChildClipTop As Single
@@ -138,6 +140,8 @@ Public Sub Init(ByVal Kind As OxControlKind)
     mRenderOffsetX = 0
     mRenderOffsetY = 0
     mRenderParentId = 0
+    mFocusShown = True
+    mActiveChild = ""
     mHasChildClip = False
     mChildClipLeft = 0
     mChildClipTop = 0
@@ -834,6 +838,30 @@ Public Property Let BorderColor(ByVal Value As Long)
     End If
 End Property
 
+' The colors as the controls' own properties give them: MSForms' default until one is set.
+Public Property Get BackColorValue() As Long
+    BackColorValue = mBackColor
+    If mBackColor <> oxColorAuto Then Exit Property
+    Select Case mKind
+        Case oxControlTextBox, oxControlListBox, oxControlComboBox: BackColorValue = &H80000005
+        Case Else: BackColorValue = &H8000000F
+    End Select
+End Property
+
+Public Property Get ForeColorValue() As Long
+    ForeColorValue = mForeColor
+    If mForeColor <> oxColorAuto Then Exit Property
+    Select Case mKind
+        Case oxControlTextBox, oxControlListBox, oxControlComboBox: ForeColorValue = &H80000008
+        Case Else: ForeColorValue = &H80000012
+    End Select
+End Property
+
+Public Property Get BorderColorValue() As Long
+    BorderColorValue = mBorderColor
+    If mBorderColor = oxColorAuto Then BorderColorValue = &H80000006
+End Property
+
 Public Property Get SpecialEffect() As fmSpecialEffect
     SpecialEffect = mSpecialEffect
 End Property
@@ -894,10 +922,41 @@ Friend Sub PassInvalidated(ByVal Child As IOxControl)
     End If
 End Sub
 
+' The SetFocus method of every control.
+Friend Sub SetFocus()
+    If mHost Is Nothing Then Err.Raise 91, "CalcForms", "The control is not on a form"
+    mHost.OnFocusRequested mOwner
+End Sub
+
+' False while the focus is outside the Frame or MultiPage page whose active control this is: such a
+' control had no Exit, so it still counts as entered, but shows no caret or focus line.
+Public Property Get FocusShown() As Boolean
+    FocusShown = mFocusShown
+End Property
+Friend Property Let FocusShown(ByVal Value As Boolean)
+    If mFocusShown <> Value Then
+        mFocusShown = Value
+        MarkDirty
+    End If
+End Property
+
+' The name of the control that last had the focus inside this container.
+Friend Property Get ActiveChild() As String
+    ActiveChild = mActiveChild
+End Property
+Friend Property Let ActiveChild(ByVal Value As String)
+    mActiveChild = Value
+End Property
+
 Friend Function AllocateNodeId() As Long
     If mHost Is Nothing Then Err.Raise 91, "CalcForms", "Container has no form host"
     AllocateNodeId = mHost.AllocateNodeId()
 End Function
+
+Friend Sub PassFocusRequest(ByVal Child As IOxControl)
+    If mHost Is Nothing Then Err.Raise 91, "CalcForms", "The control is not on a form"
+    mHost.OnFocusRequested Child
+End Sub
 
 ' Flag routing/tab/cursor/activation caches as stale without implying the pixels changed.
 Public Sub MarkInteractionDirty()

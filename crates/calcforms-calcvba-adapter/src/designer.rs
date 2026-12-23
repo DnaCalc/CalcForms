@@ -239,9 +239,15 @@ impl PersistedControl {
     }
 }
 
+pub(crate) struct SavedForm {
+    pub controls: Vec<PersistedControl>,
+    pub back_color: Option<u32>,
+    /// The form's own properties that the VBA library does not have yet.
+    pub omitted: Vec<&'static str>,
+}
+
 /// Every control of the form in `frx`, a compound file. A container comes before its controls.
-/// The second list names the form's own properties that the VBA library does not have yet.
-pub(crate) fn read(frx: &[u8]) -> Result<(Vec<PersistedControl>, Vec<&'static str>)> {
+pub(crate) fn read(frx: &[u8]) -> Result<SavedForm> {
     let mut storage = cfb::CompoundFile::open(Cursor::new(frx))
         .map_err(|error| format!("form compound storage: {error}"))?;
     let mut controls = Vec::new();
@@ -266,11 +272,11 @@ pub(crate) fn read(frx: &[u8]) -> Result<(Vec<PersistedControl>, Vec<&'static st
             }
         }
     }
-    let mut omitted = form.omitted;
-    if form.back_color.is_some() {
-        omitted.push("BackColor");
-    }
-    Ok((controls, omitted))
+    Ok(SavedForm {
+        controls,
+        back_color: form.back_color,
+        omitted: form.omitted,
+    })
 }
 
 #[derive(Clone, Copy, PartialEq)]

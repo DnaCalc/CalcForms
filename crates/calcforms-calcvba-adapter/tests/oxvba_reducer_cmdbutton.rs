@@ -2837,7 +2837,6 @@ fn multipage_pages_own_child_trees_selection_focus_scope_and_events() {
         "MultiPage.MouseDown:40,10",
         "MultiPage.Change=1:Beta",
         "MultiPage.MouseUp",
-        "MultiPage.Exit",
         "BetaField.Enter",
         "BetaField.Change=!beta",
     ] {
@@ -2939,7 +2938,10 @@ fn frame_routes_hit_testing_tab_focus_and_accessibility_recursively() {
         FRAME_INNER_IN.0,
         FRAME_INNER_IN.1,
     );
-    assert_eq!(down, "enter:InnerField|mousedown:InnerField|repaint");
+    assert_eq!(
+        down,
+        "enter:Group|enter:InnerField|mousedown:InnerField|repaint"
+    );
     dispatch(
         &mut session,
         &form,
@@ -2971,7 +2973,7 @@ fn frame_routes_hit_testing_tab_focus_and_accessibility_recursively() {
     );
     let tab = dispatch_key(&mut session, &form, "keydown", KEY_TAB);
     assert_eq!(
-        tab, "keydown:ClippedField|exit:ClippedField|enter:OuterField|repaint",
+        tab, "keydown:ClippedField|exit:Group|enter:OuterField|repaint",
         "the parent form continues after its Frame's children"
     );
 
@@ -2985,7 +2987,7 @@ fn frame_routes_hit_testing_tab_focus_and_accessibility_recursively() {
     );
     assert_eq!(
         clipped_down,
-        "exit:OuterField|enter:ClippedField|mousedown:ClippedField|repaint"
+        "exit:OuterField|enter:Group|enter:ClippedField|mousedown:ClippedField|repaint"
     );
     dispatch(
         &mut session,

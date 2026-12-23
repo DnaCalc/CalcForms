@@ -51,7 +51,7 @@ End Property
 ' Bespoke state, shared theme paint: the control owns Value/focus/event semantics;
 ' OxTheme maps that state to generic Scene primitives.
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    OxThemePaintCheckBox mCore, Surface, IsOn(), mFocused
+    OxThemePaintCheckBox mCore, Surface, IsOn(), (mFocused And mCore.FocusShown)
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -464,4 +464,22 @@ Public Property Get Font() As Font
 End Property
 Public Property Set Font(ByVal Value As Font)
     mCore.FontObject().Assign Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
 End Property

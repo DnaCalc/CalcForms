@@ -3,6 +3,8 @@ Implements IOxControl
 Implements IOxControlHost
 Implements IOxControlContainer
 
+Public Event Enter()
+Public Event [Exit](ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
 ' Representative MSForms-shaped Frame. The Frame is a control and a child owner:
@@ -217,10 +219,14 @@ Private Sub IOxControl_OnCharacterInput(ByVal Text As String)
 End Sub
 
 Private Sub IOxControl_OnEnter()
+    RaiseEvent Enter
 End Sub
 
 Private Function IOxControl_OnExit() As Boolean
-    IOxControl_OnExit = False
+    Dim Cancel As ReturnBoolean
+    Set Cancel = New ReturnBoolean
+    RaiseEvent [Exit](Cancel)
+    IOxControl_OnExit = Cancel.Value
 End Function
 
 Private Function IOxControl_OnBeforeUpdate() As Boolean
@@ -332,6 +338,10 @@ Private Function IOxControlHost_AllocateNodeId() As Long
     IOxControlHost_AllocateNodeId = mCore.AllocateNodeId()
 End Function
 
+Private Sub IOxControlHost_OnFocusRequested(ByVal Control As IOxControl)
+    mCore.PassFocusRequest Control
+End Sub
+
 Private Function IOxControlHost_Zoom() As Long
     IOxControlHost_Zoom = mCore.HostZoom()
 End Function
@@ -397,4 +407,43 @@ Public Property Get Font() As Font
 End Property
 Public Property Set Font(ByVal Value As Font)
     mCore.FontObject().Assign Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
+End Property
+
+Public Property Get BorderColor() As Long
+    BorderColor = mCore.BorderColorValue
+End Property
+Public Property Let BorderColor(ByVal Value As Long)
+    mCore.BorderColor = Value
+End Property
+
+Public Property Get BorderStyle() As fmBorderStyle
+    BorderStyle = mCore.BorderStyle
+End Property
+Public Property Let BorderStyle(ByVal Value As fmBorderStyle)
+    mCore.BorderStyle = Value
+End Property
+
+Public Property Get SpecialEffect() As fmSpecialEffect
+    SpecialEffect = mCore.SpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
+    mCore.SpecialEffect = Value
 End Property

@@ -139,7 +139,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Dim Sx As Single, Sw As Single, RawSx As Single, RawEx As Single
     Sx = Tx
     Sw = 0
-    SelectionVisible = (SelectionLength() > 0 And (mFocused Or Not mHideSelection))
+    SelectionVisible = (SelectionLength() > 0 And ((mFocused And mCore.FocusShown) Or Not mHideSelection))
     If SelectionVisible Then
         RawSx = Tx + SelectionX() - mScrollX
         RawEx = RawSx + SelectionWidth()
@@ -153,7 +153,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
         End If
     End If
 
-    If mFocused And mCore.Enabled And SelectionLength() = 0 Then
+    If (mFocused And mCore.FocusShown) And mCore.Enabled And SelectionLength() = 0 Then
         Dim Cx As Single
         Cx = Tx + CaretX(mCaret) - mScrollX
         If Cx >= Tx And Cx <= Tx + Tw Then
@@ -1041,4 +1041,43 @@ Public Property Get Font() As Font
 End Property
 Public Property Set Font(ByVal Value As Font)
     mCore.FontObject().Assign Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
+End Property
+
+Public Property Get BorderColor() As Long
+    BorderColor = mCore.BorderColorValue
+End Property
+Public Property Let BorderColor(ByVal Value As Long)
+    mCore.BorderColor = Value
+End Property
+
+Public Property Get BorderStyle() As fmBorderStyle
+    BorderStyle = mCore.BorderStyle
+End Property
+Public Property Let BorderStyle(ByVal Value As fmBorderStyle)
+    mCore.BorderStyle = Value
+End Property
+
+Public Property Get SpecialEffect() As fmSpecialEffect
+    SpecialEffect = mCore.SpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
+    mCore.SpecialEffect = Value
 End Property

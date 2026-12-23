@@ -89,7 +89,7 @@ End Property
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Dim ViewportHeight As Single
     ViewportHeight = EffectiveViewportHeight()
-    OxThemePaintListBox mCore, Surface, mListIndex, mFocused, mSelectedCsv, mItems.Count, RowHeight(), mTopIndex, ViewportHeight
+    OxThemePaintListBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mSelectedCsv, mItems.Count, RowHeight(), mTopIndex, ViewportHeight
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -1013,4 +1013,36 @@ Public Property Get TabIndex() As Integer
 End Property
 Public Property Let TabIndex(ByVal Value As Integer)
     mCore.TabIndexValue = Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
+End Property
+
+Public Property Get BorderColor() As Long
+    BorderColor = mCore.BorderColorValue
+End Property
+Public Property Let BorderColor(ByVal Value As Long)
+    mCore.BorderColor = Value
+End Property
+
+Public Property Get SpecialEffect() As fmSpecialEffect
+    SpecialEffect = mCore.SpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
+    mCore.SpecialEffect = Value
 End Property

@@ -351,3 +351,35 @@ End Property
 Public Property Let ControlTipText(ByVal Value As String)
     mCore.ControlTipText = Value
 End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get BorderColor() As Long
+    BorderColor = mCore.BorderColorValue
+End Property
+Public Property Let BorderColor(ByVal Value As Long)
+    mCore.BorderColor = Value
+End Property
+
+Public Property Get BorderStyle() As fmBorderStyle
+    BorderStyle = mCore.BorderStyle
+End Property
+Public Property Let BorderStyle(ByVal Value As fmBorderStyle)
+    mCore.BorderStyle = Value
+End Property
+
+Public Property Get SpecialEffect() As fmSpecialEffect
+    SpecialEffect = mCore.SpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
+    mCore.SpecialEffect = Value
+End Property

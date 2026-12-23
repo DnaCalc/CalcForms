@@ -251,3 +251,98 @@ fn a_password_box_is_refused_and_not_shown_in_clear() {
     form.controls[1].omitted.push("PasswordChar");
     assert!(form.module().unwrap_err().starts_with(&name));
 }
+
+/// By the rules that DNA Calc's `focus.rs` took from Excel's recorded answers (lane frm1, "f5 code").
+/// This exact sequence was not run in Excel.
+#[test]
+fn set_focus_moves_the_focus_with_the_events_of_each_frame_on_the_way() {
+    let form = form(
+        "all-controls.xlsm",
+        "Ev",
+        r#"Private Sub Note(ByVal what As String)
+    Trail = Trail & what & " "
+End Sub
+Private Sub UserForm_Initialize()
+    CheckBox1.SetFocus
+    Note "|"
+    CheckBox2.SetFocus
+    Note "|"
+    TextBox1.SetFocus
+    Note "|"
+    TextBox3.SetFocus
+    Note "|"
+    CheckBox1.SetFocus
+    Frame1.SetFocus
+    Note "|"
+    On Error Resume Next
+    Label1.SetFocus
+    Note Err.Number
+    CheckBox1.Enabled = False
+    Err.Clear
+    CheckBox1.SetFocus
+    Note Err.Number
+End Sub
+Private Sub CheckBox1_Enter(): Note "+C1": End Sub
+Private Sub CheckBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean): Note "-C1": End Sub
+Private Sub CheckBox2_Enter(): Note "+C2": End Sub
+Private Sub CheckBox2_Exit(ByVal Cancel As MSForms.ReturnBoolean): Note "-C2": End Sub
+Private Sub TextBox1_Enter(): Note "+T1": End Sub
+Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean): Note "-T1": End Sub
+Private Sub TextBox3_Enter(): Note "+T3": End Sub
+Private Sub TextBox3_Exit(ByVal Cancel As MSForms.ReturnBoolean): Note "-T3": End Sub
+Private Sub Frame1_Enter(): Note "+F": End Sub
+Private Sub Frame1_Exit(ByVal Cancel As MSForms.ReturnBoolean): Note "-F": End Sub
+"#,
+    );
+    let session = open(&form);
+    assert_eq!(session.focus().unwrap(), "TextBox3");
+    assert_eq!(
+        trail(&session),
+        "+C1 | -C1 +F +C2 | -F +T1 | -T1 +F -C2 +T3 | -F +C1 -C1 +F +T3 | 2110 2110 "
+    );
+}
+
+#[test]
+fn macros_read_and_set_the_forms_own_properties_and_colors() {
+    let form = form(
+        "all-controls.xlsm",
+        "Ev",
+        r#"Private Sub UserForm_Initialize()
+    Trail = Me.Caption & ":" & (Me.Width - Me.InsideWidth) & ":" & (Me.Height - Me.InsideHeight) & ":" & _
+        Hex(TextBox1.BackColor) & ":" & Hex(Label1.BackColor) & ":" & Hex(CheckBox1.ForeColor) & ":" & Hex(Me.BackColor)
+    Me.Caption = "Step 1"
+End Sub
+Private Sub CheckBox2_Click()
+    Trail = Trail & ":" & Me.ActiveControl.Name
+    Caption = "Step 2"
+    Me.Width = 300
+    Me.BackColor = vbRed
+    Label1.BackColor = RGB(0, 0, 255)
+    Trail = Trail & ":" & Label1.BackColor & ":" & InsideWidth
+End Sub
+"#,
+    );
+    let session = FormSession::new(&form, Arc::new(StubShaper)).unwrap();
+    let Step::Form(opened) = session.start("Module1", "Go").unwrap() else {
+        panic!("the form is not open");
+    };
+    assert_eq!(opened.caption, "Step 1");
+    let mouse = |kind| {
+        session.input(FormInput::Mouse {
+            kind,
+            x: 20,
+            y: 112,
+            button: 1,
+            shift: 0,
+        })
+    };
+    mouse("mousedown").unwrap();
+    let Step::Form(changed) = mouse("mouseup").unwrap() else {
+        panic!("the form closed");
+    };
+    assert_eq!((changed.caption.as_str(), changed.width), ("Step 2", 288.0));
+    assert_eq!(
+        trail(&session),
+        "UserForm1:12:29.25:80000005:8000000F:80000012:8000000F:Frame1:16711680:288"
+    );
+}

@@ -26,15 +26,15 @@ let workbook;
 const show = (step) => {
   window.step = step = JSON.parse(step);
   if ('form' in step) {
-    if (figure.hidden) {
-      figure.hidden = false;
+    figure.hidden = false;
+    if (canvas.width !== Math.round(step.width * scale) || canvas.height !== Math.round(step.height * scale)) {
       canvas.width = Math.round(step.width * scale);
       canvas.height = Math.round(step.height * scale);
       canvas.style.width = `${step.width * zoom}px`;
       canvas.style.height = `${step.height * zoom}px`;
-      get('figcaption span').textContent = step.caption;
-      canvas.setAttribute('aria-label', step.caption);
     }
+    get('figcaption span').textContent = step.caption;
+    canvas.setAttribute('aria-label', step.caption);
     timed('paint', () => workbook.paint(scale));
     canvas.focus();
   } else if ('returned' in step) {

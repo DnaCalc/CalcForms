@@ -78,7 +78,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     PaintPart Surface, "thumb", Btn + ThumbOffset(TrackLength, ThumbLength), ThumbLength, 2, _
         OxThemeFaceColor(oxControlScrollBar, (mPressedPart = "thumb"), mCore.Enabled)
 
-    If mFocused And mCore.Enabled Then
+    If (mFocused And mCore.FocusShown) And mCore.Enabled Then
         Surface.StrokeRect mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, _
             OxThemeFocusAdornerColor(), 255, 1
     End If
@@ -591,4 +591,22 @@ Public Property Get TabIndex() As Integer
 End Property
 Public Property Let TabIndex(ByVal Value As Integer)
     mCore.TabIndexValue = Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
 End Property

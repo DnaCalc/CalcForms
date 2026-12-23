@@ -24,6 +24,10 @@ Public Property Get ClipboardText() As String
     ClipboardText = mInteraction.ClipboardText
 End Property
 
+Public Property Get ActiveControl() As IOxControl
+    Set ActiveControl = mInteraction.ActiveControl
+End Property
+
 Public Property Get FocusName() As String
     FocusName = mInteraction.FocusName
 End Property

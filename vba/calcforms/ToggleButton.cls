@@ -40,7 +40,7 @@ Public Property Get Core() As OxControlCore
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    OxPaintToggleButton mCore, Surface, mFocused, IsOn()
+    OxPaintToggleButton mCore, Surface, (mFocused And mCore.FocusShown), IsOn()
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -440,4 +440,22 @@ Public Property Get Font() As Font
 End Property
 Public Property Set Font(ByVal Value As Font)
     mCore.FontObject().Assign Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
 End Property

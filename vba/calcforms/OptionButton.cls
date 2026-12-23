@@ -50,7 +50,7 @@ End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     EnsureCore
-    OxThemePaintOptionButton mCore, Surface, IsOn(), mFocused
+    OxThemePaintOptionButton mCore, Surface, IsOn(), (mFocused And mCore.FocusShown)
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -502,4 +502,22 @@ Public Property Get Font() As Font
 End Property
 Public Property Set Font(ByVal Value As Font)
     mCore.FontObject().Assign Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
 End Property

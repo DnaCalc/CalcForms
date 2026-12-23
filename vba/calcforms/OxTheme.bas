@@ -74,11 +74,6 @@ Public Function OxThemeBorderColor() As Long
     OxThemeBorderColor = &H646464
 End Function
 
-' UserForm client-area background.
-Public Function OxThemeFormBackColor() As Long
-    OxThemeFormBackColor = &HF0F0F0
-End Function
-
 ' 3D edge light/shadow for raised/sunken effects (classic button highlight/shadow).
 Public Function OxThemeEdgeLight() As Long
     OxThemeEdgeLight = &HFFFFFF

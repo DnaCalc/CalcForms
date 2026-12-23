@@ -315,6 +315,10 @@ Private Function IOxControlHost_AllocateNodeId() As Long
     IOxControlHost_AllocateNodeId = mCore.AllocateNodeId()
 End Function
 
+Private Sub IOxControlHost_OnFocusRequested(ByVal Control As IOxControl)
+    mCore.PassFocusRequest Control
+End Sub
+
 Private Function IOxControlHost_Zoom() As Long
     IOxControlHost_Zoom = mCore.HostZoom()
 End Function

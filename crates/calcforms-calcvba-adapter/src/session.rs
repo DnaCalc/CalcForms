@@ -154,6 +154,13 @@ impl PortableDispatch for Pump {
                 width: number(2),
                 height: number(3),
             }),
+            "changed" => {
+                if let Some(form) = state.open.last_mut() {
+                    form.caption = argument(0);
+                    form.width = number(1);
+                    form.height = number(2);
+                }
+            }
             "nextinput" => {
                 return match state.turns.pop_front() {
                     Some(turn) => Ok(Variant::from_string(turn)),
@@ -176,7 +183,7 @@ impl PortableDispatch for Pump {
         Err(format!("CalcForms.Pump.{member} cannot be set"))
     }
     fn member_names(&self) -> Vec<String> {
-        ["Opened", "NextInput", "Answer", "Closed"]
+        ["Opened", "Changed", "NextInput", "Answer", "Closed"]
             .map(String::from)
             .to_vec()
     }

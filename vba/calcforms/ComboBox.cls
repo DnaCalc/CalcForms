@@ -56,7 +56,7 @@ Public Property Get Core() As OxControlCore
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    OxThemePaintComboBox mCore, Surface, mListIndex, mFocused, mDropDownOpen, mItems.Count, BUTTON_WIDTH
+    OxThemePaintComboBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mDropDownOpen, mItems.Count, BUTTON_WIDTH
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -529,4 +529,43 @@ Public Property Get Font() As Font
 End Property
 Public Property Set Font(ByVal Value As Font)
     mCore.FontObject().Assign Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
+End Property
+
+Public Property Get BorderColor() As Long
+    BorderColor = mCore.BorderColorValue
+End Property
+Public Property Let BorderColor(ByVal Value As Long)
+    mCore.BorderColor = Value
+End Property
+
+Public Property Get BorderStyle() As fmBorderStyle
+    BorderStyle = mCore.BorderStyle
+End Property
+Public Property Let BorderStyle(ByVal Value As fmBorderStyle)
+    mCore.BorderStyle = Value
+End Property
+
+Public Property Get SpecialEffect() As fmSpecialEffect
+    SpecialEffect = mCore.SpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
+    mCore.SpecialEffect = Value
 End Property

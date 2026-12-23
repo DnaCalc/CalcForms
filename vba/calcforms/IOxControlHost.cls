@@ -16,6 +16,10 @@ End Sub
 Public Sub OnInteractionInvalidated(ByVal Control As IOxControl)
 End Sub
 
+' Code called the control's SetFocus.
+Public Sub OnFocusRequested(ByVal Control As IOxControl)
+End Sub
+
 ' One form-wide allocation domain, independent of container depth.
 Public Function AllocateNodeId() As Long
 End Function

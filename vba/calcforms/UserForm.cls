@@ -4,6 +4,9 @@ Implements IOxControlContainer
 
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
+' For OxInteractionManager, which moves the focus and sets Accepted. The form keeps no reference to it.
+Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean)
+
 Friend Sub OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     RaiseEvent MouseDown(Button, Shift, X, Y)
 End Sub
@@ -47,9 +50,11 @@ Private Const OX_DEFAULT_FONT_ID As Long = 1
 Private Const OX_STALE_SENTINEL As String = "STALE"
 
 Private mZoom As Long
+Private mBackColor As Long
 
 Private Sub Class_Initialize()
     mZoom = 100
+    mBackColor = &H8000000F
     mWidth = 240
     mHeight = 180
     Set mControls = Nothing
@@ -195,7 +200,7 @@ Public Function BuildScenePatch( _
         Set Control = mControls.Item(I)
         Builder.AddChild Control.Core.NodeId
     Next I
-    Builder.FillRect 0, 0, mWidth, mHeight, OxThemeFormBackColor(), 255
+    Builder.FillRect 0, 0, mWidth, mHeight, OxThemeSceneColor(mBackColor), 255
     Builder.CloseNode
 
     ' Measure every caption in ONE batched crossing, then lay out + paint each control.
@@ -457,6 +462,14 @@ Public Property Let Caption(ByVal Value As String)
     mCaption = Value
 End Property
 
+Public Property Get BackColor() As Long
+    BackColor = mBackColor
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mBackColor = Value
+    mStructureDirty = True
+End Property
+
 Public Property Get Left() As Single
     Left = mLeft
 End Property
@@ -479,6 +492,7 @@ Public Property Let Width(ByVal Value As Single)
     Value = Int(Value * 20! + 0.5) / 20!
     If Value < 102 Then Value = 102
     mWidth = Value
+    mStructureDirty = True
 End Property
 
 Public Property Get Height() As Single
@@ -489,6 +503,7 @@ Public Property Let Height(ByVal Value As Single)
     Value = Int(Value * 20! + 0.5) / 20!
     If Value < 29.25 Then Value = 29.25
     mHeight = Value
+    mStructureDirty = True
 End Property
 
 ' Client size: the form's pixel size (rounded to the nearest pixel at 96 dpi) less the borders (16px across)
@@ -513,6 +528,14 @@ Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
     ElseIf Control.Core.PaintParentId <> 0 Then
         ' ResumeLayout looks at the form's own controls only.
         mStructureDirty = True
+    End If
+End Sub
+
+Private Sub IOxControlHost_OnFocusRequested(ByVal Control As IOxControl)
+    Dim Accepted As Boolean
+    RaiseEvent FocusRequested(Control, Accepted)
+    If Not Accepted Then
+        Err.Raise 2110, "CalcForms", "Can't move focus to the control because it is invisible, not enabled, or of a type that does not accept the focus."
     End If
 End Sub
 

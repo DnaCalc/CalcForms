@@ -92,7 +92,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Next I
     If mValue >= 0 Then PaintPageTab Surface, mValue
 
-    If mFocused And Not mClientFocus And mCore.Enabled Then
+    If (mFocused And mCore.FocusShown) And Not mClientFocus And mCore.Enabled Then
         Surface.StrokeRect mCore.PaintLeft, mCore.PaintTop, mCore.Width, HeaderBodyTop(), _
             OxThemeFocusAdornerColor(), 255, 1
     End If
@@ -428,6 +428,10 @@ Private Function IOxControlHost_AllocateNodeId() As Long
     IOxControlHost_AllocateNodeId = mCore.AllocateNodeId()
 End Function
 
+Private Sub IOxControlHost_OnFocusRequested(ByVal Control As IOxControl)
+    mCore.PassFocusRequest Control
+End Sub
+
 Private Function IOxControlHost_Zoom() As Long
     IOxControlHost_Zoom = mCore.HostZoom()
 End Function
@@ -571,9 +575,9 @@ Private Sub PaintPageTab(ByVal Surface As OxSceneBuilder, ByVal Index As Long)
         BottomY = BottomY + 1.5
         TextTop = mCore.PaintTop + 1.5
     End If
-    Surface.FillRect X, TopY, W, BottomY - TopY, OxThemeFormBackColor(), 255
+    Surface.FillRect X, TopY, W, BottomY - TopY, OxThemeResolveFace(mCore), 255
     Surface.DrawEdge X, TopY, W, BottomY - TopY, "raised", OxThemeEdgeLight(), OxThemeEdgeShadow()
-    If Index = mValue Then Surface.FillRect X + 1.5, BottomY - 1.5, W - 3, 3, OxThemeFormBackColor(), 255
+    If Index = mValue Then Surface.FillRect X + 1.5, BottomY - 1.5, W - 3, 3, OxThemeResolveFace(mCore), 255
 
     Dim RunId As String
     RunId = mCore.TextPartRunId(Index)
@@ -639,4 +643,22 @@ Public Property Get Font() As Font
 End Property
 Public Property Set Font(ByVal Value As Font)
     mCore.FontObject().Assign Value
+End Property
+
+Public Sub SetFocus()
+    mCore.SetFocus
+End Sub
+
+Public Property Get BackColor() As Long
+    BackColor = mCore.BackColorValue
+End Property
+Public Property Let BackColor(ByVal Value As Long)
+    mCore.BackColor = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    ForeColor = mCore.ForeColorValue
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    mCore.ForeColor = Value
 End Property

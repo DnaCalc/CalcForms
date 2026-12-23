@@ -33,6 +33,9 @@ Private Const OX_ACTION_PASTE As Integer = 2
 Private Const TAB_PAGE_CLIENT As String = "#page"
 
 Private mForm As UserForm
+' The same form, for its FocusRequested event. CalcVBA cannot call a Friend member (OnMouseDown)
+' through a WithEvents variable: error 438.
+Private WithEvents mFormEvents As UserForm
 Private mCaptureName As String    ' control holding the mouse capture ("" = none)
 Private mPressedName As String    ' control whose pressed visual is armed ("" = none)
 Private mFocusName As String      ' the focused control ("" = form / no control focused)
@@ -89,12 +92,14 @@ Private mAccelZ As String
 
 Private Sub Class_Initialize()
     Set mForm = Nothing
+    Set mFormEvents = Nothing
     Set mTabNextByName = Nothing
     Set mTabPrevByName = Nothing
 End Sub
 
 Public Sub Init(ByVal Form As UserForm)
     Set mForm = Form
+    Set mFormEvents = Form
     mCaptureName = ""
     mPressedName = ""
     mFocusName = ""
@@ -129,6 +134,13 @@ Public Property Get ClipboardText() As String
 End Property
 
 ' The currently focused control's name ("" = none). Test/diagnostic surface.
+' The form's ActiveControl: the focused control, or the outermost container around it.
+Public Property Get ActiveControl() As IOxControl
+    Dim Path As Collection
+    Set Path = FocusPath(mFocusName)
+    If Path.Count > 0 Then Set ActiveControl = Path.Item(1)
+End Property
+
 Public Property Get FocusName() As String
     FocusName = mFocusName
 End Property
@@ -239,6 +251,20 @@ Public Function Dispatch( _
     End Select
     Dispatch = EndEffectLog(PreviousEffects)
 End Function
+
+' SetFocus from code. A Frame passes the focus to its active control, or to its first one.
+Private Sub mFormEvents_FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean)
+    Dim Target As String
+    EnsureInteractionIndex
+    Target = Control.Core.Name
+    If Control.Core.Kind = oxControlFrame Then
+        Target = Control.Core.ActiveChild
+        If Not CanHoldFocus(Target) Then Target = FirstShowTargetIn(Control.Children)
+    End If
+    If Not CanHoldFocus(Target) Then Exit Sub
+    Accepted = True
+    If Target <> mFocusName Then TransferFocusTo Target
+End Sub
 
 Private Sub PrepareShownControls(ByVal List As Controls)
     Dim I As Long, Control As IOxControl, ListControl As ListBox
@@ -1147,49 +1173,120 @@ Private Sub FocusFirstTab(ByVal Shift As Boolean)
     End If
 End Sub
 
-' Transfer focus to NewName, running the losing control's two-stage focus-out validation inline
-' (the synchronous equivalent of the oracle's validation fold-back). Returns True if the transfer
-' committed; False if the losing control's BeforeUpdate or Exit handler vetoed (focus stays).
-' Emits beforeupdate/afterupdate/exit on the losing control then enter on the gaining one -- the
-' exact oracle order -- because each On* raises its FM20 event before the matching Emit.
+' Transfer focus to NewName with the events that Excel 16.0.20625 raises (DNA Calc dc-3ir9d, f5-events):
+'
+' - Leaving a changed control asks its BeforeUpdate, then raises AfterUpdate, then asks Exit. A
+'   Cancel in BeforeUpdate or Exit keeps the focus: the result is then False.
+' - Leaving a Frame or MultiPage raises the container's Exit, not its inner control's. That control
+'   stays the container's active one, its update comes after the move, and it exits when the focus
+'   next comes into the container elsewhere.
+' - Entering raises Enter on each container on the way in, then on the control.
 Private Function TransferFocusTo(ByVal NewName As String) As Boolean
-    If Len(mFocusName) > 0 Then
-        Dim Losing As IOxControl
-        Set Losing = mForm.ControlByName(mFocusName)
+    Dim OldPath As Collection, NewPath As Collection
+    Dim Common As Long, I As Long
+    Dim Control As IOxControl, Losing As IOxControl, UpdateLater As Boolean
+    Set OldPath = FocusPath(mFocusName)
+    Set NewPath = FocusPath(NewName)
+    Do While Common < OldPath.Count And Common < NewPath.Count
+        If Not OldPath.Item(Common + 1) Is NewPath.Item(Common + 1) Then Exit Do
+        Common = Common + 1
+    Loop
 
-        ' Dirty controls fire the two-stage BeforeUpdate (can veto the commit) then AfterUpdate.
-        If Losing.IsDirty Then
-            Dim BeforeUpdateCancelled As Boolean
-            BeforeUpdateCancelled = Losing.OnBeforeUpdate()
-            Emit "beforeupdate:" & mFocusName
-            If BeforeUpdateCancelled Then
-                TransferFocusTo = False
-                Exit Function
-            End If
-            Losing.OnAfterUpdate
-            Emit "afterupdate:" & mFocusName
+    If OldPath.Count > Common Then
+        Set Losing = OldPath.Item(OldPath.Count)
+        Set Control = OldPath.Item(Common + 1)
+        If Control Is Losing Then
+            If Not UpdateControl(Losing) Then Exit Function
+        Else
+            UpdateLater = Losing.IsDirty
         End If
-
-        ' Exit can veto the focus change (the value, if dirty, was already committed above).
-        Dim ExitCancelled As Boolean
-        ExitCancelled = Losing.OnExit()
-        Emit "exit:" & mFocusName
-        If ExitCancelled Then
-            TransferFocusTo = False
-            Exit Function
-        End If
+        If ExitControl(Control) Then Exit Function
+        If Not Control Is Losing Then Losing.Core.FocusShown = False
     End If
 
     mFocusName = NewName
     mFocusClient = False
-    If Len(NewName) > 0 Then
-        Dim RoutedControl As IOxControl
-        Set RoutedControl = mForm.ControlByName(NewName)
-        RoutedControl.OnEnter
-        Emit "enter:" & NewName
+    If Common = NewPath.Count And Common > 0 Then SetFocusPart False
+    For I = Common + 1 To NewPath.Count
+        Set Control = NewPath.Item(I)
+        Control.Core.FocusShown = True
+        Control.OnEnter
+        Emit "enter:" & Control.Core.Name
+        If I < NewPath.Count Then ExitActiveChild Control, NewPath.Item(I + 1)
+    Next I
+    For I = 1 To NewPath.Count - 1
+        Set Control = NewPath.Item(I)
+        Set Losing = NewPath.Item(I + 1)
+        Control.Core.ActiveChild = Losing.Core.Name
+        ShowClientFocus Control
+    Next I
+    If UpdateLater Then
+        Set Losing = OldPath.Item(OldPath.Count)
+        UpdateControl Losing
     End If
     TransferFocusTo = True
 End Function
+
+' The Frames and MultiPages around the named control, outermost first, then the control itself.
+' Empty when there is none.
+Private Function FocusPath(ByVal Name As String) As Collection
+    Dim Path As Collection
+    Set Path = New Collection
+    If Len(Name) > 0 Then FindFocusPath mForm.Controls, Name, Path
+    Set FocusPath = Path
+End Function
+
+Private Function FindFocusPath(ByVal List As Controls, ByVal Name As String, ByVal Path As Collection) As Boolean
+    Dim I As Long, Control As IOxControl
+    For I = 1 To List.Count
+        Set Control = List.Item(I)
+        FindFocusPath = (Control.Core.Name = Name)
+        If Not FindFocusPath And Control.HasChildren Then
+            FindFocusPath = FindFocusPath(Control.Children, Name, Path)
+        End If
+        If FindFocusPath Then
+            If Control.Core.Kind = oxControlPage Then Exit Function
+            If Path.Count = 0 Then Path.Add Control Else Path.Add Control, , 1
+            Exit Function
+        End If
+    Next I
+End Function
+
+' BeforeUpdate and AfterUpdate of a changed control. False when BeforeUpdate cancelled.
+Private Function UpdateControl(ByVal Control As IOxControl) As Boolean
+    UpdateControl = True
+    If Not Control.IsDirty Then Exit Function
+    UpdateControl = Not Control.OnBeforeUpdate()
+    Emit "beforeupdate:" & Control.Core.Name
+    If Not UpdateControl Then Exit Function
+    Control.OnAfterUpdate
+    Emit "afterupdate:" & Control.Core.Name
+End Function
+
+' True when the Exit handler cancelled.
+Private Function ExitControl(ByVal Control As IOxControl) As Boolean
+    ExitControl = Control.OnExit()
+    Emit "exit:" & Control.Core.Name
+End Function
+
+' The focus came back into Container, to Entered: another control that was active there exits now.
+Private Sub ExitActiveChild(ByVal Container As IOxControl, ByVal Entered As IOxControl)
+    Dim Active As IOxControl
+    If Len(Container.Core.ActiveChild) = 0 Then Exit Sub
+    If Container.Core.ActiveChild = Entered.Core.Name Then Exit Sub
+    Set Active = mForm.ControlByName(Container.Core.ActiveChild)
+    If Active Is Nothing Then Exit Sub
+    If Active.HasChildren Then Exit Sub
+    ExitControl Active
+End Sub
+
+' With the focus inside a page, the MultiPage's tabs show no focus line.
+Private Sub ShowClientFocus(ByVal Control As IOxControl)
+    If Control.Core.Kind <> oxControlMultiPage Then Exit Sub
+    Dim Pages As MultiPage
+    Set Pages = Control
+    Pages.SetClientFocus True
+End Sub
 
 ' Pure-geometry hit-test over the form's controls (ports calcforms-core hit_test_control_tree):
 ' the visible+enabled control whose half-open bounds contain the point, highest z-order then
