@@ -84,6 +84,8 @@ pub enum FormInput<'a> {
     Text(&'a str),
     /// The text a paste will insert.
     Clipboard(&'a str),
+    /// The person moved the focus to this control without the mouse or a key.
+    Enter(&'a str),
     /// The window's own close button.
     Close,
 }
@@ -102,6 +104,7 @@ impl FormInput<'_> {
             FormInput::Key { kind, code, shift } => format!("key\t{kind}\t{code}\t{shift}"),
             FormInput::Text(text) => format!("char\t{text}"),
             FormInput::Clipboard(text) => format!("clipboard\t{text}"),
+            FormInput::Enter(name) => format!("enter\t{name}"),
             FormInput::Close => "close".into(),
         }
     }

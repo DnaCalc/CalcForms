@@ -278,6 +278,14 @@ Private Sub mFormEvents_FocusRequested(ByVal Control As IOxControl, ByRef Accept
     If Target <> mFocusName Then TransferFocusTo Target
 End Sub
 
+' The person moved the focus to a control without the mouse or a key, as a screen reader does.
+Public Sub EnterControl(ByVal Name As String)
+    EnsureInteractionIndex
+    If Name = mFocusName Or Not CanHoldFocus(Name) Then Exit Sub
+    TransferFocusTo Name
+    Repaint
+End Sub
+
 Private Sub PrepareShownControls(ByVal List As Controls)
     Dim I As Long, Control As IOxControl, ListControl As ListBox
     For I = 1 To List.Count
@@ -1124,7 +1132,7 @@ Public Function DispatchChar(ByVal Text As String) As String
         Emit "char:" & mFocusName
         Repaint
     ElseIf Len(Text) > 0 Then
-        mForm.OnKeyPress Asc(Left$(Text, 1))
+        mForm.OnKeyPress AscW(Left$(Text, 1))
     End If
     DispatchChar = EndEffectLog(PreviousEffects)
 End Function

@@ -201,6 +201,12 @@ fn text_that_is_copied_or_cut_reaches_the_host() {
             .unwrap();
         session.take_copied()
     };
+    // Letters outside the ANSI code page stay themselves.
+    for letter in ["\u{65e5}", "\u{44f}"] {
+        session.input(FormInput::Text(letter)).unwrap();
+    }
+    press(36, 1);
+    assert_eq!(press(88, 2).as_deref(), Some("\u{65e5}\u{44f}"));
     for letter in ["A", "d", "a"] {
         session.input(FormInput::Text(letter)).unwrap();
     }
@@ -211,4 +217,30 @@ fn text_that_is_copied_or_cut_reaches_the_host() {
     assert_eq!(press(67, 2).as_deref(), Some("Ada"));
     assert_eq!(press(88, 2).as_deref(), Some("Ada"));
     assert_eq!(press(88, 2), None, "the box is empty now");
+}
+
+#[test]
+fn assistive_technology_learns_where_controls_stand_and_can_enter_one() {
+    let form = order_entry(
+        "Public Function Ask() As String\nOrderEntryForm.Show\nAsk = \"\"\nEnd Function\n",
+    );
+    let session = FormSession::new(&form, Arc::new(StubShaper)).unwrap();
+    session.start("ModalEntry", "Ask").unwrap();
+    let first = session.focus().unwrap();
+    let list = || {
+        let rows = session.accessibility().unwrap();
+        calcforms_pal::accessibility::AccessibilitySnapshot::parse(&rows).unwrap()
+    };
+    let shown = list();
+    let other = shown
+        .nodes
+        .iter()
+        .find(|node| node.focusable && node.enabled && node.visible && node.name != first)
+        .unwrap();
+    assert!(other.place[2] > 0 && other.place[3] > 0, "{:?}", other.place);
+    session.input(FormInput::Enter(&other.name)).unwrap();
+    assert_eq!(session.focus().unwrap(), other.name);
+    assert!(list().by_name(&other.name).unwrap().focused);
+    session.input(FormInput::Enter("NoSuchControl")).unwrap();
+    assert_eq!(session.focus().unwrap(), other.name);
 }

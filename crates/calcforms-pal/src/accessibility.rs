@@ -125,6 +125,14 @@ pub struct AccessibilityNode {
     pub focusable: bool,
     pub tabstop: bool,
     pub control_count: i32,
+    #[serde(default)]
+    pub tab_index: i32,
+    /// The control's ControlTipText.
+    #[serde(default)]
+    pub tip: String,
+    /// Left, top, width and height on the form, in points.
+    #[serde(default)]
+    pub place: [i32; 4],
 }
 
 impl AccessibilityNode {
@@ -171,6 +179,9 @@ impl AccessibilityNode {
             focusable: parse_bool(&optional("focusable")),
             tabstop: parse_bool(&optional("tabstop")),
             control_count: parse_i32(&optional("control_count")),
+            tab_index: parse_i32(&optional("tab_index")),
+            tip: optional("tip"),
+            place: ["left", "top", "width", "height"].map(|side| parse_i32(&optional(side))),
         })
     }
 }

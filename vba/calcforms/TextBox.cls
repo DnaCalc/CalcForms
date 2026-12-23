@@ -883,10 +883,10 @@ Private Sub IOxControl_OnCharacterInput(ByVal Text As String)
     ' remap and inserts verbatim -- KeyPress is a single-character event.)
     If Len(Text) = 0 Then Exit Sub
     Dim Post As Integer
-    Post = PerformKeyPress(Asc(Left$(Text, 1)))
+    Post = PerformKeyPress(AscW(Left$(Text, 1)))
     If Post = 0 Then Exit Sub
     If Len(Text) = 1 Then
-        InsertText Chr$(Post)
+        InsertText ChrW$(Post)
     Else
         InsertText Text
     End If
@@ -1001,6 +1001,7 @@ End Property
 
 Private Property Get IOxControl_AccessibilityPatterns() As String
     IOxControl_AccessibilityPatterns = "text,value,selection"
+    If mMultiLine Then IOxControl_AccessibilityPatterns = "text,value,selection,multiline"
 End Property
 
 Private Property Get IOxControl_AccessibilityRowCount() As Long

@@ -72,7 +72,19 @@ Private Function ControlRow( _
         ";column_count=" & CStr(Control.AccessibilityColumnCount) & _
         ";focusable=" & BoolText(Control.Core.Focusable) & _
         ";tabstop=" & BoolText(Control.Core.TabStop) & _
-        ";caption=" & Encode(CaptionText(Control))
+        ";caption=" & Encode(CaptionText(Control)) & _
+        PlaceText(Control.Core) & _
+        ";tab_index=" & CStr(Control.Core.TabIndex) & _
+        ";tip=" & Encode(Control.Core.ControlTipText)
+End Function
+
+' Where the control stands on the form, in points: a host puts what stands for it there.
+Private Function PlaceText(ByVal Core As OxControlCore) As String
+    PlaceText = _
+        ";left=" & CStr(CLng(Core.PaintLeft)) & _
+        ";top=" & CStr(CLng(Core.PaintTop)) & _
+        ";width=" & CStr(CLng(Core.Width)) & _
+        ";height=" & CStr(CLng(Core.Height))
 End Function
 
 ' The words a person sees on the control. A text or list control shows its value instead.
@@ -93,26 +105,9 @@ Private Function BoolText(ByVal Value As Boolean) As String
 End Function
 
 Private Function Encode(ByVal Value As String) As String
-    Dim Out As String
-    Dim I As Long
-    Dim Ch As String
-
-    For I = 1 To Len(Value)
-        Ch = Mid$(Value, I, 1)
-        If Ch = "\" Then
-            Out = Out & "\\"
-        ElseIf Ch = ";" Then
-            Out = Out & "\;"
-        ElseIf Ch = "=" Then
-            Out = Out & "\="
-        ElseIf Ch = vbLf Then
-            Out = Out & "\n"
-        ElseIf Ch = vbCr Then
-            Out = Out & "\r"
-        Else
-            Out = Out & Ch
-        End If
-    Next I
-
-    Encode = Out
+    Encode = Replace(Value, "\", "\\")
+    Encode = Replace(Encode, ";", "\;")
+    Encode = Replace(Encode, "=", "\=")
+    Encode = Replace(Encode, vbLf, "\n")
+    Encode = Replace(Encode, vbCr, "\r")
 End Function

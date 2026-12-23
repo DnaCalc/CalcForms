@@ -241,7 +241,7 @@ Private Function IOxControl_OnKeyUp(ByVal KeyCode As Integer, ByVal Shift As Int
 End Function
 
 Private Sub IOxControl_OnCharacterInput(ByVal Text As String)
-    If Len(Text) > 0 Then PerformKeyPress Asc(Left$(Text, 1))
+    If Len(Text) > 0 Then PerformKeyPress AscW(Left$(Text, 1))
 End Sub
 
 Private Sub IOxControl_OnEnter()

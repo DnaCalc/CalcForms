@@ -376,10 +376,10 @@ End Function
 Private Sub IOxControl_OnCharacterInput(ByVal Text As String)
     If Len(Text) = 0 Then Exit Sub
     Dim KeyAscii As Integer
-    KeyAscii = Asc(Left$(Text, 1))
+    KeyAscii = AscW(Left$(Text, 1))
     KeyAscii = PerformKeyPress(KeyAscii)
     If KeyAscii = 0 Then Exit Sub
-    ApplyUserText mCore.DisplayText & Chr$(KeyAscii)
+    ApplyUserText mCore.DisplayText & ChrW$(KeyAscii)
 End Sub
 
 Private Sub IOxControl_OnEnter()

@@ -24,6 +24,10 @@ Public Function TakeCopied() As String
     TakeCopied = mInteraction.TakeCopied
 End Function
 
+Public Sub EnterControl(ByVal Name As String)
+    mInteraction.EnterControl Name
+End Sub
+
 Public Property Get ClipboardText() As String
     ClipboardText = mInteraction.ClipboardText
 End Property

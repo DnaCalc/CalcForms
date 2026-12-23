@@ -216,11 +216,14 @@ Private Sub CalcFormsHostWait()
     Loop
 End Sub
 
-' The window as the form's code left it. The host takes what Render drew at Changed.
+' The window as the form's code left it. The host takes what Render drew at Changed, and says
+' whether it wants the list of controls for assistive technology, which then differs too.
 Private Sub CalcFormsHostRefresh()
     CalcFormsHostForm.FollowCells
     CalcFormsHostRender
-    CalcFormsHostPump.Changed CalcFormsHostWindow, CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height)
+    If CBool(CalcFormsHostPump.Changed(CalcFormsHostWindow, CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height))) Then
+        CalcFormsHostPump.Described CalcFormsHostWindow, CalcFormsHostAccessibilitySnapshot
+    End If
 End Sub
 
 ' A modeless form between macros: it activates once, takes the input that came, and draws itself.
@@ -269,6 +272,8 @@ Private Sub CalcFormsHostTurn(ByVal Turn As String, ByVal Pump As Object)
             If Len(Copied) > 0 Then Pump.Copied Window, Copied
         Case "char"
             CalcFormsHostDispatchChar Mid$(Turn, 6)
+        Case "enter"
+            CalcFormsHostReducer.EnterControl Mid$(Turn, 7)
         Case "clipboard"
             CalcFormsHostSetClipboardText Mid$(Turn, 11)
         Case "close"
