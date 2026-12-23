@@ -299,82 +299,29 @@ Public Sub OxThemePaintToggleButton( _
     Surface.CloseNode
 End Sub
 
-' Where the text of a list's rows starts.
-Public Function OxThemeListTextLeft(ByVal Marks As Long) As Single
-    OxThemeListTextLeft = 8.25
-    If Marks > 0 Then OxThemeListTextLeft = 18
-End Function
-
 Public Sub OxThemePaintListBox( _
-        ByVal Core As OxControlCore, _
-        ByVal Surface As OxSceneBuilder, _
-        ByVal ListIndex As Long, _
-        ByVal Focused As Boolean, _
-        ByVal SelectedRowsCsv As String, _
-        ByVal RowCount As Long, ByVal RowHeight As Single, ByVal TopIndex As Long, ByVal ViewportHeight As Single, _
-        ByVal Columns As Long, ByVal Edges As Variant, ByVal Bar As OxScroller, ByVal Marks As Long)
-    ' Marks: 0 none, 1 option buttons, 2 check boxes. A row with a mark is not painted as selected.
+        ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, ByVal View As OxListView, ByVal ViewportHeight As Single, _
+        ByVal TopIndex As Long, ByVal SelectedCsv As String, ByVal ListIndex As Long, ByVal FocusRow As Long, _
+        ByVal FirstPart As Long, ByVal HeadPart As Long)
     Const Inset As Single = 1.5
-    Dim TextLeft As Single
-    TextLeft = OxThemeListTextLeft(Marks)
-
+    Dim RowsNode As Long, InnerHeight As Single
     Surface.OpenNode Core.NodeId, True, Core.PaintParentId, Core.ZOrder, _
         Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, Core.Visible
-
     OxThemePaintControlFrame Core, Surface
-    Bar.Paint Surface, Core.PaintLeft + Inset, Core.PaintTop + Inset
-
-    Dim RowsNode As Long
+    View.Bars.Paint Surface, Core.PaintLeft + Inset, Core.PaintTop + Inset
     RowsNode = Core.NodeId * 1000 + 903
     Surface.AddChild RowsNode
     Surface.CloseNode
 
-    If RowCount < 0 Then RowCount = 0
-    Dim I As Long
-    Dim SelY As Single, SelW As Single, Selected As Boolean, TextColor As Long
-    SelW = Core.Width - (Inset * 2) - Bar.RightMargin
-    If SelW < 0 Then SelW = 0
-    Dim InnerHeight As Single, TextW As Single
-    InnerHeight = ViewportHeight - (Inset * 2)
-    If InnerHeight > Core.Height - (Inset * 2) Then InnerHeight = Core.Height - (Inset * 2)
+    InnerHeight = ViewportHeight
+    If InnerHeight > Core.Height Then InnerHeight = Core.Height
+    InnerHeight = InnerHeight - Inset * 2 - View.Bars.BottomMargin
     If InnerHeight < 0 Then InnerHeight = 0
-    TextW = Core.Width - TextLeft - Inset - Bar.RightMargin
-    If TextW < 0 Then TextW = 0
     Surface.OpenNodeClipped RowsNode, True, Core.NodeId, 0, _
         Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, Core.Visible, _
-        Core.PaintLeft + Inset, Core.PaintTop + Inset, SelW, InnerHeight
-    If TopIndex < 0 Then TopIndex = 0
-    For I = TopIndex To RowCount - 1
-        SelY = Core.PaintTop + Inset + ((I - TopIndex) * RowHeight)
-        If SelY >= Core.PaintTop + Inset + InnerHeight Then Exit For
-        Selected = InStr(1, SelectedRowsCsv, "," & CStr(I) & ",", vbBinaryCompare) > 0 _
-            Or (Len(SelectedRowsCsv) = 0 And I = ListIndex)
-        TextColor = OxThemeResolveText(Core)
-        If Marks = 1 Then
-            PaintOptionGlyph Core, Surface, Core.PaintLeft + 3.75, SelY + (RowHeight - 9.75) / 2, Selected
-        ElseIf Marks = 2 Then
-            PaintCheckGlyph Core, Surface, Core.PaintLeft + 3.75, SelY + (RowHeight - 9.5) / 2, Selected
-        ElseIf Selected Then
-            Surface.FillRect Core.PaintLeft + Inset, SelY, SelW, RowHeight, _
-                OxThemeSelectionBackColor(), 255
-            TextColor = OxThemeSelectionTextColor()
-        End If
-        Dim RunId As String, Column As Long, CellW As Single
-        For Column = 0 To Columns - 1
-            RunId = Core.TextPartRunId(I * Columns + Column)
-            CellW = Edges(Column + 1) - Edges(Column)
-            If Column = Columns - 1 Or Edges(Column) + CellW > TextW Then CellW = TextW - Edges(Column)
-            If Len(RunId) > 0 And CellW > 0 Then
-                Surface.DrawText Core.PaintLeft + TextLeft + Edges(Column), SelY, CellW, _
-                    RowHeight, RunId, Core.AlignName, False, True, TextColor, 255, False, Not Core.Enabled
-            End If
-        Next Column
-    Next I
-    If Focused And Core.Enabled And ListIndex >= TopIndex Then
-        Surface.StrokeRect Core.PaintLeft + Inset, Core.PaintTop + Inset + (ListIndex - TopIndex) * RowHeight, SelW, RowHeight, _
-            OxThemeFocusAdornerColor(), 255, 1
-    End If
-
+        Core.PaintLeft + Inset, Core.PaintTop + Inset, View.Bars.ViewWidth, InnerHeight
+    View.Paint Surface, Core.PaintLeft + Inset, Core.PaintTop + Inset, InnerHeight, _
+        TopIndex, SelectedCsv, ListIndex, FocusRow, FirstPart, HeadPart
     Surface.CloseNode
 End Sub
 
@@ -416,38 +363,26 @@ End Sub
 
 ' The open list, over all other controls. The core's text part 1 + n holds cell n of the rows in view.
 Public Sub OxThemePaintDropList( _
-        ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, ByVal NodeId As Long, _
+        ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, ByVal View As OxListView, ByVal NodeId As Long, _
         ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single, _
-        ByVal TopRow As Long, ByVal Rows As Long, ByVal RowCount As Long, ByVal HotRow As Long, _
-        ByVal RowHeight As Single, ByVal Columns As Long, ByVal Edges As Variant, ByVal BarWidth As Single)
-    Dim Row As Long, Column As Long, CellW As Single, TextW As Single, RowY As Single, Color As Long
-    Surface.OpenNode NodeId, True, 0, 2000000000, X, Y, W, H, True
+        ByVal TopRow As Long, ByVal HotRow As Long, ByVal HeadPart As Long)
+    Const Inset As Single = 0.75
+    Surface.OpenNodeClipped NodeId, True, 0, 2000000000, X, Y, W, H, True, X, Y, W, H
     Surface.FillRect X, Y, W, H, OxThemeResolveFace(Core), 255
-    TextW = W - BarWidth - 7
-    For Row = 0 To Rows - 1
-        If TopRow + Row >= RowCount Then Exit For
-        RowY = Y + 0.75 + Row * RowHeight
-        Color = OxThemeResolveText(Core)
-        If TopRow + Row = HotRow Then
-            Surface.FillRect X + 0.75, RowY, W - BarWidth - 1.5, RowHeight, OxThemeSelectionBackColor(), 255
-            Color = OxThemeSelectionTextColor()
-        End If
-        For Column = 0 To Columns - 1
-            CellW = Edges(Column + 1) - Edges(Column)
-            If Column = Columns - 1 Or Edges(Column) + CellW > TextW Then CellW = TextW - Edges(Column)
-            If CellW > 0 Then
-                Surface.DrawText X + 5 + Edges(Column), RowY, CellW, RowHeight, Core.TextPartRunId(1 + Row * Columns + Column), _
-                    Core.AlignName, False, True, Color, 255, False, False
-            End If
-        Next Column
-    Next Row
-    If BarWidth > 0 Then
-        Surface.FillRect X + W - BarWidth, Y, BarWidth, H, OxThemeEdgeLight(), 255
-        Surface.FillRect X + W - BarWidth + 1.5, Y + 0.75 + (H - 1.5) * TopRow / RowCount, BarWidth - 3, _
-            (H - 1.5) * Rows / RowCount, OxThemeEdgeShadow(), 255
-    End If
+    View.Paint Surface, X + Inset, Y + Inset, H - Inset * 2 - View.Bars.BottomMargin, TopRow, "", HotRow, HotRow, 1, HeadPart
+    View.Bars.Paint Surface, X + Inset, Y + Inset
     Surface.StrokeRect X, Y, W, H, OxThemeBorderColor(), 255, 0.75
     Surface.CloseNode
+End Sub
+
+' The option button (1) or check box (2) before a list's row, in the middle of its place.
+Public Sub OxThemePaintListMark(ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
+        ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single, ByVal Mark As Long, ByVal Checked As Boolean)
+    If Mark = 1 Then
+        PaintOptionGlyph Core, Surface, X + (W - 9.75) / 2, Y + (H - 9.75) / 2, Checked
+    Else
+        PaintCheckGlyph Core, Surface, X + (W - 9.5) / 2, Y + (H - 9.5) / 2, Checked
+    End If
 End Sub
 
 Public Sub OxThemePaintTextRun( _

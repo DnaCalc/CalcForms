@@ -16,7 +16,8 @@ Public Event KeyUp(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
 Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean)
 
 ' The host's cells for RowSource and ControlSource. The handler sets Done when it could.
-Public Event ReadCells(ByVal Address As String, ByRef Value As Variant, ByRef Done As Boolean)
+' Heads asks for the row above the address instead, for column heads.
+Public Event ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant, ByRef Done As Boolean)
 Public Event WriteCells(ByVal Address As String, ByVal Value As Variant, ByRef Done As Boolean)
 Public Event Scroll(ByVal ActionX As fmScrollAction, ByVal ActionY As fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As ReturnSingle, ByVal ActualDy As ReturnSingle)
 
@@ -126,6 +127,7 @@ Private mInitialized As Boolean
 
 ' The ComboBox whose list is open. The list lies over all controls of the form.
 Private mOpenList As ComboBox
+Private mIsShown As Boolean
 
 Private Sub Class_Initialize()
     mZoom = 100
@@ -484,6 +486,24 @@ Private Sub PaintControls(ByVal List As Object, ByVal Builder As OxSceneBuilder)
     Next I
 End Sub
 
+' The form is on the screen, and so is each control that code adds from here on.
+Friend Sub PrepareShown()
+    mIsShown = True
+    PrepareShownControls mControls
+End Sub
+
+Private Sub PrepareShownControls(ByVal List As Controls)
+    Dim I As Long, Control As IOxControl, ListControl As ListBox
+    For I = 1 To List.Count
+        Set Control = List.Item(I)
+        If Control.Core.Kind = oxControlListBox Then
+            Set ListControl = Control
+            ListControl.PrepareFirstShow
+        End If
+        If Control.HasChildren Then PrepareShownControls Control.Children
+    Next I
+End Sub
+
 ' Re-render across the CalcForms.Surface boundary -- the Re-render the runtime invokes each
 ' frame (RENDERING_ARCHITECTURE.md §16). The form self-renders: it knows its own size, so
 ' it drives the crossing itself. First frame (no resident scene) is a full rebuild against
@@ -497,6 +517,7 @@ End Sub
 ' structural change (control Add/Remove or render-derived AutoSize root membership effects)
 ' forces a full rebuild so the root/form node's child list and the retained Scene agree.
 Public Sub Render(ByVal DpiX As Long, ByVal DpiY As Long)
+    If mIsShown Then PrepareShownControls mControls
     OxProfileMark "vba_render_start"
     Dim Surface As Object
     Set Surface = CreateObject("CalcForms.Surface")
@@ -717,9 +738,9 @@ Private Sub RecordInteractionInvalidated(ByVal Control As IOxControl)
     mInteractionRevision = mInteractionRevision + 1
 End Sub
 
-Private Function IOxControlHost_ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
+Private Function IOxControlHost_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant) As Boolean
     Dim Done As Boolean
-    RaiseEvent ReadCells(Address, Value, Done)
+    RaiseEvent ReadCells(Address, Heads, Value, Done)
     IOxControlHost_ReadCells = Done
 End Function
 

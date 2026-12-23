@@ -635,9 +635,13 @@ impl WorkbookForm {
 }
 
 /// The form's cells, through the workbook's own `Application`.
-const CELLS: &str = r#"Private Sub CalcFormsHostForm_ReadCells(ByVal Address As String, ByRef Value As Variant, ByRef Done As Boolean)
+const CELLS: &str = r#"Private Sub CalcFormsHostForm_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant, ByRef Done As Boolean)
     On Error Resume Next
-    Value = Application.Range(Address).Value
+    If Heads Then
+        Value = Application.Range(Address).Rows(1).Offset(-1, 0).Value
+    Else
+        Value = Application.Range(Address).Value
+    End If
     Done = (Err.Number = 0)
 End Sub
 Private Sub CalcFormsHostForm_WriteCells(ByVal Address As String, ByVal Value As Variant, ByRef Done As Boolean)

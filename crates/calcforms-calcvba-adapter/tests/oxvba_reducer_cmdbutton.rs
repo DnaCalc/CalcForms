@@ -103,6 +103,11 @@ fn prepare_session_with_surface(
             "vba/calcforms/OxScroller.cls",
         ),
         module_unit(
+            "OxListView",
+            ModuleKind::Class,
+            "vba/calcforms/OxListView.cls",
+        ),
+        module_unit(
             "ReturnBoolean",
             ModuleKind::Class,
             "vba/calcforms/ReturnBoolean.cls",

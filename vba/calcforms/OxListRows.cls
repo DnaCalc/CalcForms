@@ -6,6 +6,7 @@ Option Explicit
 Private mRows() As Variant ' each a String array of its cells
 Private mCount As Long
 Private mWidths As String
+Private mHeads As Variant
 ' AddItem's rows have ten columns to write to, whatever ColumnCount is (Excel 16.0).
 Private Const MAX_COLUMNS As Long = 10
 
@@ -30,6 +31,34 @@ Public Function Text(ByVal Row As Long, ByVal Column As Long) As String
     Dim Found As Variant
     Found = Cell(Row, Column)
     If Not IsNull(Found) Then Text = Found
+End Function
+
+' The column heads: the cells above a RowSource, or Empty.
+Public Function HeadText(ByVal Column As Long) As String
+    If Not IsArray(mHeads) Then
+        If Column = 0 Then HeadText = CellText(mHeads)
+    ElseIf LBound(mHeads, 2) + Column <= UBound(mHeads, 2) Then
+        HeadText = CellText(mHeads(LBound(mHeads, 1), LBound(mHeads, 2) + Column))
+    End If
+End Function
+
+' True when a head's text changed.
+Public Function TakeHeads(ByVal Value As Variant) As Boolean
+    Dim Before As String
+    Before = JoinedHeads()
+    mHeads = Value
+    TakeHeads = (JoinedHeads() <> Before)
+End Function
+
+Private Function JoinedHeads() As String
+    Dim Column As Long
+    If Not IsArray(mHeads) Then
+        JoinedHeads = HeadText(0)
+        Exit Function
+    End If
+    For Column = 0 To UBound(mHeads, 2) - LBound(mHeads, 2)
+        JoinedHeads = JoinedHeads & HeadText(Column) & vbLf
+    Next Column
 End Function
 
 ' The row whose cell in Column has this text, or -1.

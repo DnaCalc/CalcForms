@@ -47,6 +47,12 @@ const TEST_SHEET: &str = r#"Public Function Range(ByVal Address As String) As Te
 End Function
 "#;
 const TEST_RANGE: &str = r#"Public Address As String
+Public Function Rows(ByVal Index As Long) As TestRange
+    Set Rows = Me
+End Function
+Public Function Offset(ByVal Down As Long, ByVal Across As Long) As TestRange
+    Set Offset = Me
+End Function
 Public Property Get Value2() As Variant
     Dim Ends() As String, Rows() As Variant, First As Long, Row As Long
     If InStr(Address, ":") = 0 Then

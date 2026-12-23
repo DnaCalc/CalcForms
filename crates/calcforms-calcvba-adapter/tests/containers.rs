@@ -8,6 +8,8 @@ Private R As OxReducer
 Private WithEvents Low As CommandButton
 Private Log As String
 Private Halve As Boolean
+Private WithEvents Rows As ListBox
+Private WithEvents Pick As ComboBox
 
 Private Sub Low_Click()
     Log = Log & "low "
@@ -15,6 +17,30 @@ End Sub
 Private Sub F_Scroll(ByVal ActionX As fmScrollAction, ByVal ActionY As fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As ReturnSingle, ByVal ActualDy As ReturnSingle)
     Log = Log & "scroll" & ActionX & "," & ActionY & ":" & RequestDx & "," & RequestDy & " "
     If Halve Then ActualDy.Value = RequestDy / 2
+End Sub
+
+Private Sub Rows_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Log = Log & "down "
+End Sub
+Private Sub Rows_Change()
+    Log = Log & "change "
+End Sub
+Private Sub Rows_Click()
+    Log = Log & "click "
+End Sub
+Private Sub Pick_Click()
+    Log = Log & "pick" & Pick.Text & " "
+End Sub
+Private Sub F_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant, ByRef Done As Boolean)
+    Dim Cells(1 To 5, 1 To 2) As Variant, Above(1 To 1, 1 To 2) As Variant, I As Long
+    Above(1, 1) = "Head one"
+    Above(1, 2) = "Head two"
+    For I = 1 To 5
+        Cells(I, 1) = "a" & (I + 1)
+        Cells(I, 2) = "b" & (I + 1)
+    Next I
+    If Heads Then Value = Above Else Value = Cells
+    Done = True
 End Sub
 
 Private Sub CalcFormsHostBuild()
@@ -220,6 +246,79 @@ Public Function ListBar() As String
     ClickAt 6, 5
     ClickAt 30, 15
     ListBar = ListBar & Box.Selected(0) & Box.Selected(1) & Box.Selected(2)
+End Function
+
+Private Sub NewRows(ByVal Count As Long)
+    Dim I As Long
+    If Not Rows Is Nothing Then F.Controls.Remove "Rows"
+    Set Rows = F.Controls.Add("Forms.ListBox.1", "Rows")
+    Rows.Move 0, 0, 100, 72
+    Rows.Core.FontSize = 8.25
+    For I = 1 To Count
+        Rows.AddItem "Row " & I
+    Next I
+End Sub
+
+' Excel 16.0.20625's heights and rows; the head and the marks' column are no rows of the list.
+Public Function ListHeads() As String
+    F.Height = 200
+    NewRows 30
+    F.Render 96, 96
+    Rows.ListStyle = 1
+    ListHeads = Rows.Height & " "
+    Rows.TopIndex = 99
+    ListHeads = ListHeads & Rows.TopIndex & " "
+    NewRows 0
+    Rows.ColumnCount = 2
+    Rows.ColumnWidths = "40;40"
+    Rows.RowSource = "Sheet1!A2:B6"
+    F.Render 96, 96
+    Rows.ColumnHeads = True
+    F.Render 96, 96
+    ListHeads = ListHeads & Rows.Height & " " & Rows.ListCount & Rows.TopIndex & Rows.Core.MeasureText(10) & " "
+    Log = ""
+    ClickAt 20, 5
+    ClickAt 20, 15
+    ListHeads = ListHeads & Rows.ListIndex & " "
+    Rows.ListStyle = 1
+    F.Render 96, 96
+    ClickAt 5, 30
+    ListHeads = ListHeads & Rows.Height & " " & Rows.ListIndex & " " & Log & "| "
+    NewRows 30
+    Rows.ColumnCount = 3
+    F.Render 96, 96
+    Rows.ColumnWidths = "80;80;80"
+    F.Render 96, 96
+    ListHeads = ListHeads & Rows.Height & " "
+    Log = ""
+    ClickAt 80, 68
+    ListHeads = ListHeads & "[" & Log & "]" & Rows.TopIndex & " "
+    Rows.TopIndex = 99
+    ListHeads = ListHeads & Rows.TopIndex
+End Function
+
+' The opened list of a ComboBox with heads, marks and a bar along its bottom.
+Public Function PickHeads() As String
+    F.Height = 200
+    Set Pick = F.Controls.Add("Forms.ComboBox.1", "Pick")
+    Pick.Move 0, 0, 100, 18
+    Pick.Core.FontSize = 8.25
+    Pick.ColumnCount = 2
+    Pick.RowSource = "Sheet1!A2:B6"
+    Pick.ColumnHeads = True
+    F.Render 96, 96
+    ClickAt 95, 9
+    ' Head 18.75 to 28.5, rows of 9.75, the bar from 77.25 to 90.
+    ClickAt 20, 23
+    ClickAt 80, 85
+    PickHeads = Log & Pick.DropDownOpen & " "
+    ClickAt 20, 45
+    PickHeads = PickHeads & Log & Pick.DropDownOpen & " "
+    Pick.ListStyle = 1
+    F.Render 96, 96
+    ClickAt 95, 9
+    ClickAt 6, 35
+    PickHeads = PickHeads & Pick.ListStyle & Log
 End Function
 
 ' A click at the start of the box's first line in view tells which line that is.
@@ -438,5 +537,21 @@ fn a_list_scrolls_by_its_bar() {
     assert_eq!(
         run_class(FORM.into(), "ScrollForm", "ListBar"),
         "1 2 23 -1 23 TrueTrueFalse"
+    );
+}
+
+#[test]
+fn lists_have_excels_heights_with_marks_heads_and_a_bottom_bar() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "ListHeads"),
+        "66.75 25 71.25 50Head one 0 76.5 1 down down change click down change click | 74.25 []0 24"
+    );
+}
+
+#[test]
+fn an_opened_combo_box_has_heads_marks_and_a_bottom_bar() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "PickHeads"),
+        "True picka3 False 1picka3 picka2 "
     );
 }

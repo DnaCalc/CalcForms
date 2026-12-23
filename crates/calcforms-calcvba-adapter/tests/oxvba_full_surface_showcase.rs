@@ -85,6 +85,11 @@ fn build_session() -> (ProjectRuntimeSession, Arc<SurfaceFactory>) {
             "vba/calcforms/OxScroller.cls",
         ),
         module_unit(
+            "OxListView",
+            ModuleKind::Class,
+            "vba/calcforms/OxListView.cls",
+        ),
+        module_unit(
             "ReturnBoolean",
             ModuleKind::Class,
             "vba/calcforms/ReturnBoolean.cls",

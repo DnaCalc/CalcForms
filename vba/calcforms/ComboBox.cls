@@ -34,7 +34,7 @@ Private Const OX_KEY_PAGE_DOWN As Integer = 34
 Private Const OX_KEY_END As Integer = 35
 Private Const OX_KEY_HOME As Integer = 36
 Private Const BUTTON_WIDTH As Single = 14.5
-Private Const LIST_BAR_WIDTH As Single = 9
+Private Const LIST_INSET As Single = 0.75
 
 Private mCore As OxControlCore
 Private mRows As OxListRows
@@ -56,14 +56,12 @@ Private mEnterFieldBehavior As Long
 ' The open list, from the control's own corner, and its rows in view.
 Private mListTop As Single
 Private mListHeight As Single
-Private mRowHeight As Single
+Private mView As OxListView
 Private mTopRow As Long
 Private mViewRows As Long
 Private mHotRow As Long
 
 ' Kept for code that reads them back; they change nothing yet.
-Private mColumnHeads As Boolean
-Private mListStyle As Long
 Private mMatchRequired As Boolean
 Private mIMEMode As Long
 Private mAutoTab As Boolean
@@ -93,8 +91,8 @@ Private Sub Class_Initialize()
     mDropDownOpen = False
     mFocused = False
     mEditDirty = False
-    mColumnHeads = False
-    mListStyle = 0
+    Set mView = New OxListView
+    mView.Attach mCore, mRows
     mMatchRequired = False
     mIMEMode = 0
     mAutoTab = False
@@ -229,6 +227,8 @@ End Property
 Public Property Let ColumnCount(ByVal Value As Long)
     If Value < 1 Then Value = 1
     mColumnCount = Value
+    mView.Columns = Value
+    mCore.MarkDirty
 End Property
 
 Public Property Get BoundColumn() As Long
@@ -384,6 +384,7 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mView.Release() Then Exit Sub
     If mDropDownOpen And ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then
         If RowAt(X, Y) >= 0 Then PickRow RowAt(X, Y)
         Exit Sub
@@ -393,6 +394,7 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     Dim Row As Long, Editor As IOxControl
+    If mView.Drag(X - LIST_INSET, Y - mListTop - LIST_INSET, mTopRow) Then Exit Sub
     If mDropDownOpen And ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then
         Row = RowAt(X, Y)
         If Row < 0 Or Row = mHotRow Then Exit Sub
@@ -411,6 +413,11 @@ End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
     Dim Cancel As ReturnBoolean
+    ' The second of two quick presses on the open list is one more press.
+    If mDropDownOpen And ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then
+        PressList X, Y
+        Exit Function
+    End If
     Set Cancel = New ReturnBoolean
     RaiseEvent DblClick(Cancel)
     IOxControl_OnDblClick = Cancel.Value
@@ -575,21 +582,20 @@ Public Sub PrepareText(ByVal FormHeight As Single)
         mCore.DropTextParts
         Exit Sub
     End If
-    mRowHeight = mCore.FontSize * 1.25 + 1
     mViewRows = mRows.Count
     If mViewRows > mListRows Then mViewRows = mListRows
     If mViewRows < 1 Then mViewRows = 1
     Above = mCore.PaintTop
     Below = FormHeight - Above - mCore.Height
-    mListHeight = mViewRows * mRowHeight + 1.5
+    mListHeight = HeightOfRows()
     mListTop = mCore.Height
     If mListHeight > Below Then
         If Above > Below Then Below = Above
         mListTop = 0
         If mListHeight > Below Then
-            mViewRows = Int((Below - 1.5) / mRowHeight)
+            mViewRows = Int((Below - HeightOfRows()) / mView.RowHeight() + mViewRows)
             If mViewRows < 1 Then mViewRows = 1
-            mListHeight = mViewRows * mRowHeight + 1.5
+            mListHeight = HeightOfRows()
         End If
         mListTop = -mListHeight
         If Above < Below Then mListTop = mCore.Height
@@ -603,22 +609,37 @@ Public Sub PrepareText(ByVal FormHeight As Single)
             Parts.Add mRows.Text(Row, Column)
         Next Column
     Next Row
+    If mView.Heads Then
+        For Column = 0 To mColumnCount - 1
+            Parts.Add mRows.HeadText(Column)
+        Next Column
+    End If
     mCore.SetTextParts Parts
 End Sub
 
+' The open list's height with mViewRows rows.
+Private Function HeightOfRows() As Single
+    HeightOfRows = mViewRows * mView.RowHeight() + mView.HeadHeight() + LIST_INSET * 2
+    If mView.BottomBar(ListClientWidth(), mRows.Count > mViewRows) Then HeightOfRows = HeightOfRows + 12.75
+End Function
+
+Private Function ListClientWidth() As Single
+    ListClientWidth = OpenWidth() - LIST_INSET * 2
+End Function
+
+Private Sub PlaceView()
+    mView.Place ListClientWidth(), mListHeight - LIST_INSET * 2, mViewRows, mTopRow
+End Sub
+
 Public Sub PaintList(ByVal Surface As OxSceneBuilder, ByVal FormWidth As Single, ByVal FormHeight As Single)
-    OxThemePaintDropList mCore, Surface, ListNodeId, mCore.PaintLeft, mCore.PaintTop + mListTop, OpenWidth(), mListHeight, _
-        mTopRow, mViewRows, mRows.Count, mHotRow, mRowHeight, mColumnCount, _
-        mRows.ColumnEdges(mColumnCount, OpenWidth() - BarWidth() - 7), BarWidth()
+    PlaceView
+    OxThemePaintDropList mCore, Surface, mView, ListNodeId, mCore.PaintLeft, mCore.PaintTop + mListTop, OpenWidth(), mListHeight, _
+        mTopRow, mHotRow, 1 + mViewRows * mColumnCount
 End Sub
 
 Private Function OpenWidth() As Single
     OpenWidth = mListWidth
     If OpenWidth <= 0 Then OpenWidth = mCore.Width
-End Function
-
-Private Function BarWidth() As Single
-    If mRows.Count > mViewRows Then BarWidth = LIST_BAR_WIDTH
 End Function
 
 ' Whether a point of the form lies on the open list.
@@ -630,25 +651,15 @@ Public Function ListHolds(ByVal X As Single, ByVal Y As Single) As Boolean
 End Function
 
 Private Function RowAt(ByVal X As Single, ByVal Y As Single) As Long
-    RowAt = -1
-    If X >= OpenWidth() - BarWidth() Then Exit Function
-    RowAt = mTopRow + Int((Y - mListTop - 0.75) / mRowHeight)
-    If RowAt < mTopRow Then RowAt = mTopRow
+    PlaceView
+    RowAt = mView.RowAt(X - LIST_INSET, Y - mListTop - LIST_INSET, mTopRow)
     If RowAt >= mTopRow + mViewRows Then RowAt = mTopRow + mViewRows - 1
-    If RowAt >= mRows.Count Then RowAt = -1
 End Function
 
-' A press on the bar moves the list by its height, up or down from the thumb.
 Private Sub PressList(ByVal X As Single, ByVal Y As Single)
-    If RowAt(X, Y) >= 0 Then
-        mHotRow = RowAt(X, Y)
-    ElseIf BarWidth() > 0 Then
-        If (Y - mListTop) / mListHeight * mRows.Count < mTopRow + mViewRows / 2 Then
-            mTopRow = mTopRow - mViewRows
-        Else
-            mTopRow = mTopRow + mViewRows
-        End If
-    End If
+    PlaceView
+    If mView.Press(X - LIST_INSET, Y - mListTop - LIST_INSET, mTopRow) Then Exit Sub
+    If RowAt(X, Y) >= 0 Then mHotRow = RowAt(X, Y)
     mCore.MarkDirty
 End Sub
 
@@ -1000,10 +1011,12 @@ Public Property Let ControlSource(ByVal Value As String)
 End Property
 
 Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
+    Dim NewHeads As Boolean
+    If mView.Heads Then NewHeads = mRows.TakeHeads(mCore.HeadCells())
     If IsEmpty(Value) Then
         mRows.Clear
         mListIndex = -1
-    ElseIf Not mRows.AssignRange(Value) Then
+    ElseIf Not mRows.AssignRange(Value) And Not NewHeads Then
         Exit Sub
     End If
     If mListIndex >= mRows.Count Then mListIndex = -1
@@ -1132,17 +1145,21 @@ End Property
 
 ' --- Kept, without an effect yet ---
 Public Property Get ColumnHeads() As Boolean
-    ColumnHeads = mColumnHeads
+    ColumnHeads = mView.Heads
 End Property
 Public Property Let ColumnHeads(ByVal Value As Boolean)
-    mColumnHeads = Value
+    mView.Heads = Value
+    If Value Then mRows.TakeHeads mCore.HeadCells()
+    mCore.MarkDirty
 End Property
 
 Public Property Get ListStyle() As Long
-    ListStyle = mListStyle
+    ListStyle = mView.Marks
 End Property
 Public Property Let ListStyle(ByVal Value As Long)
-    mListStyle = Value
+    If Value < 0 Or Value > 1 Then Err.Raise 380, "CalcForms", "Could not set the ListStyle property. Invalid property value."
+    mView.Marks = Value
+    mCore.MarkDirty
 End Property
 
 Public Property Get MatchRequired() As Boolean

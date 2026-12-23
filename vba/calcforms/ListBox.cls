@@ -57,12 +57,13 @@ Private mFocused As Boolean
 Private mRowPicked As Boolean
 Private mEditDirty As Boolean
 
-' Kept for code that reads them back; they change nothing yet.
-Private mColumnHeads As Boolean
 Private mListStyle As Long
-' The bar at the right, there when not all rows are in view.
-Private mScroller As OxScroller
+Private mView As OxListView
 Private mPressOnBar As Boolean
+' ListStyle or ColumnHeads was set before the first Show, which then snaps the height.
+Private mRestyled As Boolean
+
+' Kept for code that reads them back; they change nothing yet.
 Private mMatchEntry As Long
 Private mIMEMode As Long
 
@@ -91,11 +92,9 @@ Private Sub Class_Initialize()
     mAnchorIndex = -1
     mFocused = False
     mEditDirty = False
-    mColumnHeads = False
     mListStyle = fmListStylePlain
-    Set mScroller = New OxScroller
-    mScroller.Bars = 2
-    mScroller.Keep = 0
+    Set mView = New OxListView
+    mView.Attach mCore, mRows
     mMatchEntry = 0
     mIMEMode = 0
 End Sub
@@ -110,40 +109,27 @@ Public Property Get Core() As OxControlCore
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    Dim ViewportHeight As Single
-    ViewportHeight = EffectiveViewportHeight()
-    PlaceBar
-    OxThemePaintListBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mSelectedCsv, mRows.Count, RowHeight(), mTopIndex, ViewportHeight, mColumnCount, mRows.ColumnEdges(mColumnCount, mCore.Width - OxThemeListTextLeft(Marks()) - ROW_INSET), mScroller, Marks()
+    Dim FocusRow As Long, First As Long, High As Single
+    High = EffectiveViewportHeight()
+    PlaceView
+    FocusRow = -1
+    If mFocused And mCore.FocusShown And mCore.Enabled Then FocusRow = IIf(mListIndex < 0, 0, mListIndex)
+    If mTopIndex > 0 Then First = mTopIndex
+    OxThemePaintListBox mCore, Surface, mView, High, mTopIndex, mSelectedCsv, mListIndex, FocusRow, _
+        First * mColumnCount, mRows.Count * mColumnCount
 End Sub
 
-Private Function Marks() As Long
-    If mListStyle <> fmListStyleOption Then Exit Function
-    Marks = IIf(mMultiSelect = fmMultiSelectSingle, 1, 2)
+Private Sub PlaceView()
+    mView.Place ClientWidth(), mCore.Height - 2 * ROW_INSET, mRows.Count - MaximumTopIndex(), mTopIndex
+End Sub
+
+Private Function ClientWidth() As Single
+    ClientWidth = mCore.Width - 2 * ROW_INSET
 End Function
 
-' The bar for the rows as they are now. It counts in points, the list in rows.
-Private Sub PlaceBar()
-    Dim Rows As Long
-    Rows = mRows.Count - MaximumTopIndex()
-    mScroller.Place mCore.Width - 2 * ROW_INSET, mCore.Height - 2 * ROW_INSET
-    mScroller.ContentHeight = 0
-    If mRows.Count = 0 Or MaximumTopIndex() <= 0 Then Exit Sub
-    ' As many rows as the list shows fill the view.
-    mScroller.LineStep = mScroller.ViewHeight / Rows
-    mScroller.ContentHeight = mRows.Count * mScroller.ViewHeight / Rows
-    mScroller.MoveBy 0, mTopIndex * mScroller.ViewHeight / Rows - mScroller.Top
-End Sub
-
-Private Sub DoScroll()
-    Dim RowPoints As Single, Row As Long
-    RowPoints = mScroller.ViewHeight / (mRows.Count - MaximumTopIndex())
-    Row = CLng((mScroller.Top + mScroller.PossibleY) / RowPoints)
-    ' A part of the bar that moves less than half a row still moves.
-    If Row = mTopIndex And Not mScroller.Dragging Then Row = Row + Sgn(mScroller.RequestY)
-    mTopIndex = Row
-    ClampTopIndex
-    mScroller.MoveBy 0, mTopIndex * RowPoints - mScroller.Top
-    mCore.MarkDirty
+Private Sub SetMarks()
+    mView.Marks = 0
+    If mListStyle = fmListStyleOption Then mView.Marks = IIf(mMultiSelect = fmMultiSelectSingle, 1, 2)
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -228,15 +214,47 @@ Friend Sub PrepareFirstShow()
     If mHasLayoutHeight Then mCore.Height = mLayoutHeight
     mViewportHeight = mCore.Height
     mViewportSourceHeight = mCore.Height
-    If mIntegralHeight Then mViewportHeight = IntegralViewportHeight(mViewportHeight)
+    If mIntegralHeight Then
+        If mRestyled Or HasBottomBar(ZoomDpi()) Then SnapToStyle
+        mViewportHeight = IntegralViewportHeight(mViewportHeight)
+    End If
     ClampTopIndex
     mCore.MarkDirty
 End Sub
 
+' ListStyle, ColumnHeads and a bar along the bottom change what one row or all rows take. The height
+' goes to the nearest one with whole rows (Excel 16.0.20625: 72 gives 71.25 plain and with heads, 66.75
+' with marks, then 76.5 with both, 74.25 with the bar).
+Private Sub Restyled()
+    mRestyled = True
+    If mHasShown And mIntegralHeight Then SnapToStyle
+    ClampTopIndex
+    mCore.MarkDirty
+End Sub
+
+Private Sub SnapToStyle()
+    Dim Dpi As Single, Fixed As Long, Rows As Long, RowPx As Long, Snapped As Single
+    Dpi = ZoomDpi()
+    RowPx = mView.RowPixels(Dpi)
+    Fixed = FixedPixels(mCore.BorderStyle, Dpi)
+    Rows = Int((mCore.Height * Dpi / 72 - Fixed) / RowPx + 0.5)
+    If Rows < 1 Then Rows = 1
+    Snapped = (Fixed + Rows * RowPx) * 72 / Dpi
+    mCore.Height = Snapped
+    If mHasLayoutHeight Then
+        mLayoutHeight = Snapped
+        mLayoutDpi = Dpi
+    End If
+    mViewportHeight = Snapped
+    mViewportSourceHeight = Snapped
+End Sub
+
 Private Function IntegralViewportHeight(ByVal Value As Single) As Single
+    Dim Fixed As Single
     IntegralViewportHeight = Value
-    If Value > ROW_INSET * 2 Then
-        IntegralViewportHeight = ROW_INSET * 2 + Int((Value - ROW_INSET * 2) / RowHeight()) * RowHeight()
+    Fixed = ROW_INSET * 2 + mView.ExtraPixels(ZoomDpi(), ClientWidth(), HasOverflow(ZoomDpi())) * 72! / ZoomDpi()
+    If Value > Fixed Then
+        IntegralViewportHeight = Fixed + Int((Value - Fixed) / mView.RowHeight() + 0.001) * mView.RowHeight()
     End If
 End Function
 
@@ -289,6 +307,7 @@ Public Property Let MultiSelect(ByVal Value As fmMultiSelect)
     If Value < fmMultiSelectSingle Or Value > fmMultiSelectExtended Then Value = fmMultiSelectSingle
     If mMultiSelect <> Value Then
         mMultiSelect = Value
+        SetMarks
         If mMultiSelect = fmMultiSelectSingle Then
             SelectOnly mListIndex
         End If
@@ -303,6 +322,7 @@ Public Property Let ColumnCount(ByVal Value As Long)
     If Value < 1 Then Value = 1
     If mColumnCount <> Value Then
         mColumnCount = Value
+        mView.Columns = Value
         If mBoundColumn > mColumnCount Then mBoundColumn = mColumnCount
         RowsChanged
     End If
@@ -474,36 +494,27 @@ End Function
 
 ' --- IOxControl reducer input surface ---
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    PlaceView
     mPressOnBar = False
-    PlaceBar
-    If Button = 1 And mScroller.Holds(X - ROW_INSET, Y - ROW_INSET) Then
-        mPressOnBar = True
-        If mScroller.AskPress(X - ROW_INSET, Y - ROW_INSET) Then DoScroll
-        Exit Sub
-    End If
+    If Button = 1 Then mPressOnBar = mView.Press(X - ROW_INSET, Y - ROW_INSET, mTopIndex)
+    If mPressOnBar Then Exit Sub
     PerformMouseDown Button, Shift, X, Y
-    If Button = 1 Then SelectRowAt Y, Shift
+    If Button = 1 Then SelectRowAt X, Y, Shift
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If mPressOnBar Then
-        mScroller.Release
-        Exit Sub
-    End If
+    If mView.Release() Then Exit Sub
     PerformMouseUp Button, Shift, X, Y
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If mScroller.Dragging Then
-        If mScroller.AskDrag(X - ROW_INSET, Y - ROW_INSET) Then DoScroll
-        Exit Sub
-    End If
+    If mView.Drag(X - ROW_INSET, Y - ROW_INSET, mTopIndex) Then Exit Sub
     RaiseEvent MouseMove(Button, Shift, X, Y)
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
     ' The second of two quick presses on the bar is one more press.
-    If mScroller.Holds(X - ROW_INSET, Y - ROW_INSET) Then
+    If mView.Bars.Holds(X - ROW_INSET, Y - ROW_INSET) Then
         IOxControl_OnMouseDown 1, 0, X, Y
         Exit Function
     End If
@@ -760,9 +771,9 @@ Private Sub SnapToWholeRows(ByVal BorderChange As Boolean, ByVal PreviousBorder 
         Written = True
     End If
     If BorderChange Then Dpi = 96 Else Dpi = ZoomDpi()
-    RowPx = RowPixels(Dpi)
-    ChromePx = ChromePixels(mCore.BorderStyle, Dpi)
-    If BorderChange Then AvailablePx = ChromePixels(PreviousBorder, Dpi) Else AvailablePx = ChromePx
+    RowPx = mView.RowPixels(Dpi)
+    ChromePx = FixedPixels(mCore.BorderStyle, Dpi)
+    If BorderChange Then AvailablePx = FixedPixels(PreviousBorder, Dpi) Else AvailablePx = ChromePx
     Rows = (Source * Dpi / 72 - AvailablePx) / RowPx
     If Written Then
         Whole = -Int(-(Rows - 0.000001)) - 1
@@ -785,18 +796,6 @@ Private Function ZoomDpi() As Single
     ZoomDpi = 96! * mCore.HostZoom() / 100!
 End Function
 
-' Row height in device pixels: the font's em in whole pixels (truncated) times the family's
-' line-height ratio, rounded. Tahoma 8.25 gives 13px at 100% and 19px at 150%, Tahoma 10 gives 16px;
-' Arial 12 gives 18px and 27px. Tahoma and Arial are the families measured; any other family uses
-' the Tahoma ratio.
-Private Function RowPixels(ByVal Dpi As Single) As Long
-    Dim Em As Long, Ratio As Single
-    Em = Int(mCore.FontSize * Dpi / 72 + 0.0001)
-    If LCase(mCore.FontName) = "arial" Then Ratio = 1.117 Else Ratio = 1.207
-    RowPixels = Int(Em * Ratio + 0.5)
-    If RowPixels < 1 Then RowPixels = 1
-End Function
-
 ' Border thickness in device pixels, both sides together: a single-line border is 2px at any dpi, the
 ' default sunken edge is 4px at 96 dpi and scales with the dpi.
 Private Function ChromePixels(ByVal Style As fmBorderStyle, ByVal Dpi As Single) As Long
@@ -807,16 +806,27 @@ Private Function ChromePixels(ByVal Style As fmBorderStyle, ByVal Dpi As Single)
     End If
 End Function
 
-Private Function RowHeight() As Single
-    ' Owned Tahoma 8.25: selected row measures 13px/19px solid blue at 100%/150%.
-    RowHeight = RowPixels(ZoomDpi()) * 72! / ZoomDpi()
+' What the rows don't have of the height: the border, the heads and the bar along the bottom.
+Private Function FixedPixels(ByVal Style As fmBorderStyle, ByVal Dpi As Single) As Long
+    FixedPixels = ChromePixels(Style, Dpi) + mView.ExtraPixels(Dpi, ClientWidth(), HasOverflow(Dpi))
 End Function
 
-Private Sub SelectRowAt(ByVal Y As Single, ByVal Shift As Integer)
+' Whether there are more rows than fit without a bar along the bottom.
+Private Function HasOverflow(ByVal Dpi As Single) As Boolean
+    Dim Room As Single
+    Room = mCore.Height * Dpi / 72 - ChromePixels(mCore.BorderStyle, Dpi) - mView.ExtraPixels(Dpi, 100000, False)
+    HasOverflow = mRows.Count * mView.RowPixels(Dpi) > Room + 0.5
+End Function
+
+Private Function HasBottomBar(ByVal Dpi As Single) As Boolean
+    HasBottomBar = mView.BottomBar(ClientWidth(), HasOverflow(Dpi))
+End Function
+
+Private Sub SelectRowAt(ByVal X As Single, ByVal Y As Single, ByVal Shift As Integer)
     Dim Row As Long
-    If Y < ROW_INSET Or Y >= EffectiveViewportHeight() - ROW_INSET Then Exit Sub
-    Row = mTopIndex + CLng(Int((Y - ROW_INSET) / RowHeight()))
-    If Row >= 0 And Row < mRows.Count Then SelectIndexFromUser Row, Shift
+    If Y >= EffectiveViewportHeight() - ROW_INSET Then Exit Sub
+    Row = mView.RowAt(X - ROW_INSET, Y - ROW_INSET, mTopIndex)
+    If Row >= 0 Then SelectIndexFromUser Row, Shift
 End Sub
 
 ' Full rows determine keyboard travel; a partially visible last row still limits
@@ -839,8 +849,8 @@ Private Function VisibleRows(ByVal IncludePartial As Boolean) As Long
     Else
         Dpi = ZoomDpi()
     End If
-    RowPoints = RowPixels(Dpi) * 72! / Dpi
-    ChromePoints = ChromePixels(mCore.BorderStyle, Dpi) * 72! / Dpi
+    RowPoints = mView.RowPixels(Dpi) * 72! / Dpi
+    ChromePoints = FixedPixels(mCore.BorderStyle, Dpi) * 72! / Dpi
     If mHasLayoutHeight Then
         Rows = (mLayoutHeight - ChromePoints) / RowPoints
         VisibleRows = CLng(Int(Rows + 0.5))
@@ -966,6 +976,11 @@ Private Sub RowsChanged()
             Parts.Add mRows.Text(I, Column)
         Next Column
     Next I
+    If mView.Heads Then
+        For Column = 0 To mColumnCount - 1
+            Parts.Add mRows.HeadText(Column)
+        Next Column
+    End If
     mCore.SetTextParts Parts
     If mListIndex >= mRows.Count Then mListIndex = -1
     TrimSelectedToCount
@@ -1205,10 +1220,12 @@ Public Property Let ControlSource(ByVal Value As String)
 End Property
 
 Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
+    Dim NewHeads As Boolean
+    If mView.Heads Then NewHeads = mRows.TakeHeads(mCore.HeadCells())
     If IsEmpty(Value) Then
         mRows.Clear
         mListIndex = -1
-    ElseIf Not mRows.AssignRange(Value) Then
+    ElseIf Not mRows.AssignRange(Value) And Not NewHeads Then
         Exit Sub
     End If
     If mListIndex >= mRows.Count Then mListIndex = -1
@@ -1323,12 +1340,14 @@ Public Property Let MousePointer(ByVal Value As Long)
     mCore.MousePointer = Value
 End Property
 
-' --- Kept, without an effect yet ---
 Public Property Get ColumnHeads() As Boolean
-    ColumnHeads = mColumnHeads
+    ColumnHeads = mView.Heads
 End Property
 Public Property Let ColumnHeads(ByVal Value As Boolean)
-    mColumnHeads = Value
+    mView.Heads = Value
+    If Value Then mRows.TakeHeads mCore.HeadCells()
+    RowsChanged
+    Restyled
 End Property
 
 Public Property Get ListStyle() As Long
@@ -1337,9 +1356,11 @@ End Property
 Public Property Let ListStyle(ByVal Value As Long)
     If Value < 0 Or Value > 1 Then Err.Raise 380, "CalcForms", "Could not set the ListStyle property. Invalid property value."
     mListStyle = Value
-    mCore.MarkDirty
+    SetMarks
+    Restyled
 End Property
 
+' --- Kept, without an effect yet ---
 Public Property Get MatchEntry() As Long
     MatchEntry = mMatchEntry
 End Property
@@ -1358,6 +1379,10 @@ Public Property Get ColumnWidths() As String
     ColumnWidths = mRows.ColumnWidths
 End Property
 Public Property Let ColumnWidths(ByVal Value As String)
+    Dim Before As Boolean
+    Before = HasBottomBar(ZoomDpi())
     mRows.ColumnWidths = Value
+    If mHasShown And mIntegralHeight And HasBottomBar(ZoomDpi()) <> Before Then SnapToStyle
+    ClampTopIndex
     mCore.MarkDirty
 End Property

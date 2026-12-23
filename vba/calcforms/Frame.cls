@@ -527,8 +527,8 @@ Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
     mCore.SpecialEffect = Value
 End Property
 
-Private Function IOxControlHost_ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
-    IOxControlHost_ReadCells = mCore.ReadCells(Address, Value)
+Private Function IOxControlHost_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant) As Boolean
+    IOxControlHost_ReadCells = mCore.PassReadCells(Address, Heads, Value)
 End Function
 
 Private Function IOxControlHost_WriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean

@@ -496,6 +496,13 @@ End Property
 Public Property Let Value(ByVal NewValue As Variant)
     Application.D10 = NewValue
 End Property
+Public Function Rows(ByVal Index As Long) As TestRange
+    Set Rows = Me
+End Function
+Public Function Offset(ByVal Down As Long, ByVal Across As Long) As TestRange
+    Set Offset = New TestRange
+    Offset.Address = "Sheet1!D10"
+End Function
 "#,
         ),
     ]

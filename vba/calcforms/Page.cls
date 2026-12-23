@@ -410,8 +410,8 @@ Private Sub IOxControlHost_OnInteractionInvalidated(ByVal Control As IOxControl)
     mCore.MarkInteractionDirty
 End Sub
 
-Private Function IOxControlHost_ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
-    IOxControlHost_ReadCells = mCore.ReadCells(Address, Value)
+Private Function IOxControlHost_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant) As Boolean
+    IOxControlHost_ReadCells = mCore.PassReadCells(Address, Heads, Value)
 End Function
 
 Private Function IOxControlHost_WriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean

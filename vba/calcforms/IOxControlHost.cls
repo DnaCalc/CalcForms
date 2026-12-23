@@ -29,7 +29,8 @@ Public Function Zoom() As Long
 End Function
 
 ' Cells for RowSource and ControlSource. False when the form has no cells or the address is bad.
-Public Function ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
+' Heads asks for the row above the address instead.
+Public Function ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant) As Boolean
 End Function
 
 Public Function WriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean

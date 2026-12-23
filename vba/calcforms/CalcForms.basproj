@@ -14,6 +14,7 @@
     <ClassModule Include="ReturnBoolean.cls" />
     <ClassModule Include="ReturnSingle.cls" />
     <ClassModule Include="OxScroller.cls" />
+    <ClassModule Include="OxListView.cls" />
     <ClassModule Include="Font.cls" />
     <ClassModule Include="Label.cls" />
     <ClassModule Include="OxTextService.cls" />

@@ -1292,7 +1292,18 @@ Friend Sub UpdateCell()
 End Sub
 
 Friend Function ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
-    If Not mHost Is Nothing Then ReadCells = mHost.ReadCells(Address, Value)
+    ReadCells = PassReadCells(Address, False, Value)
+End Function
+
+' The row above the RowSource, for column heads. Empty without one.
+Friend Function HeadCells() As Variant
+    Dim Value As Variant
+    If Len(mRowSource) = 0 Then Exit Function
+    If PassReadCells(mRowSource, True, Value) Then HeadCells = Value
+End Function
+
+Friend Function PassReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant) As Boolean
+    If Not mHost Is Nothing Then PassReadCells = mHost.ReadCells(Address, Heads, Value)
 End Function
 
 Friend Function PassWriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean

@@ -483,6 +483,11 @@ fn calcforms_modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/OxScroller.cls"),
         ),
         unit(
+            "OxListView",
+            Class,
+            include_str!("../../../vba/calcforms/OxListView.cls"),
+        ),
+        unit(
             "ReturnBoolean",
             Class,
             include_str!("../../../vba/calcforms/ReturnBoolean.cls"),
