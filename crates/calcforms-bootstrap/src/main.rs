@@ -569,9 +569,9 @@ fn calcforms_modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/ToggleButton.cls"),
         ),
         unit(
-            "OptionButtonControl",
+            "OptionButton",
             Class,
-            include_str!("../../../vba/calcforms/OptionButtonControl.cls"),
+            include_str!("../../../vba/calcforms/OptionButton.cls"),
         ),
         unit(
             "UserForm",

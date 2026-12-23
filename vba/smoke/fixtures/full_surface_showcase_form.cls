@@ -15,7 +15,7 @@ Private WithEvents mCancel As CommandButton
 Private WithEvents mGo As CommandButton
 Private WithEvents mCheck As CheckBox
 Private WithEvents mToggle As ToggleButton
-Private WithEvents mOption As OptionButtonControl
+Private WithEvents mOption As OptionButton
 Private WithEvents mChoices As ListBox
 Private WithEvents mCombo As ComboBox
 Private mFrame As Frame

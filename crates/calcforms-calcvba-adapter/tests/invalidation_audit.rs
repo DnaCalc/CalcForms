@@ -241,8 +241,8 @@ Private Txt As TextBox
 Private Btn As CommandButton
 Private Chk As CheckBox
 Private Tgl As ToggleButton
-Private Opt1 As OptionButtonControl
-Private Opt2 As OptionButtonControl
+Private Opt1 As OptionButton
+Private Opt2 As OptionButton
 Private Lst As ListBox
 Private Cmb As ComboBox
 Private Scr As ScrollBar

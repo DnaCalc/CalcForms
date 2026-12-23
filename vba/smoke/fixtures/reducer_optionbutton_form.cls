@@ -5,9 +5,9 @@ Option Explicit
 
 Private mForm As UserForm
 Private mReducer As OxReducer
-Private WithEvents mOne As OptionButtonControl
-Private WithEvents mTwo As OptionButtonControl
-Private WithEvents mOther As OptionButtonControl
+Private WithEvents mOne As OptionButton
+Private WithEvents mTwo As OptionButton
+Private WithEvents mOther As OptionButton
 Private mLog As String
 
 Private Sub Class_Initialize()

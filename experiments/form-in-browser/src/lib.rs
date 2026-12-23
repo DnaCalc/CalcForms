@@ -43,9 +43,21 @@ fn told(step: Result<Step, String>) -> Result<String, String> {
 #[wasm_bindgen]
 impl Workbook {
     #[wasm_bindgen(constructor)]
-    pub fn new(canvas: Canvas, file: &[u8], form: &str, code: &str) -> Result<Workbook, String> {
+    /// Without `own_code` only the form's controls are used: this page has no workbook for macros
+    /// that need one.
+    pub fn new(
+        canvas: Canvas,
+        file: &[u8],
+        form: &str,
+        own_code: bool,
+        code: &str,
+    ) -> Result<Workbook, String> {
         std::panic::set_hook(Box::new(|info| wasm_bindgen::throw_str(&info.to_string())));
         let mut form = WorkbookForm::read(file, form)?;
+        if !own_code {
+            form.original_source.clear();
+            form.project_modules.clear();
+        }
         form.project_modules.push(ModuleUnit {
             module_name: "PageMacro".into(),
             module_kind: ModuleKind::Procedural,

@@ -71,7 +71,7 @@ def runtime_source(form, corpus, native_tab_slots=False):
             if native_tab_slots:
                 index = None if kind == 'Image' else tab_slot
                 tab_slot += kind != 'Image'
-            cls = 'OptionButtonControl' if kind == 'OptionButton' else kind
+            cls = kind
             declarations.append(f'Public {name} As {cls}')
             build.append(f'    Set {name} = {parent}.Controls.Add("Forms.{kind}.1", {literal(name)})')
             for property in ['Left', 'Top', 'Width', 'Height']:

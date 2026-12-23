@@ -27,6 +27,7 @@ Private mMin As Long
 Private mMax As Long
 Private mSmallChange As Long
 Private mLargeChange As Long
+Private mOrientation As fmOrientation
 Private mPressedPart As String
 Private mDraggingThumb As Boolean
 Private mFocused As Boolean
@@ -41,6 +42,7 @@ Private Sub Class_Initialize()
     mMax = 100
     mSmallChange = 1
     mLargeChange = 10
+    mOrientation = fmOrientationAuto
     mPressedPart = ""
     mDraggingThumb = False
     mFocused = False
@@ -61,29 +63,20 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
 
     OxThemePaintControlFrame mCore, Surface
 
-    Dim Btn As Single
+    Dim Btn As Single, TrackLength As Single, ThumbLength As Single
     Btn = ButtonExtent()
-    Dim TrackLeft As Single, TrackWidth As Single
-    TrackLeft = mCore.PaintLeft + Btn
-    TrackWidth = mCore.Width - (Btn * 2)
-    If TrackWidth < 1 Then TrackWidth = 1
+    TrackLength = Along() - (Btn * 2)
+    If TrackLength < 1 Then TrackLength = 1
 
-    Surface.FillRect TrackLeft, mCore.PaintTop + 2, TrackWidth, mCore.Height - 4, &HE8E8E8, 255
-    Surface.DrawEdge mCore.PaintLeft, mCore.PaintTop, Btn, mCore.Height, ButtonEdge("left"), _
-        OxThemeEdgeLight(), OxThemeEdgeShadow()
-    Surface.DrawEdge mCore.PaintLeft + mCore.Width - Btn, mCore.PaintTop, Btn, mCore.Height, ButtonEdge("right"), _
-        OxThemeEdgeLight(), OxThemeEdgeShadow()
+    PaintPart Surface, "", Btn, TrackLength, 2, &HE8E8E8
+    PaintPart Surface, "left", 0, Btn, 0, oxColorAuto
+    PaintPart Surface, "right", Along() - Btn, Btn, 0, oxColorAuto
+    PaintArrow Surface, -1, Btn / 2
+    PaintArrow Surface, 1, Along() - (Btn / 2)
 
-    PaintArrow Surface, -1, mCore.PaintLeft + (Btn / 2), mCore.PaintTop + (mCore.Height / 2)
-    PaintArrow Surface, 1, mCore.PaintLeft + mCore.Width - (Btn / 2), mCore.PaintTop + (mCore.Height / 2)
-
-    Dim ThumbLeft As Single, ThumbWidth As Single
-    ThumbWidth = ThumbExtent(TrackWidth)
-    ThumbLeft = TrackLeft + ThumbOffset(TrackWidth, ThumbWidth)
-    Surface.FillRect ThumbLeft, mCore.PaintTop + 2, ThumbWidth, mCore.Height - 4, _
-        OxThemeFaceColor(oxControlScrollBar, (mPressedPart = "thumb"), mCore.Enabled), 255
-    Surface.DrawEdge ThumbLeft, mCore.PaintTop + 2, ThumbWidth, mCore.Height - 4, ButtonEdge("thumb"), _
-        OxThemeEdgeLight(), OxThemeEdgeShadow()
+    ThumbLength = ThumbExtent(TrackLength)
+    PaintPart Surface, "thumb", Btn + ThumbOffset(TrackLength, ThumbLength), ThumbLength, 2, _
+        OxThemeFaceColor(oxControlScrollBar, (mPressedPart = "thumb"), mCore.Enabled)
 
     If mFocused And mCore.Enabled Then
         Surface.StrokeRect mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, _
@@ -194,6 +187,26 @@ Public Property Let LargeChange(ByVal NewValue As Long)
     mLargeChange = NewValue
 End Property
 
+Public Property Get Orientation() As fmOrientation
+    Orientation = mOrientation
+End Property
+Public Property Let Orientation(ByVal NewValue As fmOrientation)
+    If NewValue < fmOrientationAuto Or NewValue > fmOrientationHorizontal Then
+        Err.Raise 380, "CalcForms", "Could not set the Orientation property. Invalid property value"
+    End If
+    mOrientation = NewValue
+    mCore.MarkDirty
+End Property
+
+' fmOrientationAuto takes the direction from the shape.
+Private Function IsVertical() As Boolean
+    If mOrientation = fmOrientationAuto Then
+        IsVertical = (mCore.Height > mCore.Width)
+    Else
+        IsVertical = (mOrientation = fmOrientationVertical)
+    End If
+End Function
+
 Public Property Get PressedPart() As String
     PressedPart = mPressedPart
 End Property
@@ -217,7 +230,7 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
     RaiseEvent MouseDown(Button, Shift, X, Y)
     If Button <> OX_BUTTON_LEFT Then Exit Sub
 
-    mPressedPart = PartFromX(X)
+    mPressedPart = PartAt(X, Y)
     mDraggingThumb = (mPressedPart = "thumb")
     mCore.MarkDirty
 
@@ -244,7 +257,7 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If Not mDraggingThumb Then Exit Sub
-    SetValue ValueFromX(X), True
+    SetValue ValueAt(X, Y), True
 End Sub
 
 Private Sub IOxControl_OnClick()
@@ -419,13 +432,13 @@ Private Function PerformKeyUp(ByVal KeyCode As Integer, ByVal Shift As Integer) 
 End Function
 
 Private Function ButtonExtent() As Single
-    ButtonExtent = mCore.Height
+    ButtonExtent = Across()
     If ButtonExtent < 8 Then ButtonExtent = 8
-    If ButtonExtent > mCore.Width / 2 Then ButtonExtent = mCore.Width / 2
+    If ButtonExtent > Along() / 2 Then ButtonExtent = Along() / 2
 End Function
 
 Private Function ThumbExtent(ByVal TrackWidth As Single) As Single
-    ThumbExtent = mCore.Height
+    ThumbExtent = Across()
     If ThumbExtent < 8 Then ThumbExtent = 8
     If ThumbExtent > TrackWidth Then ThumbExtent = TrackWidth
 End Function
@@ -440,41 +453,43 @@ Private Function ThumbOffset(ByVal TrackWidth As Single, ByVal ThumbWidth As Sin
     End If
 End Function
 
-Private Function PartFromX(ByVal X As Single) As String
+Private Function PartAt(ByVal X As Single, ByVal Y As Single) As String
+    If IsVertical() Then X = Y
     Dim Btn As Single
     Btn = ButtonExtent()
     If X < Btn Then
-        PartFromX = "left"
+        PartAt = "left"
         Exit Function
     End If
-    If X >= mCore.Width - Btn Then
-        PartFromX = "right"
+    If X >= Along() - Btn Then
+        PartAt = "right"
         Exit Function
     End If
 
     Dim TrackWidth As Single, ThumbWidth As Single, ThumbLeftLocal As Single
-    TrackWidth = mCore.Width - (Btn * 2)
+    TrackWidth = Along() - (Btn * 2)
     If TrackWidth < 1 Then TrackWidth = 1
     ThumbWidth = ThumbExtent(TrackWidth)
     ThumbLeftLocal = Btn + ThumbOffset(TrackWidth, ThumbWidth)
     If X >= ThumbLeftLocal And X <= ThumbLeftLocal + ThumbWidth Then
-        PartFromX = "thumb"
+        PartAt = "thumb"
     ElseIf X < ThumbLeftLocal Then
-        PartFromX = "page_left"
+        PartAt = "page_left"
     Else
-        PartFromX = "page_right"
+        PartAt = "page_right"
     End If
 End Function
 
-Private Function ValueFromX(ByVal X As Single) As Long
+Private Function ValueAt(ByVal X As Single, ByVal Y As Single) As Long
+    If IsVertical() Then X = Y
     Dim Btn As Single, TrackWidth As Single, ThumbWidth As Single, Span As Single
     Btn = ButtonExtent()
-    TrackWidth = mCore.Width - (Btn * 2)
+    TrackWidth = Along() - (Btn * 2)
     If TrackWidth < 1 Then TrackWidth = 1
     ThumbWidth = ThumbExtent(TrackWidth)
     Span = TrackWidth - ThumbWidth
     If Span <= 0 Or mMax = mMin Then
-        ValueFromX = mMin
+        ValueAt = mMin
         Exit Function
     End If
 
@@ -482,7 +497,7 @@ Private Function ValueFromX(ByVal X As Single) As Long
     Pos = X - Btn - (ThumbWidth / 2)
     If Pos < 0 Then Pos = 0
     If Pos > Span Then Pos = Span
-    ValueFromX = CLng(mMin + ((mMax - mMin) * (Pos / Span)))
+    ValueAt = CLng(mMin + ((mMax - mMin) * (Pos / Span)))
 End Function
 
 Private Function ButtonEdge(ByVal Part As String) As String
@@ -493,19 +508,52 @@ Private Function ButtonEdge(ByVal Part As String) As String
     End If
 End Function
 
-Private Sub PaintArrow(ByVal Surface As OxSceneBuilder, ByVal Direction As Long, ByVal CenterX As Single, ByVal CenterY As Single)
-    Dim Fill As Long
-    Fill = OxThemeResolveText(mCore)
-    If Direction < 0 Then
-        Surface.Polygon Fill, 255, _
-            CenterX - 4, CenterY, _
-            CenterX + 3, CenterY - 4, _
-            CenterX + 3, CenterY + 4
+' The bar's length in its direction, and its thickness.
+Private Function Along() As Single
+    If IsVertical() Then Along = mCore.Height Else Along = mCore.Width
+End Function
+
+Private Function Across() As Single
+    If IsVertical() Then Across = mCore.Width Else Across = mCore.Height
+End Function
+
+' One part of the bar: Offset and Length lie along it, Inset is kept free on both sides.
+Private Sub PaintPart(ByVal Surface As OxSceneBuilder, ByVal Part As String, ByVal Offset As Single, _
+        ByVal Length As Single, ByVal Inset As Single, ByVal Fill As Long)
+    Dim X As Single, Y As Single, W As Single, H As Single
+    If IsVertical() Then
+        X = mCore.PaintLeft + Inset
+        Y = mCore.PaintTop + Offset
+        W = mCore.Width - (Inset * 2)
+        H = Length
     Else
-        Surface.Polygon Fill, 255, _
-            CenterX + 4, CenterY, _
-            CenterX - 3, CenterY - 4, _
-            CenterX - 3, CenterY + 4
+        X = mCore.PaintLeft + Offset
+        Y = mCore.PaintTop + Inset
+        W = Length
+        H = mCore.Height - (Inset * 2)
+    End If
+    If Fill <> oxColorAuto Then Surface.FillRect X, Y, W, H, Fill, 255
+    If Len(Part) > 0 Then
+        Surface.DrawEdge X, Y, W, H, ButtonEdge(Part), OxThemeEdgeLight(), OxThemeEdgeShadow()
+    End If
+End Sub
+
+Private Sub PaintArrow(ByVal Surface As OxSceneBuilder, ByVal Direction As Long, ByVal Offset As Single)
+    Dim CenterX As Single, CenterY As Single
+    If IsVertical() Then
+        CenterX = mCore.PaintLeft + (mCore.Width / 2)
+        CenterY = mCore.PaintTop + Offset
+        Surface.Polygon OxThemeResolveText(mCore), 255, _
+            CenterX, CenterY + 4 * Direction, _
+            CenterX - 4, CenterY - 3 * Direction, _
+            CenterX + 4, CenterY - 3 * Direction
+    Else
+        CenterX = mCore.PaintLeft + Offset
+        CenterY = mCore.PaintTop + (mCore.Height / 2)
+        Surface.Polygon OxThemeResolveText(mCore), 255, _
+            CenterX + 4 * Direction, CenterY, _
+            CenterX - 3 * Direction, CenterY - 4, _
+            CenterX - 3 * Direction, CenterY + 4
     End If
 End Sub
 

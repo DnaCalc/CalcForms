@@ -31,7 +31,7 @@
     <ClassModule Include="Tabs.cls" />
     <ClassModule Include="TabStrip.cls" />
     <ClassModule Include="ToggleButton.cls" />
-    <ClassModule Include="OptionButtonControl.cls" />
+    <ClassModule Include="OptionButton.cls" />
     <ClassModule Include="UserForm.cls" />
     <ClassModule Include="OxAccessibilityService.cls" />
     <ClassModule Include="OxFrmMaterializer.cls" />

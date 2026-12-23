@@ -120,9 +120,9 @@ fn build_session() -> ProjectRuntimeSession {
             "vba/calcforms/ToggleButton.cls",
         ),
         module_unit(
-            "OptionButtonControl",
+            "OptionButton",
             ModuleKind::Class,
-            "vba/calcforms/OptionButtonControl.cls",
+            "vba/calcforms/OptionButton.cls",
         ),
         module_unit("UserForm", ModuleKind::Class, "vba/calcforms/UserForm.cls"),
         module_unit(

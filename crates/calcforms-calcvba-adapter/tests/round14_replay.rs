@@ -235,7 +235,7 @@ const KINDS: &[Kind] = &[
         font: true,
     },
     Kind {
-        ty: "OptionButtonControl",
+        ty: "OptionButton",
         name: "Opt",
         tab_stop: true,
         tab_index: true,
@@ -430,7 +430,7 @@ Public Function P_Chk() As String
     P_Chk = S
 End Function
 Public Function P_Opt() As String
-    Dim X As OptionButtonControl, S As String
+    Dim X As OptionButton, S As String
     Dim FN As Font, FC As Font, T As String
     Set F = New UserForm
     Set X = F.Controls.Add("Forms.OptionButton.1", "Opt")

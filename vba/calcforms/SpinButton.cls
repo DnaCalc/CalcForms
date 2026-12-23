@@ -25,6 +25,7 @@ Private mMin As Long
 Private mMax As Long
 Private mSmallChange As Long
 Private mPressedDirection As Long
+Private mOrientation As fmOrientation
 Private mFocused As Boolean
 Private mEditDirty As Boolean
 
@@ -37,6 +38,7 @@ Private Sub Class_Initialize()
     mMax = 100
     mSmallChange = 1
     mPressedDirection = 0
+    mOrientation = fmOrientationAuto
     mFocused = False
     mEditDirty = False
 End Sub
@@ -56,10 +58,16 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
 
     OxThemePaintControlFrame mCore, Surface
 
-    Dim MidY As Single
-    MidY = mCore.PaintTop + (mCore.Height / 2)
-    Surface.Line mCore.PaintLeft, MidY, mCore.PaintLeft + mCore.Width, MidY, _
-        OxThemeEdgeShadow(), 255, 1
+    Dim Middle As Single
+    If IsVertical() Then
+        Middle = mCore.PaintTop + (mCore.Height / 2)
+        Surface.Line mCore.PaintLeft, Middle, mCore.PaintLeft + mCore.Width, Middle, _
+            OxThemeEdgeShadow(), 255, 1
+    Else
+        Middle = mCore.PaintLeft + (mCore.Width / 2)
+        Surface.Line Middle, mCore.PaintTop, Middle, mCore.PaintTop + mCore.Height, _
+            OxThemeEdgeShadow(), 255, 1
+    End If
 
     PaintArrow Surface, 1
     PaintArrow Surface, -1
@@ -182,6 +190,26 @@ Public Function Diagnostics() As String
 End Function
 
 ' Called by a form-document when HostServices reports timer.fire:auto_repeat.
+Public Property Get Orientation() As fmOrientation
+    Orientation = mOrientation
+End Property
+Public Property Let Orientation(ByVal NewValue As fmOrientation)
+    If NewValue < fmOrientationAuto Or NewValue > fmOrientationHorizontal Then
+        Err.Raise 380, "CalcForms", "Could not set the Orientation property. Invalid property value"
+    End If
+    mOrientation = NewValue
+    mCore.MarkDirty
+End Property
+
+' fmOrientationAuto takes the direction from the shape.
+Private Function IsVertical() As Boolean
+    If mOrientation = fmOrientationAuto Then
+        IsVertical = (mCore.Height > mCore.Width)
+    Else
+        IsVertical = (mOrientation = fmOrientationVertical)
+    End If
+End Function
+
 Public Function PerformRepeatTick(ByVal Fires As Long) As String
     Dim I As Long
     For I = 1 To Fires
@@ -197,7 +225,8 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
     RaiseEvent MouseDown(Button, Shift, X, Y)
     If Button <> OX_BUTTON_LEFT Then Exit Sub
 
-    If Y < (mCore.Height / 2) Then
+    ' Up, or right, counts up.
+    If (IsVertical() And Y < mCore.Height / 2) Or (Not IsVertical() And X >= mCore.Width / 2) Then
         mPressedDirection = 1
     Else
         mPressedDirection = -1
@@ -393,29 +422,21 @@ Private Sub SetValue(ByVal NewValue As Long, ByVal FromUser As Boolean, ByVal Di
 End Sub
 
 Private Sub PaintArrow(ByVal Surface As OxSceneBuilder, ByVal Direction As Long)
-    Dim TopY As Single, BottomY As Single, CenterX As Single, CenterY As Single
-    If Direction > 0 Then
-        TopY = mCore.PaintTop
-        BottomY = mCore.PaintTop + (mCore.Height / 2)
+    Dim CenterX As Single, CenterY As Single
+    If IsVertical() Then
+        CenterX = mCore.PaintLeft + (mCore.Width / 2)
+        CenterY = mCore.PaintTop + (mCore.Height * (2 - Direction) / 4)
+        Surface.Polygon OxThemeResolveText(mCore), 255, _
+            CenterX, CenterY - 4 * Direction, _
+            CenterX - 4, CenterY + 3 * Direction, _
+            CenterX + 4, CenterY + 3 * Direction
     Else
-        TopY = mCore.PaintTop + (mCore.Height / 2)
-        BottomY = mCore.PaintTop + mCore.Height
-    End If
-    CenterX = mCore.PaintLeft + (mCore.Width / 2)
-    CenterY = (TopY + BottomY) / 2
-
-    Dim Fill As Long
-    Fill = OxThemeResolveText(mCore)
-    If Direction > 0 Then
-        Surface.Polygon Fill, 255, _
-            CenterX, CenterY - 4, _
-            CenterX - 4, CenterY + 3, _
-            CenterX + 4, CenterY + 3
-    Else
-        Surface.Polygon Fill, 255, _
-            CenterX, CenterY + 4, _
-            CenterX - 4, CenterY - 3, _
-            CenterX + 4, CenterY - 3
+        CenterX = mCore.PaintLeft + (mCore.Width * (2 + Direction) / 4)
+        CenterY = mCore.PaintTop + (mCore.Height / 2)
+        Surface.Polygon OxThemeResolveText(mCore), 255, _
+            CenterX + 4 * Direction, CenterY, _
+            CenterX - 3 * Direction, CenterY - 4, _
+            CenterX - 3 * Direction, CenterY + 4
     End If
 End Sub
 

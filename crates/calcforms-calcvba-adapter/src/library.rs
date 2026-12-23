@@ -137,9 +137,9 @@ pub(crate) fn modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/ToggleButton.cls"),
         ),
         (
-            "OptionButtonControl",
+            "OptionButton",
             Class,
-            include_str!("../../../vba/calcforms/OptionButtonControl.cls"),
+            include_str!("../../../vba/calcforms/OptionButton.cls"),
         ),
         (
             "UserForm",

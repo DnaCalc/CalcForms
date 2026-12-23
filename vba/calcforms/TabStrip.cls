@@ -146,6 +146,10 @@ Public Property Let ListIndex(ByVal NewValue As Long)
     Value = NewValue
 End Property
 
+Public Property Get SelectedItem() As Tab
+    If mValue >= 0 Then Set SelectedItem = mTabs.Item(mValue)
+End Property
+
 Public Property Get SelectedCaption() As String
     SelectedCaption = mTabs.CaptionAt(mValue)
 End Property

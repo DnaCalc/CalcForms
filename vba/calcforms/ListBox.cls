@@ -329,12 +329,15 @@ Public Sub AddRow(ByVal FirstColumn As String, ByVal SecondColumn As String)
 End Sub
 
 Public Sub Clear()
+    Dim Changed As Boolean
+    Changed = (mListIndex >= 0)
     Set mItems = New Collection
     mListIndex = -1
     mTopIndex = -1
     mSelectedCsv = ""
     mAnchorIndex = -1
     SyncDisplayText
+    If Changed Then RaiseEvent Change
 End Sub
 
 Public Function Diagnostics() As String
@@ -576,7 +579,7 @@ End Property
 
 ' A ListBox loaded from a persisted form scrolls Height 72 as 8 rows (native run 8); one created by
 ' Controls.Add scrolls it as 7 (native round 14, native-round14.json).
-Friend Sub MarkFromDesigner()
+Public Sub MarkFromDesigner()
     mDesigner = True
 End Sub
 
@@ -792,7 +795,7 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
         mEditDirty = True
     End If
     RaiseEvent Change
-    If Not FromUser Then RaiseEvent Click
+    If Not FromUser And NewIndex >= 0 Then RaiseEvent Click
     mCore.MarkDirty
 End Sub
 

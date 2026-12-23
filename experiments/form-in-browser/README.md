@@ -16,5 +16,7 @@ It needs wasm-bindgen 0.2.117 on the PATH.
     python3 -m http.server --directory web
     node check.cjs
 
-Not here yet: a form shown modeless, a message in `UserForm_Initialize`, and forms with controls that
-`office.rs` cannot read from the file.
+`?file=all-controls.xlsm&form=Ev` shows a form with every control type, and
+`?file=controls.xlsm&form=UserForm1` a small one, both without the workbook's macros.
+
+Not here yet: a form shown modeless, and a message in `UserForm_Initialize`.

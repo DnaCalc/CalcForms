@@ -112,19 +112,54 @@ End Function
 ' emit common Scene primitives. Tokens are internal implementation vocabulary; the
 ' controls still own MSForms properties, state, and event behavior.
 
+' An OLE_COLOR (red in the low byte, or &H80000000 plus the number of a Windows system color) as the
+' red-first number that the Scene takes. The system colors are those of the standard Windows theme.
+Public Function OxThemeSceneColor(ByVal Color As Long) As Long
+    If Color >= 0 Then
+        OxThemeSceneColor = (Color And &HFF&) * &H10000 + (Color And &HFF00&) + _
+            (Color And &HFF0000) \ &H10000
+        Exit Function
+    End If
+    Select Case Color And &HFF&
+        Case 0: OxThemeSceneColor = &HC8C8C8
+        Case 2: OxThemeSceneColor = &H99B4D1
+        Case 3: OxThemeSceneColor = &HBFCDDB
+        Case 4, 15: OxThemeSceneColor = &HF0F0F0
+        Case 5, 14, 20: OxThemeSceneColor = &HFFFFFF
+        Case 6: OxThemeSceneColor = &H646464
+        Case 10: OxThemeSceneColor = &HB4B4B4
+        Case 11: OxThemeSceneColor = &HF4F7FC
+        Case 12: OxThemeSceneColor = &HABABAB
+        Case 13: OxThemeSceneColor = &H78D7&
+        Case 16: OxThemeSceneColor = &HA0A0A0
+        Case 17: OxThemeSceneColor = &H6D6D6D
+        Case 21: OxThemeSceneColor = &H696969
+        Case 22: OxThemeSceneColor = &HE3E3E3
+        Case 24: OxThemeSceneColor = &HFFFFE1
+        Case Else: OxThemeSceneColor = 0
+    End Select
+End Function
+
+' A saved form gives a CheckBox or OptionButton its BackColor: that is the ground, not the glyph.
+Private Sub PaintGlyphGround(ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder)
+    If Core.BackColor = oxColorAuto Then Exit Sub
+    Surface.FillRect Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, _
+        OxThemeSceneColor(Core.BackColor), 255
+End Sub
+
 Public Function OxThemeResolveFace(ByVal Core As OxControlCore) As Long
     If Core.BackColor = oxColorAuto Then
         OxThemeResolveFace = OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled)
     Else
-        OxThemeResolveFace = Core.BackColor
+        OxThemeResolveFace = OxThemeSceneColor(Core.BackColor)
     End If
 End Function
 
 Public Function OxThemeResolveText(ByVal Core As OxControlCore) As Long
-    If Core.ForeColor = oxColorAuto Then
+    If Core.ForeColor = oxColorAuto Or Not Core.Enabled Then
         OxThemeResolveText = OxThemeTextColor(Core.Kind, Core.Enabled)
     Else
-        OxThemeResolveText = Core.ForeColor
+        OxThemeResolveText = OxThemeSceneColor(Core.ForeColor)
     End If
 End Function
 
@@ -132,7 +167,7 @@ Public Function OxThemeResolveBorder(ByVal Core As OxControlCore) As Long
     If Core.BorderColor = oxColorAuto Then
         OxThemeResolveBorder = OxThemeBorderColor()
     Else
-        OxThemeResolveBorder = Core.BorderColor
+        OxThemeResolveBorder = OxThemeSceneColor(Core.BorderColor)
     End If
 End Function
 
@@ -429,11 +464,13 @@ Public Sub OxThemePaintCheckBox( _
     Surface.OpenNode Core.NodeId, True, Core.PaintParentId, Core.ZOrder, _
         Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, Core.Visible
 
+    PaintGlyphGround Core, Surface
     Dim BoxX As Single, BoxY As Single
     BoxX = Core.PaintLeft + 0.5
     BoxY = Core.PaintTop + (Core.Height - BoxSize) / 2 - 0.5
 
-    Surface.FillRect BoxX, BoxY, BoxSize, BoxSize, OxThemeResolveFace(Core), 255
+    Surface.FillRect BoxX, BoxY, BoxSize, BoxSize, _
+        OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255
     Surface.DrawEdge BoxX, BoxY, BoxSize, BoxSize, _
         "sunken", OxThemeEdgeLight(), OxThemeEdgeShadow()
     If Checked Then
@@ -482,6 +519,7 @@ Public Sub OxThemePaintOptionButton( _
     Surface.OpenNode Core.NodeId, True, Core.PaintParentId, Core.ZOrder, _
         Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, Core.Visible
 
+    PaintGlyphGround Core, Surface
     Dim GlyphX As Single, GlyphY As Single
     GlyphX = Core.PaintLeft + 1.5
     GlyphY = Core.PaintTop + (Core.Height - GlyphSize) / 2 - 0.75
@@ -489,7 +527,7 @@ Public Sub OxThemePaintOptionButton( _
     Surface.Ellipse GlyphX, GlyphY, GlyphSize, GlyphSize, _
         OxThemeEdgeLight(), 255, OxThemeEdgeLight(), 255, 0
     Surface.Ellipse GlyphX, GlyphY, GlyphSize - 1.5, GlyphSize - 1.5, _
-        OxThemeResolveFace(Core), 255, OxThemeEdgeShadow(), 255, 0.75
+        OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255, OxThemeEdgeShadow(), 255, 0.75
     If Checked Then
         Surface.Ellipse GlyphX + 2.25, GlyphY + 2.25, DotSize, DotSize, _
             OxThemeResolveText(Core), 255, OxThemeResolveText(Core), 255, 0

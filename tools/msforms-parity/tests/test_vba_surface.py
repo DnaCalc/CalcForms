@@ -45,7 +45,7 @@ CURRENT_MODULE_NAMES = [
     "Tabs",
     "TabStrip",
     "ToggleButton",
-    "OptionButtonControl",
+    "OptionButton",
     "UserForm",
     "OxAccessibilityService",
     "OxFrmMaterializer",

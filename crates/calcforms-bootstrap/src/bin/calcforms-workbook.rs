@@ -33,7 +33,7 @@ fn run() -> Result<(), String> {
     }
     let form = WorkbookForm::open(&args[0], &args[1])?;
     let (font, shaper) =
-        load_desktop_text(FontId(1), form.font_name()?, (96.0 / 72.0 * scale) as f32)
+        load_desktop_text(FontId(1), form.font_name(), (96.0 / 72.0 * scale) as f32)
             .map_err(|error| format!("load font: {error}"))?;
     let mut fonts = FontTable::new();
     fonts.add(FontId(1), font.clone());

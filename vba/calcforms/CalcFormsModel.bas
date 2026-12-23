@@ -41,6 +41,13 @@ Public Enum fmSpecialEffect
     fmSpecialEffectBump = 6
 End Enum
 
+' [MS-OFORMS] fmOrientation.
+Public Enum fmOrientation
+    fmOrientationAuto = -1
+    fmOrientationVertical = 0
+    fmOrientationHorizontal = 1
+End Enum
+
 ' [MS-OFORMS] fmBorderStyle.
 Public Enum fmBorderStyle
     fmBorderStyleNone = 0
@@ -162,7 +169,7 @@ Public Function OxCreateControl(ByVal ProgId As String, ByVal Name As String) As
         Case oxControlToggleButton
             Set Control = New ToggleButton
         Case oxControlOptionButton
-            Set Control = New OptionButtonControl
+            Set Control = New OptionButton
     End Select
 
     If Not Control Is Nothing Then

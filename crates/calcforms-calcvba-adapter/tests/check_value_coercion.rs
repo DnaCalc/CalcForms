@@ -14,7 +14,7 @@ use std::{path::Path, sync::Arc};
 const DRIVER_HEAD: &str = r#"Option Explicit
 Private WithEvents T As MSForms.ToggleButton
 Private WithEvents C As MSForms.CheckBox
-Private WithEvents O As OptionButtonControl
+Private WithEvents O As OptionButton
 Private Log As String
 Private Function V(x As Variant) As String
     If IsNull(x) Then

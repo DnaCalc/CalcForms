@@ -5,6 +5,7 @@ Option Explicit
 Private mOwner As TabStrip
 Private mIndex As Long
 Private mCaption As String
+Private mName As String
 
 Private Sub Class_Initialize()
     Set mOwner = Nothing
@@ -14,7 +15,15 @@ Public Sub Init(ByVal Owner As TabStrip, ByVal Index As Long, ByVal Caption As S
     Set mOwner = Owner
     mIndex = Index
     mCaption = Caption
+    mName = "Tab" & CStr(Index + 1)
 End Sub
+
+Public Property Get Name() As String
+    Name = mName
+End Property
+Public Property Let Name(ByVal Value As String)
+    mName = Value
+End Property
 
 Public Property Get Index() As Long
     Index = mIndex

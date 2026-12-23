@@ -118,10 +118,24 @@ End Property
 Public Property Get Text() As String
     Text = mCore.DisplayText
 End Property
+' Text that is a row, in any case, selects the row and takes its text: Change, then Click. Other
+' text raises Change only (Excel 16.0.20625).
 Public Property Let Text(ByVal Value As String)
+    Dim I As Long, Row As Long
+    Row = -1
+    For I = 0 To mItems.Count - 1
+        If StrComp(List(I), Value, vbTextCompare) = 0 Then
+            Row = I
+            Value = List(I)
+            Exit For
+        End If
+    Next I
+    mListIndex = Row
+    If mCore.DisplayText = Value Then Exit Property
     mCore.DisplayText = Value
-    mListIndex = FindItem(Value)
     mCore.MarkDirty
+    RaiseEvent Change
+    If Row >= 0 Then RaiseEvent Click
 End Property
 
 Public Property Get Value() As String
@@ -161,9 +175,13 @@ Public Sub AddItem(ByVal Item As String)
 End Sub
 
 Public Sub Clear()
+    Dim Changed As Boolean
+    Changed = (mListIndex >= 0 Or Len(mCore.DisplayText) > 0)
     Set mItems = New Collection
     mListIndex = -1
+    mCore.DisplayText = ""
     mCore.MarkDirty
+    If Changed Then RaiseEvent Change
 End Sub
 
 Public Sub DropDown()
@@ -429,15 +447,13 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
     If NewIndex >= mItems.Count Then NewIndex = -1
     If mListIndex = NewIndex Then Exit Sub
     mListIndex = NewIndex
-    If mListIndex >= 0 Then
-        mCore.DisplayText = List(mListIndex)
-    End If
+    mCore.DisplayText = List(mListIndex)
     If FromUser Then
         mEditDirty = True
     End If
     RaiseEvent Change
     mCore.MarkDirty
-    If Not FromUser Then RaiseEvent Click
+    If Not FromUser And NewIndex >= 0 Then RaiseEvent Click
 End Sub
 
 Private Sub ToggleDropDown(ByVal RaiseDropEvent As Boolean)

@@ -836,13 +836,13 @@ let mut rt = OxRuntime::attach_with_host_services_and_args(
 # Comments/whitespace may move without changing these identities; executable
 # token changes require a deliberate generator + evidence review.
 _LOADER_REVIEWED_TOKEN_SHA256 = {
-    "headless_runner_forced": "9eb65772f33b1731db145f56b10420f672ee661edfbfd81693915587c4aec34c",
-    "bootstrap_forced": "2ec0a535b2194afed77c4b4de8c777fe35cbb6ec5c02108d895b46c39dbe063f",
+    "headless_runner_forced": "07093ad3b9da58cccc309c0477f15cc3ace3e8662f0e7b3cdbee3156f1168269",
+    "bootstrap_forced": "bcba10d3271c7a308a96d8ac5fc5e9c806d2278dba063e48adc7f6eee38e24df",
 }
 
 _ADAPTER_REVIEWED_TOKEN_SHA256 = {
     "crates/calcforms-calcvba-adapter/src/lib.rs": (
-        "1ea4653bfdf90fa3ce9bbbef01dd404ff48e3334d3c12352cfe2f126df074e49"
+        "ba2eeeeaecb9354e2f1d9e9fa31c3e4bbe3ec620aeed0c8640a6fd8ef6b6be2d"
     ),
     "crates/calcforms-calcvba-adapter/src/runtime.rs": (
         "c6b0b0fbcf9aef4b39f4f381435af938dd8788eea00be48c3b54df592738fac0"

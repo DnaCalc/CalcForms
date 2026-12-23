@@ -33,7 +33,20 @@ Public Property Get Count() As Long
     Count = mItems.Count
 End Property
 
-Public Function Item(ByVal Index As Long) As Page
+' By position from 0, or by name, as in Pages("Page1").
+Public Function Item(ByVal Index As Variant) As Page
+Attribute Item.VB_UserMemId = 0
+    Dim I As Long, EachPage As Page
+    If VarType(Index) = vbString Then
+        For I = 1 To mItems.Count
+            Set EachPage = mItems.Item(I)
+            If StrComp(EachPage.Name, Index, vbTextCompare) = 0 Then
+                Set Item = EachPage
+                Exit Function
+            End If
+        Next I
+        Err.Raise 5, "MSForms", "Invalid procedure call or argument"
+    End If
     Set Item = mItems.Item(Index + 1)
 End Function
 

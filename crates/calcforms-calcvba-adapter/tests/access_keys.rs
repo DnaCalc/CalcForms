@@ -7,8 +7,8 @@ Private F As UserForm
 Private R As OxReducer
 Private WithEvents Pick As CommandButton
 Private WithEvents Bold As CheckBox
-Private WithEvents Rows As OptionButtonControl
-Private WithEvents Cols As OptionButtonControl
+Private WithEvents Rows As OptionButton
+Private WithEvents Cols As OptionButton
 Private WithEvents Pin As ToggleButton
 Private Caption1 As Label
 Private WithEvents Amount As TextBox

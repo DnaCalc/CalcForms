@@ -20,6 +20,8 @@ use calcvba_symbol::manifest::{
 /// Compile `source` as a predeclared class named `name` on top of the CalcForms library, build
 /// and render it, and return the runtime with the class as its form.
 pub fn runtime_for(source: String, name: &str) -> OxRuntime {
+    // The recorded sources name the option button class as it was before it took its MSForms name.
+    let source = source.replace("OptionButtonControl", "OptionButton");
     let mut modules = library_modules();
     let mut attributes = ModuleAttributes::named(name);
     attributes.vb_predeclared_id = true;

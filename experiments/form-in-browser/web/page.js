@@ -88,12 +88,17 @@ for (const [type, kind] of [['pointerdown', 'mousedown'], ['pointerup', 'mouseup
 get('figcaption button').onclick = () => show(workbook.close());
 
 await init();
-const file = new Uint8Array(await (await fetch('./pkg/order-entry.xlsm')).arrayBuffer());
+// ?file=all-controls.xlsm&form=Ev shows another form, without the workbook's macros.
+const query = new URLSearchParams(location.search);
+const name = query.get('file') ?? 'order-entry.xlsm';
+const form = query.get('form') ?? 'OrderEntryForm';
+if (query.has('form')) get('#code').value = `Public Sub TakeOrder()\n    ${form}.Show\nEnd Sub\n`;
+const file = new Uint8Array(await (await fetch(`./pkg/${name}`)).arrayBuffer());
 get('#run').onclick = () => {
   said.textContent = '';
   figure.hidden = true;
   try {
-    workbook = timed('load', () => new Workbook(canvas.getContext('2d'), file, 'OrderEntryForm', get('#code').value));
+    workbook = timed('load', () => new Workbook(canvas.getContext('2d'), file, form, !query.has('form'), get('#code').value));
     window.workbook = workbook;
     show(timed('open', () => workbook.run('TakeOrder')));
   } catch (error) {

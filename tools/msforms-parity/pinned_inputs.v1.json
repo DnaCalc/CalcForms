@@ -1064,7 +1064,7 @@
       "sha256": "095e8a804335183c5889f59ebce8eefa83cfc8ebb95f7c3412e3ecec8e6b7ae2"
     },
     {
-      "path": "vba/calcforms/OptionButtonControl.cls",
+      "path": "vba/calcforms/OptionButton.cls",
       "hash_mode": "utf8_lf",
       "sha256": "7329df15a9d63d574f457fb181fc5f38678f2a3ae551b04a7d06c37771b6c62d"
     },

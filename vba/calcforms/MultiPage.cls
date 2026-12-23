@@ -131,6 +131,10 @@ Public Property Get SelectedCaption() As String
     SelectedCaption = mPages.CaptionAt(mValue)
 End Property
 
+Public Property Get SelectedItem() As Page
+    Set SelectedItem = CurrentPage()
+End Property
+
 Public Property Get SelectedPage() As Page
     Set SelectedPage = CurrentPage()
 End Property

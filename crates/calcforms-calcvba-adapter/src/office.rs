@@ -1,15 +1,13 @@
 //! Office UserForm ingestion. Office containers and source extraction belong to
-//! calcvba-office; this module decodes the selected MS-OFORMS control graph.
-//! Behavior and rendering remain in the VBA library, including original handlers.
+//! calcvba-office, and [`crate::designer`] decodes the saved controls. This module writes the VBA
+//! that builds them. Behavior and rendering remain in the VBA library, including original handlers.
 //!
-//! Supported persistence: flat Label, CommandButton, TextBox and CheckBox forms.
-//! Unsupported classes, nested sites, picture streams and external data bindings
-//! are errors, rather than controls silently disappearing from a loaded form.
-//! Binary layouts: public MS-OFORMS §§2.2.1, 2.2.4, 2.2.5, 2.2.10–2.2.12.
+//! A control from outside MSForms is an error, rather than silently missing from the form.
+//! [`WorkbookForm::omitted`] names the saved properties that have no effect yet.
 
-use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
 use std::path::Path;
+
+pub use crate::designer::{ControlKind, PersistedControl, PersistedPage};
 
 #[cfg(feature = "engine")]
 use crate::{
@@ -23,47 +21,9 @@ use calcvba_symbol::manifest::{ModuleAttributes, ModuleUnit, SymbolProjectManife
 use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
-const MAX_STREAM: usize = 4 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ControlKind {
-    Label,
-    CommandButton,
-    TextBox,
-    CheckBox,
-}
-
-impl ControlKind {
-    pub fn class_name(self) -> &'static str {
-        match self {
-            Self::Label => "Label",
-            Self::CommandButton => "CommandButton",
-            Self::TextBox => "TextBox",
-            Self::CheckBox => "CheckBox",
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct PersistedControl {
-    pub name: String,
-    pub kind: ControlKind,
-    pub left: f64,
-    pub top: f64,
-    pub width: f64,
-    pub height: f64,
-    pub caption: String,
-    pub value: String,
-    pub visible: bool,
-    pub enabled: bool,
-    pub tab_stop: bool,
-    pub tab_index: i16,
-    pub default_button: bool,
-    pub cancel_button: bool,
-    pub word_wrap: bool,
-    pub font_name: String,
-    pub font_size: f64,
-}
+/// The faces that the present text renderers draw alike.
+const FACES: [&str; 3] = ["Tahoma", "MS Sans Serif", "Microsoft Sans Serif"];
 
 #[derive(Clone, Debug)]
 pub struct WorkbookForm {
@@ -72,29 +32,52 @@ pub struct WorkbookForm {
     /// The client area, in MSForms points. The OS supplies the window frame.
     pub width: f64,
     pub height: f64,
+    /// In the designer's order. A Frame or MultiPage comes before the controls in it.
     pub controls: Vec<PersistedControl>,
+    /// Saved properties of the form itself that the VBA library does not have yet.
+    pub form_omitted: Vec<&'static str>,
     pub original_source: String,
     /// Self-contained standard modules from the same Office project.
     pub project_modules: Vec<ModuleUnit>,
 }
 
 impl WorkbookForm {
-    /// The current host registers one face per form. Reject mixed faces instead
-    /// of silently drawing accepted persisted names with the wrong face.
-    pub fn font_name(&self) -> Result<&str> {
-        let name = self
-            .controls
-            .first()
-            .map_or("Tahoma", |c| c.font_name.as_str());
-        if self
-            .controls
+    /// The face to draw the whole form with. The current host registers one face per form.
+    pub fn font_name(&self) -> &str {
+        self.controls
             .iter()
-            .any(|c| !c.font_name.eq_ignore_ascii_case(name))
-        {
-            return Err("mixed font faces are not supported by this form host".into());
-        }
-        Ok(name)
+            .filter(|control| control.kind.has_font())
+            .map(|control| control.font_name.as_str())
+            .find(|name| FACES.iter().any(|face| face.eq_ignore_ascii_case(name)))
+            .unwrap_or(FACES[0])
     }
+
+    /// The saved properties that this form is shown without, such as `Logo.Picture`.
+    pub fn omitted(&self) -> Vec<String> {
+        let mut omitted: Vec<_> = self
+            .form_omitted
+            .iter()
+            .map(|property| format!("{}.{property}", self.name))
+            .collect();
+        for control in &self.controls {
+            let styled =
+                control.bold || control.italic || control.underline || control.strikethrough;
+            let face = FACES
+                .iter()
+                .any(|face| face.eq_ignore_ascii_case(&control.font_name));
+            let font = (control.kind.has_font() && (styled || !face)).then_some("Font");
+            omitted.extend(
+                control
+                    .omitted
+                    .iter()
+                    .copied()
+                    .chain(font)
+                    .map(|property| format!("{}.{property}", control.name)),
+            );
+        }
+        omitted
+    }
+
     /// Compile the selected form with the embedded VBA library and initialize it
     /// on VM3. Window creation belongs to the host; the returned Scene can also
     /// be inspected and rendered without a desktop.
@@ -335,24 +318,7 @@ impl WorkbookForm {
         {
             return Err("invalid VBE form resource header".into());
         }
-        let mut compound = cfb::CompoundFile::open(Cursor::new(&frx[24..]))
-            .map_err(|error| format!("form compound storage: {error}"))?;
-        let mut stream = |name: &str| -> Result<Vec<u8>> {
-            let mut bytes = Vec::new();
-            compound
-                .open_stream(name)
-                .map_err(|error| format!("form stream {name}: {error}"))?
-                .take(MAX_STREAM as u64 + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|error| error.to_string())?;
-            if bytes.len() > MAX_STREAM {
-                return Err(format!("form stream {name} exceeds size limit"));
-            }
-            Ok(bytes)
-        };
-        let form = stream("/f")?;
-        let objects = stream("/o")?;
-        let controls = decode_form(&form, &objects)?;
+        let (controls, form_omitted) = crate::designer::read(&frx[24..])?;
         let caption = frm
             .lines()
             .find_map(|line| {
@@ -381,6 +347,7 @@ impl WorkbookForm {
             width: dimension("ClientWidth")?,
             height: dimension("ClientHeight")?,
             controls,
+            form_omitted,
             original_source: source.into(),
             project_modules: vec![],
         })
@@ -390,7 +357,16 @@ impl WorkbookForm {
     /// the original form's declarations and procedure bodies. The VBA compiler
     /// binds the ordinary Name_Event handlers to the actual WithEvents controls.
     pub fn module(&self) -> Result<ModuleUnit> {
-        self.font_name()?;
+        if let Some(control) = self
+            .controls
+            .iter()
+            .find(|control| control.omitted.contains(&"PasswordChar"))
+        {
+            return Err(format!(
+                "{} is a password box, and the library would show its text",
+                control.name
+            ));
+        }
         if self
             .original_source
             .to_ascii_lowercase()
@@ -418,63 +394,7 @@ impl WorkbookForm {
         let procedures = lines[procedure..].join("\n");
         let mut members = String::from("Implements ICalcFormsLifecycle\n");
         let mut build = format!("    Set CalcFormsHostForm = New UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), self.width, self.height);
-        for control in &self.controls {
-            let name = &control.name;
-            let class = control.kind.class_name();
-            members.push_str(&format!("Public WithEvents {name} As {class}\n"));
-            build.push_str(&format!(
-                "    Set {name} = CalcFormsHostForm.Controls.Add(\"Forms.{class}.1\", {})\n",
-                literal(name)
-            ));
-            for (property, value) in [
-                ("Left", control.left),
-                ("Top", control.top),
-                ("Width", control.width),
-                ("Height", control.height),
-            ] {
-                build.push_str(&format!("    {name}.{property} = {value}\n"));
-            }
-            for (property, value) in [
-                ("Visible", control.visible),
-                ("Enabled", control.enabled),
-                ("TabStop", control.tab_stop),
-            ] {
-                build.push_str(&format!(
-                    "    {name}.Core.{property} = {}\n",
-                    boolean(value)
-                ));
-            }
-            build.push_str(&format!(
-                "    {name}.Core.TabIndex = {}\n    {name}.Core.FontSize = {}\n",
-                control.tab_index, control.font_size
-            ));
-            match control.kind {
-                ControlKind::TextBox => {
-                    build.push_str(&format!("    {name}.Text = {}\n", literal(&control.value)))
-                }
-                ControlKind::CheckBox => {
-                    if !["", "0", "1"].contains(&control.value.as_str()) {
-                        return Err(format!("three-state CheckBox {name} is not supported"));
-                    }
-                    build.push_str(&format!(
-                        "    {name}.Caption = {}\n    {name}.Value = {}\n",
-                        literal(&control.caption),
-                        boolean(control.value == "1")
-                    ));
-                }
-                ControlKind::Label => build.push_str(&format!(
-                    "    {name}.Caption = {}\n    {name}.WordWrap = {}\n",
-                    literal(&control.caption),
-                    boolean(control.word_wrap)
-                )),
-                ControlKind::CommandButton => build.push_str(&format!(
-                    "    {name}.Caption = {}\n    {name}.Default = {}\n    {name}.Cancel = {}\n",
-                    literal(&control.caption),
-                    boolean(control.default_button),
-                    boolean(control.cancel_button)
-                )),
-            }
-        }
+        self.build_controls(&mut members, &mut build)?;
         build.push_str("    Set CalcFormsHostReducer = New OxReducer\n    CalcFormsHostReducer.Init CalcFormsHostForm\n");
         let mut host = include_str!("../../../vba/calcforms/runtime/WorkbookFormHost.vba")
             .replace(
@@ -537,6 +457,202 @@ impl WorkbookForm {
             source: format!("{declarations}\n{members}\n{host}\n{procedures}\n"),
         })
     }
+
+    /// Declares each control and writes the statements that make it. A control gets its saved state
+    /// before its variable is set, so that its handlers do not run: loading a form raises no events.
+    fn build_controls(&self, members: &mut String, build: &mut String) -> Result<()> {
+        let mut kinds: Vec<ControlKind> = Vec::new();
+        for control in &self.controls {
+            let class = control.kind.class_name();
+            let new = format!("CalcFormsHostNew{class}");
+            if !kinds.contains(&control.kind) {
+                kinds.push(control.kind);
+                build.push_str(&format!("    Dim {new} As {class}\n"));
+            }
+            members.push_str(&format!("Public WithEvents {} As {class}\n", control.name));
+            let owner = match (control.parent, control.page) {
+                (None, _) => "CalcFormsHostForm",
+                (Some(parent), None) => &self.controls[parent].name,
+                (Some(parent), Some(page)) => &self.controls[parent].pages[page].name,
+            };
+            build.push_str(&format!(
+                "    Set {new} = {owner}.Controls.Add(\"Forms.{class}.1\", {})\n",
+                literal(&control.name)
+            ));
+            for (property, value) in control_state(control)? {
+                build.push_str(&format!("    {new}.{property} = {value}\n"));
+            }
+            build.push_str(&format!("    Set {} = {new}\n", control.name));
+            match control.kind {
+                ControlKind::ListBox => build.push_str(&format!("    {new}.MarkFromDesigner\n")),
+                ControlKind::MultiPage => {
+                    for page in &control.pages {
+                        members.push_str(&format!("Public {} As Page\n", page.name));
+                        build.push_str(&format!(
+                            "    Set {page} = {new}.Pages.Add({})\n    {page}.Core.Name = {}\n",
+                            literal(&page.caption),
+                            literal(&page.name),
+                            page = page.name,
+                        ));
+                    }
+                }
+                ControlKind::TabStrip => {
+                    for tab in &control.pages {
+                        build.push_str(&format!(
+                            "    {new}.Tabs.Add({}).Name = {}\n",
+                            literal(&tab.caption),
+                            literal(&tab.name)
+                        ));
+                    }
+                }
+                _ => {}
+            }
+            // The selected page or tab, once there are any.
+            if matches!(control.kind, ControlKind::MultiPage | ControlKind::TabStrip)
+                && !["", "0", "-1"].contains(&control.value.as_str())
+            {
+                build.push_str(&format!("    {new}.Value = {}\n", control.value));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The properties to set on a new control, in order, and their values as VBA expressions.
+fn control_state(control: &PersistedControl) -> Result<Vec<(&'static str, String)>> {
+    use ControlKind as K;
+    let kind = control.kind;
+    let mut state = Vec::new();
+    // A height that is not a whole number of rows stays only without IntegralHeight.
+    if kind == K::ListBox && !control.integral_height {
+        state.push(("IntegralHeight", "False".into()));
+    }
+    for (property, value) in [
+        ("Left", control.left),
+        ("Top", control.top),
+        ("Width", control.width),
+        ("Height", control.height),
+    ] {
+        state.push((property, value.to_string()));
+    }
+    for (property, value) in [
+        ("Core.Visible", control.visible),
+        ("Core.Enabled", control.enabled),
+    ] {
+        if !value {
+            state.push((property, "False".into()));
+        }
+    }
+    state.push(("Core.TabStop", boolean(control.tab_stop).into()));
+    if kind != K::Image {
+        state.push(("Core.TabIndex", control.tab_index.to_string()));
+    }
+    if kind.has_font() {
+        state.push(("Core.FontSize", control.font_size.to_string()));
+        // MS Sans Serif stands for the default face in every form that the library is measured on.
+        if !FACES
+            .iter()
+            .any(|face| face.eq_ignore_ascii_case(&control.font_name))
+        {
+            state.push(("Font.Name", literal(&control.font_name)));
+        }
+        for (property, value) in [
+            ("Font.Bold", control.bold),
+            ("Font.Italic", control.italic),
+            ("Font.Underline", control.underline),
+            ("Font.Strikethrough", control.strikethrough),
+        ] {
+            if value {
+                state.push((property, "True".into()));
+            }
+        }
+    }
+    for (property, color) in [
+        ("Core.BackColor", control.back_color),
+        ("Core.ForeColor", control.fore_color),
+        ("Core.BorderColor", control.border_color),
+    ] {
+        if let Some(color) = color {
+            state.push((property, (color as i32).to_string()));
+        }
+    }
+    for (property, style) in [
+        ("Core.BorderStyle", control.border_style),
+        ("Core.SpecialEffect", control.special_effect),
+    ] {
+        if let Some(style) = style {
+            state.push((property, style.to_string()));
+        }
+    }
+    for (property, text) in [("Tag", &control.tag), ("ControlTipText", &control.tip)] {
+        if !text.is_empty() {
+            state.push((property, literal(text)));
+        }
+    }
+    if kind.has_caption() {
+        state.push(("Caption", literal(&control.caption)));
+    }
+    if let Some(letter) = control.accelerator {
+        if kind.has_caption() && kind != K::Frame {
+            state.push(("Accelerator", literal(&letter.to_string())));
+        }
+    }
+    match kind {
+        K::Label => state.push(("WordWrap", boolean(control.word_wrap).into())),
+        K::CommandButton => {
+            state.push(("Default", boolean(control.default_button).into()));
+            state.push(("Cancel", boolean(control.cancel_button).into()));
+        }
+        K::TextBox => {
+            state.push(("MultiLine", boolean(control.multi_line).into()));
+            state.push(("Text", literal(&control.value)));
+        }
+        K::ComboBox if !control.value.is_empty() => {
+            state.push(("Text", literal(&control.value)));
+        }
+        K::ListBox => {
+            for (property, value) in [
+                ("ColumnCount", control.column_count.map(i32::from)),
+                ("BoundColumn", control.bound_column.map(i32::from)),
+                ("MultiSelect", control.multi_select.map(i32::from)),
+            ] {
+                if let Some(value) = value {
+                    state.push((property, value.to_string()));
+                }
+            }
+        }
+        K::CheckBox | K::OptionButton | K::ToggleButton => {
+            if kind == K::OptionButton && !control.group_name.is_empty() {
+                state.push(("GroupName", literal(&control.group_name)));
+            }
+            // A third state is saved as "2".
+            let value = match control.value.as_str() {
+                "" | "0" => "False",
+                "1" => "True",
+                "2" => "Null",
+                other => {
+                    return Err(format!("{} has the unknown value {other:?}", control.name));
+                }
+            };
+            state.push(("Value", value.into()));
+        }
+        K::ScrollBar | K::SpinButton => {
+            // The format's defaults differ from the ones a new control gets.
+            let last = if kind == K::ScrollBar { 32767 } else { 100 };
+            state.push(("Min", control.min.unwrap_or(0).to_string()));
+            state.push(("Max", control.max.unwrap_or(last).to_string()));
+            state.push(("SmallChange", control.small_change.unwrap_or(1).to_string()));
+            if kind == K::ScrollBar {
+                state.push(("LargeChange", control.large_change.unwrap_or(1).to_string()));
+            }
+            if let Some(orientation) = control.orientation {
+                state.push(("Orientation", orientation.to_string()));
+            }
+            state.push(("Value", control.value.clone()));
+        }
+        _ => {}
+    }
+    Ok(state)
 }
 
 fn boolean(value: bool) -> &'static str {
@@ -557,460 +673,10 @@ fn literal(value: &str) -> String {
     )
 }
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     let mut bytes = name.bytes();
     bytes
         .next()
         .is_some_and(|value| value.is_ascii_alphabetic())
         && bytes.all(|value| value.is_ascii_alphanumeric() || value == b'_')
-}
-
-struct Bytes<'a> {
-    bytes: &'a [u8],
-    pos: usize,
-}
-impl<'a> Bytes<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, pos: 0 }
-    }
-    fn take(&mut self, length: usize) -> Result<&'a [u8]> {
-        let end = self.pos.checked_add(length).ok_or("form offset overflow")?;
-        let value = self
-            .bytes
-            .get(self.pos..end)
-            .ok_or_else(|| format!("truncated MS-OFORMS data at {}", self.pos))?;
-        self.pos = end;
-        Ok(value)
-    }
-    fn align(&mut self, width: usize) -> Result<()> {
-        self.take((width - self.pos % width) % width).map(|_| ())
-    }
-    fn number(&mut self, width: usize) -> Result<u32> {
-        self.align(width)?;
-        let mut value = [0; 4];
-        value[..width].copy_from_slice(self.take(width)?);
-        Ok(u32::from_le_bytes(value))
-    }
-    fn string(&mut self, count: u32) -> Result<String> {
-        let data = self.take((count & 0x7fff_ffff) as usize)?;
-        let units: Vec<u16> = if count & 0x8000_0000 != 0 {
-            // Compressed fmString stores the low byte of each UTF-16 unit;
-            // it is not text in the VBA project's legacy codepage.
-            data.iter().map(|value| u16::from(*value)).collect()
-        } else {
-            if data.len() % 2 != 0 {
-                return Err("odd UTF-16 string length".into());
-            }
-            data.chunks_exact(2)
-                .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
-                .collect()
-        };
-        self.align(4)?;
-        String::from_utf16(&units)
-            .map_err(|_| "unpaired UTF-16 in persisted property is not supported".into())
-    }
-}
-
-/// Each record bounds its own data and aligns fields relative to its start.
-fn record(bytes: &[u8], version: u16, wide_mask: bool) -> Result<(Bytes<'_>, u64, usize)> {
-    let mut header = Bytes::new(bytes);
-    if header.number(2)? != u32::from(version) {
-        return Err("unsupported MS-OFORMS record version".into());
-    }
-    let size = header.number(2)? as usize + 4;
-    let mut data = Bytes::new(bytes.get(..size).ok_or("truncated MS-OFORMS record")?);
-    data.pos = 4;
-    let low = u64::from(data.number(4)?);
-    let mask = if wide_mask {
-        low | (u64::from(data.number(4)?) << 32)
-    } else {
-        low
-    };
-    Ok((data, mask, size))
-}
-
-fn fields(data: &mut Bytes<'_>, mask: u64, layout: &[(u8, usize)]) -> Result<BTreeMap<u8, u32>> {
-    let mut values = BTreeMap::new();
-    let known = layout
-        .iter()
-        .fold(0u64, |value, (bit, _)| value | (1u64 << bit));
-    if mask & !known != 0 {
-        return Err(format!(
-            "unsupported MS-OFORMS property mask {:#x}",
-            mask & !known
-        ));
-    }
-    for &(bit, width) in layout {
-        if mask & (1u64 << bit) != 0 && width != 0 {
-            values.insert(bit, data.number(width)?);
-        }
-    }
-    data.align(4)?;
-    Ok(values)
-}
-
-fn decode_form(form: &[u8], objects: &[u8]) -> Result<Vec<PersistedControl>> {
-    let (mut data, mask, end) = record(form, 0x0400, false)?;
-    let properties = fields(
-        &mut data,
-        mask,
-        &[
-            (1, 4),
-            (2, 4),
-            (3, 4),
-            (6, 4),
-            (7, 1),
-            (8, 1),
-            (9, 1),
-            (10, 0),
-            (11, 0),
-            (12, 0),
-            (13, 4),
-            (14, 0),
-            (15, 2),
-            (16, 1),
-            (17, 1),
-            (18, 4),
-            (19, 4),
-            (20, 2),
-            (21, 2),
-            (22, 4),
-            (23, 1),
-            (24, 0),
-            (25, 1),
-            (26, 4),
-            (27, 4),
-        ],
-    )?;
-    if mask & ((1 << 15) | (1 << 20) | (1 << 21)) != 0 {
-        return Err("form font/picture stream properties are not supported".into());
-    }
-    for bit in [10, 11, 12] {
-        if mask & (1 << bit) != 0 {
-            data.take(8)?;
-        }
-    }
-    if let Some(count) = properties.get(&19) {
-        data.string(*count)?;
-    }
-    if data.pos != end {
-        return Err("form record has unconsumed property data".into());
-    }
-    let mut sites = Bytes::new(&form[end..]);
-    if properties.get(&6).copied().unwrap_or(4) & (1 << 15) == 0 && sites.number(2)? != 0 {
-        return Err("custom ActiveX class tables are not supported".into());
-    }
-    // These fields are packed immediately after a possible 2-byte class count.
-    let count = u32::from_le_bytes(sites.take(4)?.try_into().map_err(|_| "site count")?) as usize;
-    let size = u32::from_le_bytes(sites.take(4)?.try_into().map_err(|_| "site size")?) as usize;
-    if count > 2048 {
-        return Err("form has too many control sites".into());
-    }
-    let mut array = Bytes::new(sites.take(size)?);
-    let mut depths = 0usize;
-    while depths < count {
-        let depth = array.number(1)?;
-        let kind = array.number(1)?;
-        let run = if kind & 0x80 != 0 {
-            if array.number(1)? != 1 {
-                return Err("unsupported site type".into());
-            }
-            (kind & 0x7f) as usize
-        } else {
-            if kind != 1 {
-                return Err("unsupported site type".into());
-            }
-            1
-        };
-        if depth != 0 || run == 0 {
-            return Err("nested control sites are not supported".into());
-        }
-        depths += run;
-    }
-    if depths != count {
-        return Err("site depth count differs from control count".into());
-    }
-    array.align(4)?;
-    let mut output = Vec::with_capacity(count);
-    let mut object_pos = 0usize;
-    for _ in 0..count {
-        let (mut site, mask, length) = record(&array.bytes[array.pos..], 0, false)?;
-        let values = fields(
-            &mut site,
-            mask,
-            &[
-                (0, 4),
-                (1, 4),
-                (2, 4),
-                (3, 4),
-                (4, 4),
-                (5, 4),
-                (6, 2),
-                (7, 2),
-                (8, 0),
-                (9, 2),
-                (11, 4),
-                (12, 4),
-                (13, 4),
-                (14, 4),
-            ],
-        )?;
-        let name = site.string(values.get(&0).copied().unwrap_or(0))?;
-        if !valid_name(&name)
-            || output
-                .iter()
-                .any(|control: &PersistedControl| control.name.eq_ignore_ascii_case(&name))
-        {
-            return Err(format!("invalid or duplicate control name {name:?}"));
-        }
-        if let Some(count) = values.get(&1) {
-            site.string(*count)?;
-        }
-        let (left, top) = if mask & (1 << 8) != 0 {
-            (site.number(4)? as i32, site.number(4)? as i32)
-        } else {
-            (0, 0)
-        };
-        for bit in [11, 12, 13, 14] {
-            if let Some(count) = values.get(&bit) {
-                let value = site.string(*count)?;
-                if !value.is_empty() && bit >= 12 {
-                    return Err(format!(
-                        "external control binding on {name} is not supported"
-                    ));
-                }
-            }
-        }
-        if site.pos != length {
-            return Err(format!("unconsumed site properties for {name}"));
-        }
-        array.pos += length;
-        let flags = values.get(&4).copied().unwrap_or(0x33);
-        if flags & 0x10 == 0 {
-            return Err(format!(
-                "nested control storage for {name} is not supported"
-            ));
-        }
-        let kind = match values.get(&7).copied().unwrap_or(0x7fff) {
-            21 => ControlKind::Label,
-            17 => ControlKind::CommandButton,
-            23 => ControlKind::TextBox,
-            26 => ControlKind::CheckBox,
-            other => {
-                return Err(format!(
-                    "unsupported cached control class {other} for {name}"
-                ))
-            }
-        };
-        let length = values
-            .get(&5)
-            .copied()
-            .ok_or("missing control stream size")? as usize;
-        let end = object_pos
-            .checked_add(length)
-            .ok_or("control stream size overflow")?;
-        let bytes = objects
-            .get(object_pos..end)
-            .ok_or("control exceeds object stream")?;
-        let mut control = decode_control(bytes, kind)?;
-        control.name = name;
-        control.left = points(left);
-        control.top = points(top);
-        control.visible = flags & 2 != 0;
-        control.tab_stop = flags & 1 != 0;
-        control.tab_index = values.get(&6).copied().unwrap_or(0) as i16;
-        control.default_button = flags & 4 != 0;
-        control.cancel_button = flags & 8 != 0;
-        output.push(control);
-        object_pos = end;
-    }
-    if array.pos != array.bytes.len() || object_pos != objects.len() {
-        return Err("unaccounted form/control stream data".into());
-    }
-    Ok(output)
-}
-
-fn points(himetric: i32) -> f64 {
-    f64::from(himetric) * 72.0 / 2540.0
-}
-
-fn decode_control(bytes: &[u8], kind: ControlKind) -> Result<PersistedControl> {
-    let morph = matches!(kind, ControlKind::TextBox | ControlKind::CheckBox);
-    let (mut data, mask, end) = record(bytes, 0x0200, morph)?;
-    let layout: &[(u8, usize)] = if morph {
-        &[
-            (0, 4),
-            (1, 4),
-            (2, 4),
-            (3, 4),
-            (4, 1),
-            (5, 1),
-            (6, 1),
-            (7, 1),
-            (8, 0),
-            (9, 2),
-            (10, 4),
-            (11, 2),
-            (12, 2),
-            (13, 2),
-            (14, 2),
-            (15, 2),
-            (16, 1),
-            (17, 1),
-            (18, 1),
-            (20, 1),
-            (21, 1),
-            (22, 4),
-            (23, 4),
-            (24, 4),
-            (25, 4),
-            (26, 4),
-            (27, 2),
-            (28, 2),
-            (29, 2),
-            (31, 0),
-            (32, 4),
-        ]
-    } else if kind == ControlKind::Label {
-        &[
-            (0, 4),
-            (1, 4),
-            (2, 4),
-            (3, 4),
-            (4, 4),
-            (5, 0),
-            (6, 1),
-            (7, 4),
-            (8, 2),
-            (9, 2),
-            (10, 2),
-            (11, 2),
-            (12, 2),
-        ]
-    } else {
-        &[
-            (0, 4),
-            (1, 4),
-            (2, 4),
-            (3, 4),
-            (4, 4),
-            (5, 0),
-            (6, 1),
-            (7, 2),
-            (8, 2),
-            (9, 0),
-            (10, 2),
-        ]
-    };
-    let values = fields(&mut data, mask, layout)?;
-    let (caption, value, width, height, various) = if morph {
-        if mask & ((1 << 27) | (1 << 28)) != 0 {
-            return Err("control picture streams are not supported".into());
-        }
-        let expected_style = if kind == ControlKind::TextBox { 1 } else { 4 };
-        if values.get(&6).copied().unwrap_or(1) != expected_style {
-            return Err("morph display style differs from its control class".into());
-        }
-        if values.get(&3).copied().unwrap_or(0) != 0 || values.get(&9).copied().unwrap_or(0) != 0 {
-            return Err("MaxLength/PasswordChar persistence is not supported".into());
-        }
-        if mask & (1 << 8) == 0 {
-            return Err("morph control has no size".into());
-        }
-        let width = data.number(4)? as i32;
-        let height = data.number(4)? as i32;
-        let value = data.string(values.get(&22).copied().unwrap_or(0))?;
-        let caption = data.string(values.get(&23).copied().unwrap_or(0))?;
-        if let Some(count) = values.get(&32) {
-            if !data.string(*count)?.is_empty() {
-                return Err("control GroupName persistence is not supported".into());
-            }
-        }
-        (
-            caption,
-            value,
-            width,
-            height,
-            values.get(&0).copied().unwrap_or(0x2c80081b),
-        )
-    } else {
-        let pictures = if kind == ControlKind::Label {
-            (1 << 10) | (1 << 12)
-        } else {
-            (1 << 7) | (1 << 10)
-        };
-        if mask & pictures != 0 {
-            return Err("control picture streams are not supported".into());
-        }
-        let caption = data.string(values.get(&3).copied().unwrap_or(0))?;
-        if mask & (1 << 5) == 0 {
-            return Err("control has no size".into());
-        }
-        let width = data.number(4)? as i32;
-        let height = data.number(4)? as i32;
-        (
-            caption,
-            String::new(),
-            width,
-            height,
-            values.get(&2).copied().unwrap_or(0x0080001b),
-        )
-    };
-    if data.pos != end || width <= 0 || height <= 0 {
-        return Err("invalid control property size".into());
-    }
-    let (font_name, font_size) =
-        decode_text_props(bytes.get(end..).ok_or("missing text properties")?)?;
-    Ok(PersistedControl {
-        name: String::new(),
-        kind,
-        left: 0.0,
-        top: 0.0,
-        width: points(width),
-        height: points(height),
-        caption,
-        value,
-        visible: true,
-        enabled: various & 2 != 0,
-        tab_stop: true,
-        tab_index: 0,
-        default_button: false,
-        cancel_button: false,
-        word_wrap: various & (1 << 23) != 0,
-        font_name,
-        font_size,
-    })
-}
-
-fn decode_text_props(bytes: &[u8]) -> Result<(String, f64)> {
-    let (mut data, mask, end) = record(bytes, 0x0200, false)?;
-    let values = fields(
-        &mut data,
-        mask,
-        &[(0, 4), (1, 4), (2, 4), (4, 1), (5, 1), (6, 1), (7, 2)],
-    )?;
-    let font = if let Some(count) = values.get(&0) {
-        data.string(*count)?
-    } else {
-        "MS Sans Serif".into()
-    };
-    if !["Tahoma", "MS Sans Serif", "Microsoft Sans Serif"]
-        .iter()
-        .any(|name| font.eq_ignore_ascii_case(name))
-    {
-        return Err(format!(
-            "font {font:?} is not supported by the current renderer"
-        ));
-    }
-    if values.get(&1).copied().unwrap_or(0) != 0 || values.get(&7).copied().unwrap_or(400) != 400 {
-        return Err("font effects/weight persistence is not supported".into());
-    }
-    if data.pos != end || end != bytes.len() {
-        return Err("unaccounted text property data".into());
-    }
-    let twips = values.get(&2).copied().unwrap_or(160);
-    if twips == 0 || twips > 4_294_967 {
-        return Err("invalid persisted font height".into());
-    }
-    Ok((font, f64::from(twips) / 20.0))
 }

@@ -2,7 +2,7 @@
   "schema": "oxforms.msforms_surface_policy.v1",
   "schema_version": 1,
   "canonical_module_aliases": {
-    "OptionButton": "OptionButtonControl"
+    "OptionButton": "OptionButton"
   },
   "alias_non_claim": "An alias permits row-by-row comparison but never satisfies the canonical public type identity.",
   "abi_adapter_types": [
@@ -108,7 +108,7 @@
         "Tabs",
         "TabStrip",
         "ToggleButton",
-        "OptionButtonControl",
+        "OptionButton",
         "UserForm",
         "OxTheme",
         "OxControlPaint",
@@ -152,7 +152,7 @@
         "Tabs",
         "TabStrip",
         "ToggleButton",
-        "OptionButtonControl",
+        "OptionButton",
         "UserForm",
         "OxTheme",
         "OxControlPaint",

@@ -44,7 +44,7 @@ End Sub
 
 Public Sub AddOption(ByVal Parent As String, ByVal Name As String, ByVal Caption As String, _
         ByVal L As Double, ByVal T As Double, ByVal W As Double, ByVal H As Double)
-    Dim X As MSForms.OptionButtonControl, Watcher As New Watch
+    Dim X As MSForms.OptionButton, Watcher As New Watch
     Set X = Place(Parent, "OptionButton", Name, L, T, W, H)
     X.Caption = Caption
     X.GroupName = Parent
@@ -94,7 +94,7 @@ Public Sub SetText(ByVal Name As String, ByVal Text As String)
 End Sub
 
 Public Sub SetOption(ByVal Name As String)
-    Dim X As MSForms.OptionButtonControl
+    Dim X As MSForms.OptionButton
     Set X = mForm.ControlByName(Name)
     X.Value = True
 End Sub

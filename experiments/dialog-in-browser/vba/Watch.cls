@@ -2,7 +2,7 @@ Option Explicit
 ' Raises one line per change of one control, for the host to read after each input.
 Private WithEvents T As MSForms.TextBox
 Private WithEvents C As MSForms.CheckBox
-Private WithEvents O As MSForms.OptionButtonControl
+Private WithEvents O As MSForms.OptionButton
 Private WithEvents B As MSForms.CommandButton
 
 Public Sub OnText(ByVal X As MSForms.TextBox)
@@ -11,7 +11,7 @@ End Sub
 Public Sub OnCheck(ByVal X As MSForms.CheckBox)
     Set C = X
 End Sub
-Public Sub OnOption(ByVal X As MSForms.OptionButtonControl)
+Public Sub OnOption(ByVal X As MSForms.OptionButton)
     Set O = X
 End Sub
 Public Sub OnButton(ByVal X As MSForms.CommandButton)

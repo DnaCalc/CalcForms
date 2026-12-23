@@ -15,7 +15,7 @@ from keyboard_probes import parse as parse_keyboard
 from layout_corpus import ROOT, load_corpus
 
 DIRECTORY = BASE.parent / 'oxforms-jbjp.111'
-SOURCE_NAMES = ('CheckBox', 'ToggleButton', 'OptionButtonControl', 'ComboBox', 'TabStrip', 'MultiPage', 'SpinButton', 'ScrollBar')
+SOURCE_NAMES = ('CheckBox', 'ToggleButton', 'OptionButton', 'ComboBox', 'TabStrip', 'MultiPage', 'SpinButton', 'ScrollBar')
 
 
 def augment(base, runtime):

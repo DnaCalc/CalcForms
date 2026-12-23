@@ -397,7 +397,7 @@ Private Sub ClearGroupPeers(ByVal RaiseChange As Boolean)
         Set Control = Peers.Item(I)
         If Control.Core.Kind = oxControlOptionButton Then
             If Control.Core.NodeId <> mCore.NodeId Then
-                Dim Peer As OptionButtonControl
+                Dim Peer As OptionButton
                 Set Peer = Control
                 If StrComp(Peer.GroupName, mGroupName, vbTextCompare) = 0 Then
                     Peer.SetValueFromGroup False, RaiseChange

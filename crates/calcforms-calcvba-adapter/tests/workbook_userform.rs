@@ -114,10 +114,7 @@ fn workbook_controls_and_original_handlers_match_owned_excel_headlessly() {
         .iter()
         .filter(|c| c.kind == ControlKind::Label)
         .all(|c| c.word_wrap));
-    assert_eq!(
-        form.font_name().expect("homogeneous persisted face"),
-        "Tahoma"
-    );
+    assert_eq!(form.font_name(), "Tahoma");
     assert!(form
         .controls
         .iter()
@@ -424,13 +421,12 @@ fn code_behind_hide_and_unload_preserve_window_lifetime_readback() {
 }
 
 #[test]
-fn mixed_persisted_faces_are_rejected_before_source_composition() {
+fn a_second_persisted_face_is_reported_as_omitted() {
     let mut form = workbook();
-    form.controls[0].font_name = "Microsoft Sans Serif".into();
-    assert!(form
-        .module()
-        .expect_err("one face is currently registered per form")
-        .contains("mixed font faces"));
+    assert_eq!(form.omitted(), Vec::<String>::new());
+    form.controls[4].font_name = "Arial".into();
+    assert_eq!(form.font_name(), "Tahoma");
+    assert_eq!(form.omitted(), ["Output.Font"]);
 }
 
 #[test]

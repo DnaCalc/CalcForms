@@ -677,7 +677,7 @@ Public Sub Build()
     Set F = New UserForm
     F.Width = 160
     F.Height = 60
-    Dim O As OptionButtonControl
+    Dim O As OptionButton
     Set O = F.Controls.Add("Forms.OptionButton.1", "Option")
     O.Left = 12
     O.Top = 12

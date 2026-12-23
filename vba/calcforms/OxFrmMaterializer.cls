@@ -303,14 +303,14 @@ End Sub
 
 Private Sub ApplyOptionValue(ByVal Value As Boolean)
     If LCase$(mCurrentType) <> "msforms.optionbutton" Then Exit Sub
-    Dim Button As OptionButtonControl
+    Dim Button As OptionButton
     Set Button = mCurrent
     Button.Value = Value
 End Sub
 
 Private Sub ApplyGroupName(ByVal Value As String)
     If LCase$(mCurrentType) <> "msforms.optionbutton" Then Exit Sub
-    Dim Button As OptionButtonControl
+    Dim Button As OptionButton
     Set Button = mCurrent
     Button.GroupName = Value
 End Sub

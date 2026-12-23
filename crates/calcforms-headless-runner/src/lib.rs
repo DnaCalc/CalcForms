@@ -656,11 +656,7 @@ fn calcforms_modules(repo_root: &Path) -> Result<Vec<ModuleUnit>, String> {
         ("Tabs", Class, "vba/calcforms/Tabs.cls"),
         ("TabStrip", Class, "vba/calcforms/TabStrip.cls"),
         ("ToggleButton", Class, "vba/calcforms/ToggleButton.cls"),
-        (
-            "OptionButtonControl",
-            Class,
-            "vba/calcforms/OptionButtonControl.cls",
-        ),
+        ("OptionButton", Class, "vba/calcforms/OptionButton.cls"),
         ("UserForm", Class, "vba/calcforms/UserForm.cls"),
         ("OxTheme", Procedural, "vba/calcforms/OxTheme.bas"),
         (
