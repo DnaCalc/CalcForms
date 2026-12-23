@@ -45,6 +45,11 @@ End Sub
 Public Sub OnClick()
 End Sub
 
+' The second press of a double click, instead of MouseDown. True when the handler cancelled: the
+' control then takes no notice of that press.
+Public Function OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+End Function
+
 ' --- Reducer interaction policy (control self-knowledge, read by OxInteractionManager) ---
 ' Whether this control fires a Click event when a captured press releases inside it
 ' (CommandButton/Label/CheckBox do; TextBox does not). Declared by the control so the reducer

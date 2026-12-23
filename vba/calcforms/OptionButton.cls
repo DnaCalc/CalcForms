@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxCellBound
 
 ' MSForms-shaped Forms.OptionButton.1 control. Value is a Boolean radio selection owned by VBA object
 ' state; selecting True clears peer OptionButtons in the same Controls collection with
@@ -7,6 +8,7 @@ Implements IOxControl
 
 Public Event Click()
 Public Event Change()
+Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
@@ -62,6 +64,7 @@ Private Property Get IOxControl_Children() As Controls
 End Property
 
 Public Property Get Value() As Variant
+    mCore.FollowCells
     Value = mValue
 End Property
 Attribute Value.VB_UserMemId = 0
@@ -209,6 +212,13 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 End Sub
+
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Cancel As ReturnBoolean
+    Set Cancel = New ReturnBoolean
+    RaiseEvent DblClick(Cancel)
+    IOxControl_OnDblClick = Cancel.Value
+End Function
 
 Private Sub IOxControl_OnClick()
     SelectForUser
@@ -521,3 +531,33 @@ End Property
 Public Property Let ForeColor(ByVal Value As Long)
     mCore.ForeColor = Value
 End Property
+
+Public Property Get ControlSource() As String
+    ControlSource = mCore.ControlSource
+End Property
+Public Property Let ControlSource(ByVal Value As String)
+    mCore.ControlSource = Value
+End Property
+
+Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
+End Sub
+
+Private Property Get IOxCellBound_CellValue() As Variant
+    IOxCellBound_CellValue = mValue
+End Property
+
+Private Function IOxCellBound_TakeCell(ByVal Value As Variant) As Boolean
+    Dim Taken As Variant
+    If Len(Value & "") = 0 Then Taken = False Else Taken = CoerceValue(Value)
+    If IsNull(Taken) And IsNull(mValue) Then Exit Function
+    If Not IsNull(Taken) And Not IsNull(mValue) Then
+        If CBool(Taken) = CBool(mValue) Then Exit Function
+    End If
+    mValue = Taken
+    mCore.MarkDirty
+    IOxCellBound_TakeCell = True
+End Function
+
+Private Sub IOxCellBound_RaiseChange()
+    RaiseEvent Change
+End Sub

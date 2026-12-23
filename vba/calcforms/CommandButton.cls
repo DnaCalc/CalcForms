@@ -7,6 +7,7 @@ Implements IOxControl
 ' and mutable ReturnBoolean (Exit). See docs/specs/RENDERING_ARCHITECTURE.md.
 
 Public Event Click()
+Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
@@ -119,6 +120,14 @@ Public Property Let Enabled(ByVal Value As Boolean)
     mCore.Enabled = Value
 End Property
 
+' Reads False. Setting it to True clicks the button.
+Public Property Get Value() As Boolean
+Attribute Value.VB_UserMemId = 0
+End Property
+Public Property Let Value(ByVal NewValue As Boolean)
+    If NewValue Then PerformClick
+End Property
+
 ' The form default button (activated by Enter when no other control consumes it).
 Public Property Get Default() As Boolean
     Default = mDefault
@@ -209,6 +218,13 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 End Sub
+
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Cancel As ReturnBoolean
+    Set Cancel = New ReturnBoolean
+    RaiseEvent DblClick(Cancel)
+    IOxControl_OnDblClick = Cancel.Value
+End Function
 
 Private Sub IOxControl_OnClick()
     PerformClick

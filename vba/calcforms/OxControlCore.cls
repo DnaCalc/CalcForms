@@ -81,6 +81,11 @@ Private mRenderOffsetY As Single
 Private mRenderParentId As Long
 Private mFocusShown As Boolean
 Private mActiveChild As String
+Private mRowSource As String
+Private mControlSource As String
+Private mCellSeen As Boolean
+Private mCellText As String
+Private mFollowing As Boolean
 Private mHasChildClip As Boolean
 Private mChildClipLeft As Single
 Private mChildClipTop As Single
@@ -947,6 +952,104 @@ End Property
 Friend Property Let ActiveChild(ByVal Value As String)
     mActiveChild = Value
 End Property
+
+' RowSource and ControlSource (Excel 16.0.20625, DNA Calc dc-3ir9d f6-values): the control follows
+' its cells while the form is loaded. A source that cannot be read raises 380 and changes nothing.
+Public Property Get RowSource() As String
+    RowSource = mRowSource
+End Property
+Public Property Let RowSource(ByVal Value As String)
+    Dim Cells As Variant, Bound As IOxCellBound
+    If Len(Value) > 0 Then
+        If Not ReadCells(Value, Cells) Then RaiseBadSource "RowSource"
+    End If
+    mRowSource = Value
+    Set Bound = mOwner
+    Bound.TakeRows Cells
+End Property
+
+Public Property Get ControlSource() As String
+    ControlSource = mControlSource
+End Property
+Public Property Let ControlSource(ByVal Value As String)
+    Dim Cell As Variant
+    If Len(Value) > 0 Then
+        If Not ReadCells(Value, Cell) Then RaiseBadSource "ControlSource"
+    End If
+    mControlSource = Value
+    mCellSeen = False
+    If Len(Value) > 0 Then FollowCell Cell
+End Property
+
+Private Sub RaiseBadSource(ByVal Name As String)
+    Err.Raise 380, "CalcForms", "Could not set the " & Name & " property. Invalid property value."
+End Sub
+
+' The sources of a saved form. Cells that cannot be read are no error there.
+Public Sub LoadSources(ByVal Rows As String, ByVal Cell As String)
+    mRowSource = Rows
+    mControlSource = Cell
+    mCellSeen = False
+    FollowCells
+End Sub
+
+' Bring the rows and the value up to date with their cells.
+Public Sub FollowCells()
+    Dim Cells As Variant, Bound As IOxCellBound
+    If mFollowing Or (Len(mRowSource) = 0 And Len(mControlSource) = 0) Then Exit Sub
+    mFollowing = True
+    If Len(mRowSource) > 0 Then
+        If ReadCells(mRowSource, Cells) Then
+            Set Bound = mOwner
+            Bound.TakeRows Cells
+        End If
+    End If
+    If Len(mControlSource) > 0 Then
+        If ReadCells(mControlSource, Cells) Then
+            If FollowCell(Cells) And mHost.RaisesEvents() Then
+                Set Bound = mOwner
+                mFollowing = False
+                Bound.RaiseChange
+            End If
+        End If
+    End If
+    mFollowing = False
+End Sub
+
+Private Function FollowCell(ByVal Value As Variant) As Boolean
+    Dim Bound As IOxCellBound, Text As String
+    If IsArray(Value) Then Value = Value(LBound(Value, 1), LBound(Value, 2))
+    If IsError(Value) Then Exit Function
+    Text = Value & ""
+    If mCellSeen And mCellText = Text Then Exit Function
+    mCellSeen = True
+    mCellText = Text
+    Set Bound = mOwner
+    FollowCell = Bound.TakeCell(Value)
+End Function
+
+' The person changed the control: its cell takes the value, before BeforeUpdate.
+Friend Sub UpdateCell()
+    Dim Bound As IOxCellBound, Value As Variant
+    If Len(mControlSource) = 0 Then Exit Sub
+    Set Bound = mOwner
+    Value = Bound.CellValue
+    mCellSeen = True
+    mCellText = Value & ""
+    If Not mHost Is Nothing Then mHost.WriteCells mControlSource, Value
+End Sub
+
+Friend Function ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
+    If Not mHost Is Nothing Then ReadCells = mHost.ReadCells(Address, Value)
+End Function
+
+Friend Function PassWriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean
+    If Not mHost Is Nothing Then PassWriteCells = mHost.WriteCells(Address, Value)
+End Function
+
+Friend Function PassRaisesEvents() As Boolean
+    If Not mHost Is Nothing Then PassRaisesEvents = mHost.RaisesEvents()
+End Function
 
 Friend Function AllocateNodeId() As Long
     If mHost Is Nothing Then Err.Raise 91, "CalcForms", "Container has no form host"

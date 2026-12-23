@@ -88,11 +88,32 @@ pub enum FormInput<'a> {
     Close,
 }
 
+impl FormInput<'_> {
+    /// What a host's `CalcForms.Pump.NextInput` returns for this input.
+    pub fn turn(&self) -> String {
+        match self {
+            FormInput::Mouse {
+                kind,
+                x,
+                y,
+                button,
+                shift,
+            } => format!("mouse\t{kind}\t{x}\t{y}\t{button}\t{shift}"),
+            FormInput::Key { kind, code, shift } => format!("key\t{kind}\t{code}\t{shift}"),
+            FormInput::Text(text) => format!("char\t{text}"),
+            FormInput::Clipboard(text) => format!("clipboard\t{text}"),
+            FormInput::Close => "close".into(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Waiting {
     turns: VecDeque<String>,
     answer: Option<String>,
-    open: Vec<OpenForm>,
+    /// The windows of the open forms, the innermost last.
+    open: Vec<(i32, OpenForm)>,
+    windows: i32,
     prompt: Option<Prompt>,
     reply: Option<Reply>,
 }
@@ -148,17 +169,28 @@ impl PortableDispatch for Pump {
         let number = |index: usize| args.get(index).and_then(Variant::as_f64).unwrap_or(0.0);
         let mut state = self.state();
         match member.to_ascii_lowercase().as_str() {
-            "opened" => state.open.push(OpenForm {
-                name: argument(0),
-                caption: argument(1),
-                width: number(2),
-                height: number(3),
-            }),
+            // Only a modal form waits here. This host shows no other.
+            "opened" if args.get(4).and_then(Variant::as_bool) == Some(true) => {
+                state.windows += 1;
+                let window = state.windows;
+                state.open.push((
+                    window,
+                    OpenForm {
+                        name: argument(0),
+                        caption: argument(1),
+                        width: number(2),
+                        height: number(3),
+                    },
+                ));
+                return Ok(Variant::from_i32(window));
+            }
+            "opened" => return Ok(Variant::from_i32(0)),
             "changed" => {
-                if let Some(form) = state.open.last_mut() {
-                    form.caption = argument(0);
-                    form.width = number(1);
-                    form.height = number(2);
+                let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
+                if let Some((_, form)) = state.open.iter_mut().find(|(open, _)| *open == window) {
+                    form.caption = argument(1);
+                    form.width = number(2);
+                    form.height = number(3);
                 }
             }
             "nextinput" => {
@@ -168,9 +200,11 @@ impl PortableDispatch for Pump {
                     None => Err("a modal form cannot wait for input here".into()),
                 }
             }
+            "corner" | "waitinginput" => return Ok(Variant::from_string("")),
             "answer" => state.answer = Some(argument(0)),
             "closed" => {
-                state.open.pop();
+                let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
+                state.open.retain(|(open, _)| *open != window);
             }
             _ => return Err(format!("CalcForms.Pump has no {member}")),
         }
@@ -183,9 +217,17 @@ impl PortableDispatch for Pump {
         Err(format!("CalcForms.Pump.{member} cannot be set"))
     }
     fn member_names(&self) -> Vec<String> {
-        ["Opened", "Changed", "NextInput", "Answer", "Closed"]
-            .map(String::from)
-            .to_vec()
+        [
+            "Opened",
+            "Corner",
+            "Changed",
+            "NextInput",
+            "WaitingInput",
+            "Answer",
+            "Closed",
+        ]
+        .map(String::from)
+        .to_vec()
     }
 }
 
@@ -351,19 +393,7 @@ impl FormSession {
 
     /// One input to the innermost form. The step is that same form when the macro still waits there.
     pub fn input(&self, input: FormInput<'_>) -> Result<Step> {
-        self.turn(match input {
-            FormInput::Mouse {
-                kind,
-                x,
-                y,
-                button,
-                shift,
-            } => format!("mouse\t{kind}\t{x}\t{y}\t{button}\t{shift}"),
-            FormInput::Key { kind, code, shift } => format!("key\t{kind}\t{code}\t{shift}"),
-            FormInput::Text(text) => format!("char\t{text}"),
-            FormInput::Clipboard(text) => format!("clipboard\t{text}"),
-            FormInput::Close => "close".into(),
-        })
+        self.turn(input.turn())
     }
 
     fn turn(&self, turn: String) -> Result<Step> {
@@ -434,7 +464,7 @@ impl FormSession {
                 let state = self.pump.state();
                 match (&state.prompt, state.open.last()) {
                     (Some(prompt), _) => Ok(Step::Prompt(prompt.clone())),
-                    (None, Some(form)) => Ok(Step::Form(form.clone())),
+                    (None, Some((_, form))) => Ok(Step::Form(form.clone())),
                     (None, None) => Err("the macro waits for nothing".into()),
                 }
             }

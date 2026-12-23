@@ -8,6 +8,7 @@ Option Explicit
 Private mValue As Boolean
 
 Public Property Get Value() As Boolean
+Attribute Value.VB_UserMemId = 0
     Value = mValue
 End Property
 

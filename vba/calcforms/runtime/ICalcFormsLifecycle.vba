@@ -6,3 +6,7 @@ Public Function UnloadForm(ByVal CloseMode As Integer) As Boolean
 End Function
 Public Function IsLoaded() As Boolean
 End Function
+Public Sub Settle(ByVal TakeInput As Boolean)
+End Sub
+Public Sub EndUnactivated()
+End Sub

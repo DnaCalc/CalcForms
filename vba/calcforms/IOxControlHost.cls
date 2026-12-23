@@ -27,3 +27,14 @@ End Function
 ' The owning form's Zoom in percent (UserForm.Zoom, 100 by default). Containers pass it through.
 Public Function Zoom() As Long
 End Function
+
+' Cells for RowSource and ControlSource. False when the form has no cells or the address is bad.
+Public Function ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
+End Function
+
+Public Function WriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean
+End Function
+
+' False until the form's Initialize has run: a changed cell raises no Change before that.
+Public Function RaisesEvents() As Boolean
+End Function

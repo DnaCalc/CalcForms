@@ -836,16 +836,16 @@ let mut rt = OxRuntime::attach_with_host_services_and_args(
 # Comments/whitespace may move without changing these identities; executable
 # token changes require a deliberate generator + evidence review.
 _LOADER_REVIEWED_TOKEN_SHA256 = {
-    "headless_runner_forced": "07093ad3b9da58cccc309c0477f15cc3ace3e8662f0e7b3cdbee3156f1168269",
-    "bootstrap_forced": "bcba10d3271c7a308a96d8ac5fc5e9c806d2278dba063e48adc7f6eee38e24df",
+    "headless_runner_forced": "acc4f3261a1424f8a9557d70e7f0400d2a99fb2d7526359edadd8594db38547d",
+    "bootstrap_forced": "6eaa45a29cdd68ec82915e2c25b749bd0f3a1a975f090c9a470484ed85773b76",
 }
 
 _ADAPTER_REVIEWED_TOKEN_SHA256 = {
     "crates/calcforms-calcvba-adapter/src/lib.rs": (
-        "ba2eeeeaecb9354e2f1d9e9fa31c3e4bbe3ec620aeed0c8640a6fd8ef6b6be2d"
+        "b8f7d9add2dfb7e750af741cd601923cdd718b44e0bfa9dc7c20d3e374379585"
     ),
     "crates/calcforms-calcvba-adapter/src/runtime.rs": (
-        "c6b0b0fbcf9aef4b39f4f381435af938dd8788eea00be48c3b54df592738fac0"
+        "feb0ea455133e40c22c45828bc8fc3533c4501f919b9b479561b043eb28ff979"
     ),
 }
 
@@ -865,7 +865,7 @@ _LOADER_CARGO_TARGETS = {
 }
 
 _REVIEWED_OXVBA_REPO = "https://github.com/DnaCalc/CalcVBA.git"
-_REVIEWED_OXVBA_REV = "70e635d5214bfe2f7a40a0065989517fc082b5b2"
+_REVIEWED_OXVBA_REV = "b066c0aa2cdc2995e174835c69a9368fe152a22c"
 _REVIEWED_LOADER_OXVBA_DEPENDENCIES = (
     "calcvba-bind",
     "calcvba-bundle",

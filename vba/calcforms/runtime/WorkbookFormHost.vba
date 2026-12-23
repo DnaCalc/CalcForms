@@ -1,7 +1,7 @@
 ' Private host entrypoints composed with an Office FormModule. These members
 ' are invoked by the owning CalcVBA session, not added to the MSForms facade.
-Private CalcFormsHostForm As UserForm
-Private CalcFormsHostReducer As OxReducer
+Private CalcFormsHostForm As MSForms.UserForm
+Private CalcFormsHostReducer As MSForms.OxReducer
 Private Sub CalcFormsHostBuild()
 %BUILD%
 End Sub

@@ -33,6 +33,11 @@ Public Property Get Count() As Long
     Count = mItems.Count
 End Property
 
+Public Property Get NewEnum() As IUnknown
+Attribute NewEnum.VB_UserMemId = -4
+    Set NewEnum = mItems.[_NewEnum]
+End Property
+
 ' By position from 0, or by name, as in Pages("Page1").
 Public Function Item(ByVal Index As Variant) As Page
 Attribute Item.VB_UserMemId = 0

@@ -173,6 +173,9 @@ End Sub
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 End Sub
 
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+End Function
+
 Private Sub IOxControl_OnClick()
 End Sub
 
@@ -326,3 +329,15 @@ End Function
 Private Sub IOxControlHost_OnInteractionInvalidated(ByVal Control As IOxControl)
     mCore.MarkInteractionDirty
 End Sub
+
+Private Function IOxControlHost_ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
+    IOxControlHost_ReadCells = mCore.ReadCells(Address, Value)
+End Function
+
+Private Function IOxControlHost_WriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean
+    IOxControlHost_WriteCells = mCore.PassWriteCells(Address, Value)
+End Function
+
+Private Function IOxControlHost_RaisesEvents() As Boolean
+    IOxControlHost_RaisesEvents = mCore.PassRaisesEvents()
+End Function

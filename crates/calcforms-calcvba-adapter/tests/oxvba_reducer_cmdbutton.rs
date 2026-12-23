@@ -104,6 +104,16 @@ fn prepare_session_with_surface(
             ModuleKind::Class,
             "vba/calcforms/OxTextService.cls",
         ),
+        module_unit(
+            "OxListRows",
+            ModuleKind::Class,
+            "vba/calcforms/OxListRows.cls",
+        ),
+        module_unit(
+            "IOxCellBound",
+            ModuleKind::Class,
+            "vba/calcforms/IOxCellBound.cls",
+        ),
         module_unit("TextBox", ModuleKind::Class, "vba/calcforms/TextBox.cls"),
         module_unit(
             "CommandButton",
@@ -979,7 +989,10 @@ fn checkbox_mouse_click_toggles_value_with_change_before_click() {
 
     // Release inside toggles: value flips, then Change, then Click (value-before-Click).
     let up = dispatch(&mut session, &form, "mouseup", CHK_INSIDE.0, CHK_INSIDE.1);
-    assert_eq!(up, "mouseup:Chk1|click:Chk1|release:Chk1|repaint");
+    assert_eq!(
+        up,
+        "mouseup:Chk1|click:Chk1|beforeupdate:Chk1|afterupdate:Chk1|release:Chk1|repaint"
+    );
     assert!(value(&mut session, &form), "the click toggled the value on");
 
     assert_eq!(
@@ -1044,12 +1057,18 @@ fn togglebutton_mouse_and_keyboard_toggle_value_first() {
         TOGGLE_INSIDE.0,
         TOGGLE_INSIDE.1,
     );
-    assert_eq!(up, "mouseup:Tog|click:Tog|release:Tog|repaint");
+    assert_eq!(
+        up,
+        "mouseup:Tog|click:Tog|beforeupdate:Tog|afterupdate:Tog|release:Tog|repaint"
+    );
     assert!(value(&mut session, &form), "mouse up toggles on");
 
     invoke_sub(&mut session, &form, "ClearLog");
     let key = dispatch_key(&mut session, &form, "keydown", KEY_SPACE);
-    assert_eq!(key, "activate:Tog|keydown:Tog|repaint");
+    assert_eq!(
+        key,
+        "activate:Tog|beforeupdate:Tog|afterupdate:Tog|keydown:Tog|repaint"
+    );
     assert!(!value(&mut session, &form), "Space toggles off");
     let key_up = dispatch_key(&mut session, &form, "keyup", KEY_SPACE);
     assert_eq!(key_up, "keyup:Tog");
@@ -1058,7 +1077,14 @@ fn togglebutton_mouse_and_keyboard_toggle_value_first() {
         string_get(&mut session, &form, "HandlerLog")
             .lines()
             .collect::<Vec<_>>(),
-        vec!["Change=False", "Click=False", "KeyDown:32", "KeyUp:32",],
+        vec![
+            "Change=False",
+            "Click=False",
+            "BeforeUpdate",
+            "AfterUpdate",
+            "KeyDown:32",
+            "KeyUp:32",
+        ],
         "keyboard activation should match the CheckBox value-first event order"
     );
 }
@@ -1150,7 +1176,10 @@ fn optionbutton_mouse_and_keyboard_select_with_group_exclusion() {
         OPTION_TWO_INSIDE.0,
         OPTION_TWO_INSIDE.1,
     );
-    assert_eq!(up, "mouseup:Two|click:Two|release:Two|repaint");
+    assert_eq!(
+        up,
+        "mouseup:Two|click:Two|beforeupdate:Two|afterupdate:Two|release:Two|repaint"
+    );
     assert_eq!(
         string_get(&mut session, &form, "Values"),
         "False/True/True",
@@ -1200,8 +1229,6 @@ fn optionbutton_mouse_and_keyboard_select_with_group_exclusion() {
             .lines()
             .collect::<Vec<_>>(),
         vec![
-            "Two.BeforeUpdate",
-            "Two.AfterUpdate",
             "Two.Exit",
             "One.Enter",
             "One.MouseDown",
@@ -1209,6 +1236,8 @@ fn optionbutton_mouse_and_keyboard_select_with_group_exclusion() {
             "Two.Change=False",
             "One.Change=True",
             "One.Click=True",
+            "One.BeforeUpdate",
+            "One.AfterUpdate",
         ],
         "mouse selection should route focus, clear same-group peer, then click target"
     );
@@ -2101,7 +2130,10 @@ fn listbox_mouse_click_selects_a_row_and_renders_selection() {
         LIST_GREEN_IN.0,
         LIST_GREEN_IN.1,
     );
-    assert_eq!(up, "mouseup:Choices|click:Choices|repaint");
+    assert_eq!(
+        up,
+        "mouseup:Choices|click:Choices|beforeupdate:Choices|afterupdate:Choices|repaint"
+    );
 
     assert_eq!(i32_get(&mut session, &form, "ListIndex"), 1);
     assert_eq!(string_get(&mut session, &form, "ListValue"), "Green");
@@ -2115,6 +2147,8 @@ fn listbox_mouse_click_selects_a_row_and_renders_selection() {
             "Choices.Change:Green",
             "Choices.MouseUp",
             "Choices.Click:Green",
+            "Choices.BeforeUpdate",
+            "Choices.AfterUpdate",
         ],
         "mouse selection should raise Enter, MouseDown, Change, MouseUp, Click in order"
     );
@@ -2144,12 +2178,18 @@ fn listbox_keyboard_focus_and_accessibility_rows_are_exposed() {
     invoke_sub(&mut session, &form, "ClearLog");
 
     let down = dispatch_key(&mut session, &form, "keydown", KEY_DOWN);
-    assert_eq!(down, "keydown:Choices|repaint");
+    assert_eq!(
+        down,
+        "keydown:Choices|beforeupdate:Choices|afterupdate:Choices|repaint"
+    );
     assert_eq!(i32_get(&mut session, &form, "ListIndex"), 1);
     assert_eq!(string_get(&mut session, &form, "ListValue"), "Green");
 
     let up = dispatch_key(&mut session, &form, "keydown", KEY_UP_ARROW);
-    assert_eq!(up, "keydown:Choices|repaint");
+    assert_eq!(
+        up,
+        "keydown:Choices|beforeupdate:Choices|afterupdate:Choices|repaint"
+    );
     assert_eq!(i32_get(&mut session, &form, "ListIndex"), 0);
     assert_eq!(string_get(&mut session, &form, "ListValue"), "Red");
 
@@ -2160,8 +2200,12 @@ fn listbox_keyboard_focus_and_accessibility_rows_are_exposed() {
         vec![
             "Choices.KeyDown:40",
             "Choices.Change:Green",
+            "Choices.BeforeUpdate",
+            "Choices.AfterUpdate",
             "Choices.KeyDown:38",
             "Choices.Change:Red",
+            "Choices.BeforeUpdate",
+            "Choices.AfterUpdate",
         ],
         "keyboard navigation should raise KeyDown before each default selection Change"
     );
@@ -2176,22 +2220,13 @@ fn listbox_keyboard_focus_and_accessibility_rows_are_exposed() {
 
     invoke_sub(&mut session, &form, "ClearLog");
     let tab = dispatch_key(&mut session, &form, "keydown", KEY_TAB);
-    assert_eq!(
-        tab,
-        "keydown:Choices|beforeupdate:Choices|afterupdate:Choices|exit:Choices|enter:Field|repaint"
-    );
+    assert_eq!(tab, "keydown:Choices|exit:Choices|enter:Field|repaint");
     assert_eq!(
         string_get(&mut session, &form, "HandlerLog")
             .lines()
             .collect::<Vec<_>>(),
-        vec![
-            "Choices.KeyDown:9",
-            "Choices.BeforeUpdate",
-            "Choices.AfterUpdate",
-            "Choices.Exit",
-            "Field.Enter",
-        ],
-        "dirty ListBox selection should participate in focus-out validation"
+        vec!["Choices.KeyDown:9", "Choices.Exit", "Field.Enter",],
+        "a selection was already updated when it changed, so leaving only exits"
     );
 
     let form = build_form(&mut session, "ReducerListBoxForm");
@@ -2259,7 +2294,10 @@ fn listbox_multiselect_mouse_and_space_toggle_rows() {
     assert_eq!(i32_get(&mut session, &form, "ListIndex"), 1);
 
     let key = dispatch_key(&mut session, &form, "keydown", KEY_SPACE);
-    assert_eq!(key, "keydown:Choices|repaint");
+    assert_eq!(
+        key,
+        "keydown:Choices|beforeupdate:Choices|afterupdate:Choices|repaint"
+    );
     assert_eq!(
         string_get(&mut session, &form, "SelectedSummary"),
         "0",
@@ -2323,7 +2361,10 @@ fn listbox_extended_shift_range_and_columns_are_vba_state() {
     );
     dispatch(&mut session, &form, "mouseup", LIST_RED_IN.0, LIST_RED_IN.1);
     let range = dispatch_key_shift(&mut session, &form, "keydown", KEY_DOWN, SHIFT_SHIFT);
-    assert_eq!(range, "keydown:Choices|repaint");
+    assert_eq!(
+        range,
+        "keydown:Choices|beforeupdate:Choices|afterupdate:Choices|repaint"
+    );
     assert_eq!(
         string_get(&mut session, &form, "SelectedSummary"),
         "0,1",
@@ -3414,7 +3455,10 @@ fn space_toggles_the_focused_checkbox_value_first() {
 
     // Space toggles it back off: Change/Click fire BEFORE KeyDown (value-first keyboard order).
     let log = dispatch_key(&mut session, &form, "keydown", KEY_SPACE);
-    assert_eq!(log, "activate:Chk|keydown:Chk|repaint");
+    assert_eq!(
+        log,
+        "activate:Chk|beforeupdate:Chk|afterupdate:Chk|keydown:Chk|repaint"
+    );
     assert_eq!(
         string_get(&mut session, &form, "HandlerLog")
             .lines()

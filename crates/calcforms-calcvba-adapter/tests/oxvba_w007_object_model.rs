@@ -92,6 +92,16 @@ fn project_manifest() -> SymbolProjectManifest {
                 ModuleKind::Class,
                 "vba/calcforms/OxTextService.cls",
             ),
+            module_unit(
+                "OxListRows",
+                ModuleKind::Class,
+                "vba/calcforms/OxListRows.cls",
+            ),
+            module_unit(
+                "IOxCellBound",
+                ModuleKind::Class,
+                "vba/calcforms/IOxCellBound.cls",
+            ),
             module_unit("TextBox", ModuleKind::Class, "vba/calcforms/TextBox.cls"),
             module_unit(
                 "CommandButton",

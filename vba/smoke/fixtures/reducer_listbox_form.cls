@@ -93,7 +93,7 @@ Public Property Get GreenSelected() As Boolean
 End Property
 
 Public Property Get BlueCode() As String
-    BlueCode = mChoices.Column(2, 1)
+    BlueCode = mChoices.Column(1, 2)
 End Property
 
 Public Property Get ListIndex() As Long
@@ -101,7 +101,7 @@ Public Property Get ListIndex() As Long
 End Property
 
 Public Property Get ListValue() As String
-    ListValue = mChoices.Value
+    ListValue = mChoices.Value & ""
 End Property
 
 Public Property Get ListCount() As Long

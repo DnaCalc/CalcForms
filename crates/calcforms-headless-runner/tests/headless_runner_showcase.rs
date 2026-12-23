@@ -1010,7 +1010,10 @@ fn runner_keyboard_space_toggles_focused_checkbox() {
             shift: 0,
         })
         .expect("space down");
-    assert_eq!(down.effects, "activate:CheckBox|keydown:CheckBox|repaint");
+    assert_eq!(
+        down.effects,
+        "activate:CheckBox|beforeupdate:CheckBox|afterupdate:CheckBox|keydown:CheckBox|repaint"
+    );
     assert!(
         !runner.read_bool("CheckValue").expect("CheckValue"),
         "Space toggles the focused CheckBox off"
@@ -1032,6 +1035,8 @@ fn runner_keyboard_space_toggles_focused_checkbox() {
         vec![
             "CheckBox.Change=False",
             "CheckBox.Click=False",
+            "CheckBox.BeforeUpdate",
+            "CheckBox.AfterUpdate",
             "CheckBox.KeyDown:32",
             "CheckBox.KeyUp:32",
         ],

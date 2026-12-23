@@ -120,9 +120,15 @@ Public Property Get Count() As Long
     Count = mItems.Count
 End Property
 
+Public Property Get NewEnum() As IUnknown
+Attribute NewEnum.VB_UserMemId = -4
+    Set NewEnum = mItems.[_NewEnum]
+End Property
+
 ' Item by 1-based index or by control Name (MSForms Controls supports both). Name lookup resolves
 ' against live Core.Name values first, then falls back to the original Collection key/index path.
 Public Function Item(ByVal IndexOrName As Variant) As IOxControl
+Attribute Item.VB_UserMemId = 0
     Dim ByName As IOxControl
     Set ByName = ItemByName(CStr(IndexOrName))
     If Not ByName Is Nothing Then

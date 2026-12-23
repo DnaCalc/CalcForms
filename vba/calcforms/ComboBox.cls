@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxCellBound
 
 ' Representative MSForms-shaped ComboBox. The editable text, list collection,
 ' selected row, and dropdown state live in VBA. The renderer draws the edit field,
@@ -9,6 +10,7 @@ Implements IOxControl
 Public Event DropButtonClick()
 Public Event Change()
 Public Event Click()
+Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
@@ -29,7 +31,10 @@ Private Const OX_SHIFT_ALT As Integer = 4
 Private Const BUTTON_WIDTH As Single = 14.5
 
 Private mCore As OxControlCore
-Private mItems As Collection
+Private mRows As OxListRows
+Private mColumnCount As Long
+Private mBoundColumn As Long
+Private mTextColumn As Long
 Private mListIndex As Long
 Private mDropDownOpen As Boolean
 Private mFocused As Boolean
@@ -37,10 +42,13 @@ Private mEditDirty As Boolean
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
-    Set mItems = Nothing
+    Set mRows = Nothing
     Set mCore = New OxControlCore
     mCore.Init oxControlComboBox
-    Set mItems = New Collection
+    Set mRows = New OxListRows
+    mColumnCount = 1
+    mBoundColumn = 1
+    mTextColumn = -1
     mListIndex = -1
     mDropDownOpen = False
     mFocused = False
@@ -56,7 +64,7 @@ Public Property Get Core() As OxControlCore
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    OxThemePaintComboBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mDropDownOpen, mItems.Count, BUTTON_WIDTH
+    OxThemePaintComboBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mDropDownOpen, mRows.Count, BUTTON_WIDTH
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -116,20 +124,15 @@ Public Property Let Enabled(ByVal Value As Boolean)
 End Property
 
 Public Property Get Text() As String
+    mCore.FollowCells
     Text = mCore.DisplayText
 End Property
 ' Text that is a row, in any case, selects the row and takes its text: Change, then Click. Other
 ' text raises Change only (Excel 16.0.20625).
 Public Property Let Text(ByVal Value As String)
-    Dim I As Long, Row As Long
-    Row = -1
-    For I = 0 To mItems.Count - 1
-        If StrComp(List(I), Value, vbTextCompare) = 0 Then
-            Row = I
-            Value = List(I)
-            Exit For
-        End If
-    Next I
+    Dim Row As Long
+    Row = mRows.Find(Value, ShownColumn(), vbTextCompare)
+    If Row >= 0 Then Value = mRows.Text(Row, ShownColumn())
     mListIndex = Row
     If mCore.DisplayText = Value Then Exit Property
     mCore.DisplayText = Value
@@ -138,46 +141,150 @@ Public Property Let Text(ByVal Value As String)
     If Row >= 0 Then RaiseEvent Click
 End Property
 
-Public Property Get Value() As String
-    Value = Text
+' The selected row's BoundColumn, its number when BoundColumn is 0, or the text without a row.
+Public Property Get Value() As Variant
+    mCore.FollowCells
+    Value = mCore.DisplayText
+    If mListIndex < 0 Then Exit Property
+    If mBoundColumn = 0 Then
+        Value = mListIndex
+    ElseIf mBoundColumn - 1 <> ShownColumn() Then
+        Value = mRows.Cell(mListIndex, mBoundColumn - 1)
+    End If
 End Property
 Attribute Value.VB_UserMemId = 0
-Public Property Let Value(ByVal NewValue As String)
-    Text = NewValue
+Public Property Let Value(ByVal NewValue As Variant)
+    Dim Row As Long
+    If mBoundColumn - 1 <> ShownColumn() And Not IsNull(NewValue) Then
+        If mBoundColumn = 0 Then
+            Row = CLng(NewValue)
+        Else
+            Row = mRows.Find(CStr(NewValue), mBoundColumn - 1, vbTextCompare)
+        End If
+        If Row >= 0 Then
+            SetListIndex Row, False
+            Exit Property
+        End If
+    End If
+    Text = NewValue & ""
+End Property
+
+Public Property Get ColumnCount() As Long
+    ColumnCount = mColumnCount
+End Property
+Public Property Let ColumnCount(ByVal Value As Long)
+    If Value < 1 Then Value = 1
+    mColumnCount = Value
+End Property
+
+Public Property Get BoundColumn() As Long
+    BoundColumn = mBoundColumn
+End Property
+Public Property Let BoundColumn(ByVal Value As Long)
+    If Value < 0 Then Err.Raise 380, "CalcForms", "Could not set the BoundColumn property. Invalid property value."
+    mBoundColumn = Value
 End Property
 
 Public Property Get ListCount() As Long
-    ListCount = mItems.Count
+    mCore.FollowCells
+    ListCount = mRows.Count
 End Property
 
 Public Property Get ListIndex() As Long
+    mCore.FollowCells
     ListIndex = mListIndex
 End Property
 Public Property Let ListIndex(ByVal Value As Long)
     SetListIndex Value, False
 End Property
 
-Public Property Get List(ByVal Index As Long) As String
-    If Index < 0 Or Index >= mItems.Count Then
-        List = ""
-    Else
-        List = CStr(mItems.Item(Index + 1))
+Public Property Get List(Optional ByVal Row As Variant, Optional ByVal Column As Variant) As Variant
+    mCore.FollowCells
+    If IsMissing(Row) Then
+        List = mRows.ToArray(mColumnCount)
+        Exit Property
     End If
+    If IsMissing(Column) Then Column = 0
+    If CLng(Row) < 0 Or CLng(Row) >= mRows.Count Or CLng(Column) < 0 Then
+        Err.Raise 381, "CalcForms", "Could not get the List property. Invalid property array index."
+    End If
+    List = mRows.Cell(CLng(Row), CLng(Column))
 End Property
+Public Property Let List(Optional ByVal Row As Variant, Optional ByVal Column As Variant, ByVal Value As Variant)
+    RefuseBoundRows
+    If IsMissing(Row) Then
+        mRows.Assign Value
+        mListIndex = -1
+    Else
+        If IsMissing(Column) Then Column = 0
+        mRows.SetCell CLng(Row), CLng(Column), CStr(Value), mColumnCount
+    End If
+    RowsChanged
+End Property
+
+' Without a row this is the selected row. Null where there is no cell.
+Public Property Get Column(Optional ByVal ColumnIndex As Variant, Optional ByVal Row As Variant) As Variant
+    mCore.FollowCells
+    If IsMissing(Row) Then Row = mListIndex
+    Column = mRows.Cell(CLng(Row), CLng(ColumnIndex))
+End Property
+
+Public Property Get TextColumn() As Long
+    TextColumn = mTextColumn
+End Property
+Public Property Let TextColumn(ByVal Value As Long)
+    If Value < -1 Then Err.Raise 380, "CalcForms", "Could not set the TextColumn property. Invalid property value."
+    mTextColumn = Value
+End Property
+
+Public Property Get RowSource() As String
+    RowSource = mCore.RowSource
+End Property
+Public Property Let RowSource(ByVal Value As String)
+    mCore.RowSource = Value
+End Property
+
+Public Sub AddItem(Optional ByVal Item As Variant, Optional ByVal Index As Variant)
+    Dim At As Long
+    RefuseBoundRows
+    At = mRows.Add(Item, Index, mColumnCount)
+    If mListIndex >= At And At < mRows.Count - 1 Then mListIndex = mListIndex + 1
+    RowsChanged
+End Sub
+
+Public Sub RemoveItem(ByVal Index As Long)
+    If Len(mCore.RowSource) > 0 Then Err.Raise -2147467259, "CalcForms", "Unspecified error"
+    mRows.Remove Index
+    If mListIndex = Index Then
+        mListIndex = -1
+    ElseIf mListIndex > Index Then
+        mListIndex = mListIndex - 1
+    End If
+    RowsChanged
+End Sub
+
+' Code cannot change rows that come from a RowSource.
+Private Sub RefuseBoundRows()
+    If Len(mCore.RowSource) > 0 Then Err.Raise 70, "CalcForms", "Permission denied"
+End Sub
+
+Private Function ShownColumn() As Long
+    If mTextColumn > 0 Then ShownColumn = mTextColumn - 1
+End Function
+
+Private Sub RowsChanged()
+    mCore.MarkDirty
+End Sub
 
 Public Property Get DropDownOpen() As Boolean
     DropDownOpen = mDropDownOpen
 End Property
 
-Public Sub AddItem(ByVal Item As String)
-    mItems.Add Item
-    mCore.MarkDirty
-End Sub
-
 Public Sub Clear()
+    If Len(mCore.RowSource) > 0 Then Err.Raise -2147467259, "CalcForms", "Unspecified error"
     Dim Changed As Boolean
     Changed = (mListIndex >= 0 Or Len(mCore.DisplayText) > 0)
-    Set mItems = New Collection
+    Set mRows = New OxListRows
     mListIndex = -1
     mCore.DisplayText = ""
     mCore.MarkDirty
@@ -194,12 +301,12 @@ End Sub
 
 Public Function Diagnostics() As String
     Diagnostics = _
-        "count=" & CStr(mItems.Count) & _
+        "count=" & CStr(mRows.Count) & _
         ";index=" & CStr(mListIndex) & _
         ";text=" & Text & _
         ";value=" & Value & _
         ";dropdown=" & CStr(mDropDownOpen) & _
-        ";rows=" & JoinedItems("|") & _
+        ";rows=" & mRows.Joined("|", vbTab) & _
         ";capabilities=" & mCore.CapabilityDescriptor
 End Function
 
@@ -218,6 +325,13 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 End Sub
+
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Cancel As ReturnBoolean
+    Set Cancel = New ReturnBoolean
+    RaiseEvent DblClick(Cancel)
+    IOxControl_OnDblClick = Cancel.Value
+End Function
 
 Private Sub IOxControl_OnClick()
     RaiseEvent Click
@@ -340,7 +454,7 @@ Private Property Get IOxControl_AccessibilityName() As String
 End Property
 
 Private Property Get IOxControl_AccessibilityValue() As String
-    IOxControl_AccessibilityValue = Value
+    IOxControl_AccessibilityValue = Value & ""
 End Property
 
 Private Property Get IOxControl_AccessibilitySelected() As Boolean
@@ -356,7 +470,7 @@ Private Property Get IOxControl_AccessibilitySelectionLength() As Long
 End Property
 
 Private Property Get IOxControl_AccessibilitySelectionText() As String
-    If mListIndex >= 0 Then IOxControl_AccessibilitySelectionText = List(mListIndex)
+    If mListIndex >= 0 Then IOxControl_AccessibilitySelectionText = mRows.Text(mListIndex, ShownColumn())
 End Property
 
 Private Property Get IOxControl_AccessibilityPatterns() As String
@@ -364,7 +478,7 @@ Private Property Get IOxControl_AccessibilityPatterns() As String
 End Property
 
 Private Property Get IOxControl_AccessibilityRowCount() As Long
-    IOxControl_AccessibilityRowCount = mItems.Count
+    IOxControl_AccessibilityRowCount = mRows.Count
 End Property
 
 Private Property Get IOxControl_AccessibilityColumnCount() As Long
@@ -426,28 +540,28 @@ Private Sub ApplyUserText(ByVal NewText As String)
 End Sub
 
 Private Sub MoveSelection(ByVal Delta As Long)
-    If mItems.Count = 0 Then Exit Sub
+    If mRows.Count = 0 Then Exit Sub
     Dim NextIndex As Long
     If mListIndex < 0 Then
         If Delta < 0 Then
-            NextIndex = mItems.Count - 1
+            NextIndex = mRows.Count - 1
         Else
             NextIndex = 0
         End If
     Else
         NextIndex = mListIndex + Delta
         If NextIndex < 0 Then NextIndex = 0
-        If NextIndex >= mItems.Count Then NextIndex = mItems.Count - 1
+        If NextIndex >= mRows.Count Then NextIndex = mRows.Count - 1
     End If
     SetListIndex NextIndex, True
 End Sub
 
 Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
     If NewIndex < -1 Then NewIndex = -1
-    If NewIndex >= mItems.Count Then NewIndex = -1
+    If NewIndex >= mRows.Count Then NewIndex = -1
     If mListIndex = NewIndex Then Exit Sub
     mListIndex = NewIndex
-    mCore.DisplayText = List(mListIndex)
+    mCore.DisplayText = mRows.Text(mListIndex, ShownColumn())
     If FromUser Then
         mEditDirty = True
     End If
@@ -468,24 +582,7 @@ Private Sub SetDropDownOpen(ByVal Value As Boolean, ByVal RaiseDropEvent As Bool
 End Sub
 
 Private Function FindItem(ByVal Value As String) As Long
-    Dim I As Long
-    For I = 0 To mItems.Count - 1
-        If List(I) = Value Then
-            FindItem = I
-            Exit Function
-        End If
-    Next I
-    FindItem = -1
-End Function
-
-Private Function JoinedItems(ByVal Separator As String) As String
-    Dim Text As String
-    Dim I As Long
-    For I = 1 To mItems.Count
-        If Len(Text) > 0 Then Text = Text & Separator
-        Text = Text & CStr(mItems.Item(I))
-    Next I
-    JoinedItems = Text
+    FindItem = mRows.Find(Value, ShownColumn(), vbBinaryCompare)
 End Function
 
 ' --- IControl members common to every control (native, round 14) ---
@@ -569,3 +666,37 @@ End Property
 Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
     mCore.SpecialEffect = Value
 End Property
+
+Public Property Get ControlSource() As String
+    ControlSource = mCore.ControlSource
+End Property
+Public Property Let ControlSource(ByVal Value As String)
+    mCore.ControlSource = Value
+End Property
+
+Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
+    If IsEmpty(Value) Then
+        mRows.Clear
+        mListIndex = -1
+    ElseIf Not mRows.AssignRange(Value) Then
+        Exit Sub
+    End If
+    If mListIndex >= mRows.Count Then mListIndex = -1
+    RowsChanged
+End Sub
+
+Private Property Get IOxCellBound_CellValue() As Variant
+    IOxCellBound_CellValue = Value
+End Property
+
+Private Function IOxCellBound_TakeCell(ByVal Value As Variant) As Boolean
+    If mCore.DisplayText = Value & "" Then Exit Function
+    mCore.DisplayText = Value & ""
+    mListIndex = FindItem(mCore.DisplayText)
+    mCore.MarkDirty
+    IOxCellBound_TakeCell = True
+End Function
+
+Private Sub IOxCellBound_RaiseChange()
+    RaiseEvent Change
+End Sub

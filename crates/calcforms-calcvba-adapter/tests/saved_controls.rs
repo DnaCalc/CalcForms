@@ -298,7 +298,7 @@ Private Sub Frame1_Exit(ByVal Cancel As MSForms.ReturnBoolean): Note "-F": End S
     assert_eq!(session.focus().unwrap(), "TextBox3");
     assert_eq!(
         trail(&session),
-        "+C1 | -C1 +F +C2 | -F +T1 | -T1 +F -C2 +T3 | -F +C1 -C1 +F +T3 | 2110 2110 "
+        "+C1 | -C1 +F +C2 | -F +T1 | -T1 +F -C2 +T3 | -F +C1 -C1 +F +T3 | 2110 2110 -T3 "
     );
 }
 
@@ -344,5 +344,158 @@ End Sub
     assert_eq!(
         trail(&session),
         "UserForm1:12:29.25:80000005:8000000F:80000012:8000000F:Frame1:16711680:288"
+    );
+}
+
+/// A worksheet of three rows and a cell, as `Application.Range(address).Value`.
+fn worksheet() -> [ModuleUnit; 2] {
+    let unit = |name: &str, module_kind, source: &str| ModuleUnit {
+        module_name: name.into(),
+        module_kind,
+        attributes: ModuleAttributes::named(name),
+        source: source.into(),
+    };
+    [
+        unit(
+            "Application",
+            ModuleKind::Procedural,
+            r#"Public C10 As String, C11 As String, C12 As String, D10 As String
+Public Function Range(ByVal Address As String) As TestRange
+    If Address <> "Sheet1!C10:C12" And Address <> "Sheet1!D10" Then Err.Raise 1004
+    Set Range = New TestRange
+    Range.Address = Address
+End Function
+"#,
+        ),
+        unit(
+            "TestRange",
+            ModuleKind::Class,
+            r#"Public Address As String
+Public Property Get Value() As Variant
+    Dim Rows(1 To 3, 1 To 1) As Variant
+    If Address = "Sheet1!D10" Then
+        Value = Application.D10
+        Exit Property
+    End If
+    Rows(1, 1) = Application.C10: Rows(2, 1) = Application.C11: Rows(3, 1) = Application.C12
+    Value = Rows
+End Property
+Public Property Let Value(ByVal NewValue As Variant)
+    Application.D10 = NewValue
+End Property
+"#,
+        ),
+    ]
+}
+
+/// The macro and the expected answers are DNA Calc's test of Excel's recorded ones (f6-values, lines
+/// 120 to 180).
+#[test]
+fn row_source_and_control_source_bind_controls_to_cells() {
+    let mut form = form(
+        "controls.xlsm",
+        "UserForm1",
+        r#"Private Sub Note(ByVal what As String)
+    Trail = Trail & what & " "
+End Sub
+Private Sub UserForm_Initialize()
+    Note "rows=" & ListBox1.ListCount & ":" & ListBox1.List(1, 0)
+    On Error Resume Next
+    ListBox1.AddItem "x"
+    Note "add=" & Err.Number
+    Err.Clear
+    ListBox1.Clear
+    Note "clear=" & Err.Number
+    Err.Clear
+    ListBox1.RowSource = "Nope!A1"
+    Note "bad=" & Err.Number & ":" & ListBox1.RowSource
+    On Error GoTo 0
+    Application.C11 = "Teal"
+    Note "follow=" & ListBox1.List(1, 0)
+    Note "name=" & TextBox1.Text
+    TextBox1.Text = "code"
+    Note "cell=" & Application.D10
+End Sub
+Private Sub TextBox1_BeforeUpdate(ByVal Cancel As MSForms.ReturnBoolean)
+    Note "typed=" & Application.D10
+End Sub
+"#,
+    );
+    form.cells = true;
+    form.project_modules.extend(worksheet());
+    form.project_modules[0].source = "Public Trail As String
+Public Function Go() As String
+    Application.C10 = \"Red\": Application.C11 = \"Green\": Application.C12 = \"Blue\": Application.D10 = \"Ann\"
+    UserForm1.Show
+    Go = Trail
+End Function
+"
+    .into();
+    for control in &mut form.controls {
+        match control.name.as_str() {
+            "ListBox1" => control.row_source = "Sheet1!C10:C12".into(),
+            "TextBox1" => control.control_source = "Sheet1!D10".into(),
+            _ => {}
+        }
+    }
+    let session = open(&form);
+    let key = |code, shift| {
+        session
+            .input(FormInput::Key {
+                kind: "keydown",
+                code,
+                shift,
+            })
+            .unwrap()
+    };
+    key(65, 2); // Ctrl+A
+    session.input(FormInput::Text("Bea")).unwrap();
+    key(9, 0);
+    assert_eq!(
+        trail(&session),
+        "rows=3:Green add=70 clear=-2147467259 bad=380:Sheet1!C10:C12 follow=Teal name=Ann cell=Ann typed=Bea "
+    );
+}
+
+#[test]
+fn lists_have_columns_and_rows_that_code_can_insert_and_remove() {
+    let form = form(
+        "controls.xlsm",
+        "UserForm1",
+        r#"Private Sub UserForm_Initialize()
+    Dim Rows(0 To 1, 0 To 1) As Variant
+    Rows(0, 0) = "a": Rows(0, 1) = 1: Rows(1, 0) = "b": Rows(1, 1) = 2
+    With ListBox1
+        .ColumnCount = 2
+        .BoundColumn = 2
+        .List = Rows
+        .AddItem "first", 0
+        .List(0, 1) = "0"
+        .ListIndex = 2
+        Trail = .ListCount & ":" & .Value & ":" & .Text & ":" & .Column(1, 1) & ":" & .Column(0) & ":" & UBound(.List, 2)
+        .RemoveItem 0
+        Trail = Trail & ":" & .ListIndex & ":" & .Value
+        .RemoveItem 1
+        Trail = Trail & ":" & .ListIndex & ":" & IsNull(.Value) & ":" & .ListCount
+    End With
+    With ComboBox1
+        .List = Array("x", "y")
+        .Value = "Y"
+        Trail = Trail & ":" & .ListIndex & ":" & .Text & ":" & .Column(0)
+        .ColumnCount = 2
+        .BoundColumn = 2
+        .List = Rows
+        .Value = 2
+        Trail = Trail & ":" & .Text & ":" & .Value
+    End With
+    On Error Resume Next
+    ListBox1.List(5) = "z"
+    Trail = Trail & ":" & Err.Number
+End Sub
+"#,
+    );
+    assert_eq!(
+        trail(&open(&form)),
+        "3:2:b:1:b:1:1:2:-1:True:1:1:y:y:b:2:381"
     );
 }

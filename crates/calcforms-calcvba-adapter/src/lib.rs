@@ -18,6 +18,9 @@ pub mod runtime;
 pub mod session;
 pub mod surface;
 
+/// A text measure without a font, for hosts that draw nothing.
+pub use calcforms_pal::scene::StubShaper;
+
 /// The embedded VBA runtime library, for hosts compiling an authored application.
 /// Office forms and source-form hosts must use this same module roster.
 pub fn library_modules() -> Vec<calcvba_symbol::manifest::ModuleUnit> {

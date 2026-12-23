@@ -79,10 +79,12 @@ canvas.addEventListener('keyup', (event) => {
   // The key that closed the form comes up when no form is open.
   if (window.step.form) show(workbook.key('keyup', event.keyCode, shift(event)));
 });
-for (const [type, kind] of [['pointerdown', 'mousedown'], ['pointerup', 'mouseup']]) {
-  canvas.addEventListener(type, (event) => {
+for (const kind of ['mousedown', 'mouseup']) {
+  canvas.addEventListener(kind, (event) => {
     if (event.button !== 0) return;
-    show(timed(kind, () => workbook.mouse(kind, event.offsetX / zoom, event.offsetY / zoom, 1, shift(event))));
+    // As in Windows, the second press of a double click comes in place of a mousedown.
+    const sent = kind === 'mousedown' && event.detail === 2 ? 'dblclick' : kind;
+    show(timed(sent, () => workbook.mouse(sent, event.offsetX / zoom, event.offsetY / zoom, 1, shift(event))));
   });
 }
 get('figcaption button').onclick = () => show(workbook.close());

@@ -22,6 +22,14 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
 
+/// The modules that the form's project gets from here.
+const RESERVED: [&str; 4] = [
+    "CalcFormsWorkbookHost",
+    "CalcFormsWorkbookLifetime",
+    "ICalcFormsLifecycle",
+    "CalcFormsUserForms",
+];
+
 /// The faces that the present text renderers draw alike.
 const FACES: [&str; 3] = ["Tahoma", "MS Sans Serif", "Microsoft Sans Serif"];
 
@@ -32,18 +40,41 @@ pub struct WorkbookForm {
     /// The client area, in MSForms points. The OS supplies the window frame.
     pub width: f64,
     pub height: f64,
+    /// Where a window opens: 0 at Left and Top, 1 centred on its owner, 2 on the screen, 3 where the
+    /// system puts it.
+    pub start_up_position: i16,
     /// An `OLE_COLOR`; the button face when absent.
     pub back_color: Option<u32>,
     /// In the designer's order. A Frame or MultiPage comes before the controls in it.
     pub controls: Vec<PersistedControl>,
     /// Saved properties of the form itself that the VBA library does not have yet.
     pub form_omitted: Vec<&'static str>,
+    /// Whether the host gives the form's project Excel's `Application`, for the cells of `RowSource`
+    /// and `ControlSource`. Without it a saved source is omitted, and setting one raises error 380.
+    pub cells: bool,
     pub original_source: String,
     /// Self-contained standard modules from the same Office project.
     pub project_modules: Vec<ModuleUnit>,
 }
 
 impl WorkbookForm {
+    /// An empty form that no file holds. Its caller adds the controls and the code.
+    pub fn new(name: &str, width: f64, height: f64) -> Self {
+        Self {
+            name: name.into(),
+            caption: name.into(),
+            width,
+            height,
+            start_up_position: 1,
+            back_color: None,
+            controls: vec![],
+            form_omitted: vec![],
+            cells: false,
+            original_source: String::new(),
+            project_modules: vec![],
+        }
+    }
+
     /// The face to draw the whole form with. The current host registers one face per form.
     pub fn font_name(&self) -> &str {
         self.controls
@@ -73,6 +104,7 @@ impl WorkbookForm {
                     .omitted
                     .iter()
                     .copied()
+                    .filter(|property| !(self.cells && property.ends_with("Source")))
                     .chain(font)
                     .map(|property| format!("{}.{property}", control.name)),
             );
@@ -140,20 +172,9 @@ impl WorkbookForm {
     /// The MSForms library and the workbook's project with this form, ready to compile. `entry`
     /// is the procedure that the private class `CalcFormsWorkbookHost` runs.
     pub(crate) fn projects(&self, entry: Option<&str>) -> Result<[SymbolProjectManifest; 2]> {
-        let library: Vec<_> = crate::library::modules()
-            .into_iter()
-            .map(|mut module| {
-                // The referenced library exposes its current class surface to the
-                // form source provider. W010 still owns narrowing its public API.
-                if module.module_kind == calcvba_symbol::manifest::ModuleKind::Class {
-                    module.attributes.vb_exposed = true;
-                    module.attributes.vb_creatable =
-                        matches!(module.module_name.as_str(), "UserForm" | "OxReducer");
-                }
-                module
-            })
-            .collect();
+        let library = library_project();
         if library
+            .modules
             .iter()
             .any(|module| module.module_name.eq_ignore_ascii_case(&self.name))
         {
@@ -164,24 +185,16 @@ impl WorkbookForm {
         }
         let mut modules = vec![self.module()?];
         if modules.iter().any(|module| {
-            [
-                "CalcFormsWorkbookHost",
-                "CalcFormsWorkbookLifetime",
-                "ICalcFormsLifecycle",
-            ]
-            .iter()
-            .any(|reserved| module.module_name.eq_ignore_ascii_case(reserved))
+            RESERVED
+                .iter()
+                .any(|reserved| module.module_name.eq_ignore_ascii_case(reserved))
         }) {
             return Err("workbook uses a reserved host module name".into());
         }
         for module in &self.project_modules {
-            if [
-                "CalcFormsWorkbookHost",
-                "CalcFormsWorkbookLifetime",
-                "ICalcFormsLifecycle",
-            ]
-            .iter()
-            .any(|reserved| module.module_name.eq_ignore_ascii_case(reserved))
+            if RESERVED
+                .iter()
+                .any(|reserved| module.module_name.eq_ignore_ascii_case(reserved))
             {
                 return Err("workbook uses a reserved host module name".into());
             }
@@ -211,47 +224,18 @@ impl WorkbookForm {
             attributes: ModuleAttributes::named("CalcFormsWorkbookHost"),
             source: format!("Option Explicit\nPrivate Sub Start()\n{entry}End Sub\nPrivate Function DefaultForm() As {}\n    Set DefaultForm = {}\nEnd Function\n", self.name, self.name),
         });
-        modules.push(ModuleUnit {
-            module_name: "CalcFormsWorkbookLifetime".into(),
-            module_kind: calcvba_symbol::manifest::ModuleKind::Procedural,
-            attributes: ModuleAttributes::named("CalcFormsWorkbookLifetime"),
-            source: include_str!("../../../vba/calcforms/runtime/WorkbookLifetime.vba").into(),
-        });
-        modules.push(ModuleUnit {
-            module_name: "ICalcFormsLifecycle".into(),
-            module_kind: calcvba_symbol::manifest::ModuleKind::Class,
-            attributes: ModuleAttributes::named("ICalcFormsLifecycle"),
-            source: include_str!("../../../vba/calcforms/runtime/ICalcFormsLifecycle.vba").into(),
-        });
+        modules.extend(support_modules());
         let manifest = SymbolProjectManifest {
             project_name: "CalcFormsWorkbook".into(),
             project_kind: calcvba_symbol::manifest::ProjectKind::Library,
             modules,
-            references: vec![calcvba_symbol::manifest::ProjectReference::Project {
-                referenced_project_name: "MSForms".into(),
-            }],
-            reference_projects: vec![calcvba_symbol::manifest::ReferencedProjectManifest {
-                project_name: "MSForms".into(),
-                project_kind: calcvba_symbol::manifest::ProjectKind::Library,
-                modules: library.clone(),
-                conditional_constants: Default::default(),
-                conditional_compilation_target: None,
-            }],
+            references: vec![library_reference()],
+            reference_projects: vec![library_as_reference(&library)],
             conditional_constants: Default::default(),
             conditional_compilation_target: Default::default(),
             codepage: None,
         };
-        let library_manifest = SymbolProjectManifest {
-            project_name: "MSForms".into(),
-            project_kind: calcvba_symbol::manifest::ProjectKind::Library,
-            modules: library,
-            references: vec![],
-            reference_projects: vec![],
-            conditional_constants: Default::default(),
-            conditional_compilation_target: Default::default(),
-            codepage: None,
-        };
-        Ok([library_manifest, manifest])
+        Ok([library, manifest])
     }
     /// Load a selected, self-contained UserForm from an actual Office workbook.
     /// Nothing in this path starts Office or executes the workbook's entry macros.
@@ -343,14 +327,24 @@ impl WorkbookForm {
             }
             Ok(twips / 20.0)
         };
+        // Excel leaves the line out for 0.
+        let start_up_position = frm
+            .lines()
+            .filter_map(|line| line.trim().split_once('='))
+            .find(|(key, _)| key.trim().eq_ignore_ascii_case("StartUpPosition"))
+            .and_then(|(_, value)| value.split('\'').next()?.trim().parse().ok())
+            .filter(|position| (0..=3).contains(position))
+            .unwrap_or(0);
         Ok(Self {
             name: name.into(),
             caption,
+            start_up_position,
             width: dimension("ClientWidth")?,
             height: dimension("ClientHeight")?,
             controls: saved.controls,
             back_color: saved.back_color,
             form_omitted: saved.omitted,
+            cells: false,
             original_source: source.into(),
             project_modules: vec![],
         })
@@ -360,6 +354,11 @@ impl WorkbookForm {
     /// the original form's declarations and procedure bodies. The VBA compiler
     /// binds the ordinary Name_Event handlers to the actual WithEvents controls.
     pub fn module(&self) -> Result<ModuleUnit> {
+        self.module_and_generated_lines().map(|(module, _)| module)
+    }
+
+    /// [`Self::module`] and which of its lines, from 0, are not the original form's.
+    pub fn module_and_generated_lines(&self) -> Result<(ModuleUnit, std::ops::Range<usize>)> {
         if let Some(control) = self
             .controls
             .iter()
@@ -396,21 +395,32 @@ impl WorkbookForm {
         let declarations = lines[..procedure].join("\n");
         let procedures = lines[procedure..].join("\n");
         let mut members = String::from("Implements ICalcFormsLifecycle\n");
-        let mut build = format!("    Set CalcFormsHostForm = New UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), self.width, self.height);
+        let mut build = format!("    Set CalcFormsHostForm = New MSForms.UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), self.width, self.height);
         if let Some(color) = self.back_color {
             build.push_str(&format!(
                 "    CalcFormsHostForm.BackColor = {}\n",
                 color as i32
             ));
         }
+        build.push_str(&format!(
+            "    CalcFormsHostPlace = {}\n",
+            self.start_up_position
+        ));
         self.build_controls(&mut members, &mut build)?;
-        build.push_str("    Set CalcFormsHostReducer = New OxReducer\n    CalcFormsHostReducer.Init CalcFormsHostForm\n");
+        build.push_str("    Set CalcFormsHostReducer = New MSForms.OxReducer\n    CalcFormsHostReducer.Init CalcFormsHostForm\n");
         let mut host = include_str!("../../../vba/calcforms/runtime/WorkbookFormHost.vba")
             .replace(
-                "Private CalcFormsHostForm As UserForm",
-                "Private WithEvents CalcFormsHostForm As UserForm\nPrivate Sub CalcFormsHostForm_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)\n%MOUSEDOWN%\nEnd Sub",
+                "Private CalcFormsHostForm As MSForms.UserForm",
+                "Private WithEvents CalcFormsHostForm As MSForms.UserForm\nPrivate Sub CalcFormsHostForm_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)\n%MOUSEDOWN%\nEnd Sub",
+            )
+            .replace(
+                "Private CalcFormsHostReducer As MSForms.OxReducer\n",
+                &format!("Private CalcFormsHostReducer As MSForms.OxReducer\n{}", if self.cells { CELLS } else { "" }),
             )
             .replace("%BUILD%", &build);
+        host.push_str(include_str!(
+            "../../../vba/calcforms/runtime/WorkbookFormLifetime.vba"
+        ));
         for (token, name) in [
             ("INITIALIZE", "Initialize"),
             ("ACTIVATE", "Activate"),
@@ -418,6 +428,7 @@ impl WorkbookForm {
             ("TERMINATE", "Terminate"),
             ("QUERY_CLOSE", "QueryClose"),
             ("MOUSEDOWN", "MouseDown"),
+            ("RESIZE", "Resize"),
         ] {
             let handler = format!("UserForm_{name}");
             let exists = procedures.lines().any(|line| {
@@ -449,22 +460,26 @@ impl WorkbookForm {
             .find(|control| control.kind == ControlKind::TextBox)
             .map(|control| format!("{}.Text", control.name))
             .unwrap_or_else(|| "\"\"".into());
-        host = host.replace("%INPUT%", &input);
-        host.push_str(
-            &include_str!("../../../vba/calcforms/runtime/WorkbookFormLifetime.vba")
-                .replace("%FORM_NAME%", &self.name),
-        );
+        host = host
+            .replace("%INPUT%", &input)
+            .replace("%FORM_NAME%", &self.name);
         let mut attributes = ModuleAttributes::named(&self.name);
         attributes.vb_predeclared_id = true;
         // CalcVBA currently persists FormModule items but does not emit their
         // classes. Designer fields and the VBA base implementation belong to
         // this source provider; procedure bodies remain application source.
-        Ok(ModuleUnit {
-            module_name: self.name.clone(),
-            module_kind: calcvba_symbol::manifest::ModuleKind::Class,
-            attributes,
-            source: format!("{declarations}\n{members}\n{host}\n{procedures}\n"),
-        })
+        let first = procedure.max(1);
+        let generated = format!("{members}\n{host}\n");
+        let lines = first..first + generated.lines().count();
+        Ok((
+            ModuleUnit {
+                module_name: self.name.clone(),
+                module_kind: calcvba_symbol::manifest::ModuleKind::Class,
+                attributes,
+                source: format!("{declarations}\n{generated}{procedures}\n"),
+            },
+            lines,
+        ))
     }
 
     /// Declares each control and writes the statements that make it. A control gets its saved state
@@ -476,9 +491,12 @@ impl WorkbookForm {
             let new = format!("CalcFormsHostNew{class}");
             if !kinds.contains(&control.kind) {
                 kinds.push(control.kind);
-                build.push_str(&format!("    Dim {new} As {class}\n"));
+                build.push_str(&format!("    Dim {new} As MSForms.{class}\n"));
             }
-            members.push_str(&format!("Public WithEvents {} As {class}\n", control.name));
+            members.push_str(&format!(
+                "Public WithEvents {} As MSForms.{class}\n",
+                control.name
+            ));
             let owner = match (control.parent, control.page) {
                 (None, _) => "CalcFormsHostForm",
                 (Some(parent), None) => &self.controls[parent].name,
@@ -491,12 +509,19 @@ impl WorkbookForm {
             for (property, value) in control_state(control)? {
                 build.push_str(&format!("    {new}.{property} = {value}\n"));
             }
+            if self.cells && !(control.row_source.is_empty() && control.control_source.is_empty()) {
+                build.push_str(&format!(
+                    "    {new}.Core.LoadSources {}, {}\n",
+                    literal(&control.row_source),
+                    literal(&control.control_source)
+                ));
+            }
             build.push_str(&format!("    Set {} = {new}\n", control.name));
             match control.kind {
                 ControlKind::ListBox => build.push_str(&format!("    {new}.MarkFromDesigner\n")),
                 ControlKind::MultiPage => {
                     for page in &control.pages {
-                        members.push_str(&format!("Public {} As Page\n", page.name));
+                        members.push_str(&format!("Public {} As MSForms.Page\n", page.name));
                         build.push_str(&format!(
                             "    Set {page} = {new}.Pages.Add({})\n    {page}.Core.Name = {}\n",
                             literal(&page.caption),
@@ -525,6 +550,95 @@ impl WorkbookForm {
         }
         Ok(())
     }
+}
+
+/// The form's cells, through the workbook's own `Application`.
+const CELLS: &str = r#"Private Sub CalcFormsHostForm_ReadCells(ByVal Address As String, ByRef Value As Variant, ByRef Done As Boolean)
+    On Error Resume Next
+    Value = Application.Range(Address).Value
+    Done = (Err.Number = 0)
+End Sub
+Private Sub CalcFormsHostForm_WriteCells(ByVal Address As String, ByVal Value As Variant, ByRef Done As Boolean)
+    On Error Resume Next
+    Application.Range(Address).Value = Value
+    Done = (Err.Number = 0)
+End Sub
+"#;
+
+/// The MSForms library as a project: compile it before the project whose forms use it.
+pub fn library_project() -> SymbolProjectManifest {
+    let modules = crate::library::modules()
+        .into_iter()
+        .map(|mut module| {
+            // The referenced library exposes its current class surface to the
+            // form source provider. W010 still owns narrowing its public API.
+            if module.module_kind == calcvba_symbol::manifest::ModuleKind::Class {
+                module.attributes.vb_exposed = true;
+                module.attributes.vb_creatable =
+                    matches!(module.module_name.as_str(), "UserForm" | "OxReducer");
+            }
+            module
+        })
+        .collect();
+    SymbolProjectManifest {
+        project_name: "MSForms".into(),
+        project_kind: calcvba_symbol::manifest::ProjectKind::Library,
+        modules,
+        references: vec![],
+        reference_projects: vec![],
+        conditional_constants: Default::default(),
+        conditional_compilation_target: Default::default(),
+        codepage: None,
+    }
+}
+
+/// The entry for [`library_project`] among a project's references.
+pub fn library_reference() -> calcvba_symbol::manifest::ProjectReference {
+    calcvba_symbol::manifest::ProjectReference::Project {
+        referenced_project_name: "MSForms".into(),
+    }
+}
+
+/// [`library_project`] as the project that refers to it needs to see it.
+pub fn library_as_reference(
+    library: &SymbolProjectManifest,
+) -> calcvba_symbol::manifest::ReferencedProjectManifest {
+    calcvba_symbol::manifest::ReferencedProjectManifest {
+        project_name: library.project_name.clone(),
+        project_kind: library.project_kind,
+        modules: library.modules.clone(),
+        conditional_constants: Default::default(),
+        conditional_compilation_target: None,
+    }
+}
+
+/// What a project with forms has once beside its form modules ([`WorkbookForm::module`]): `Load`,
+/// `Unload`, `UserForms`, and the interface that the forms implement for them.
+pub fn support_modules() -> [ModuleUnit; 3] {
+    use calcvba_symbol::manifest::ModuleKind::{Class, Procedural};
+    [
+        (
+            "CalcFormsWorkbookLifetime",
+            Procedural,
+            include_str!("../../../vba/calcforms/runtime/WorkbookLifetime.vba"),
+        ),
+        (
+            "ICalcFormsLifecycle",
+            Class,
+            include_str!("../../../vba/calcforms/runtime/ICalcFormsLifecycle.vba"),
+        ),
+        (
+            "CalcFormsUserForms",
+            Class,
+            include_str!("../../../vba/calcforms/runtime/CalcFormsUserForms.vba"),
+        ),
+    ]
+    .map(|(name, module_kind, source)| ModuleUnit {
+        module_name: name.into(),
+        module_kind,
+        attributes: ModuleAttributes::named(name),
+        source: source.into(),
+    })
 }
 
 /// The properties to set on a new control, in order, and their values as VBA expressions.
@@ -616,14 +730,21 @@ fn control_state(control: &PersistedControl) -> Result<Vec<(&'static str, String
             state.push(("MultiLine", boolean(control.multi_line).into()));
             state.push(("Text", literal(&control.value)));
         }
-        K::ComboBox if !control.value.is_empty() => {
-            state.push(("Text", literal(&control.value)));
-        }
-        K::ListBox => {
+        K::ComboBox | K::ListBox => {
+            if kind == K::ComboBox && !control.value.is_empty() {
+                state.push(("Text", literal(&control.value)));
+            }
             for (property, value) in [
                 ("ColumnCount", control.column_count.map(i32::from)),
                 ("BoundColumn", control.bound_column.map(i32::from)),
-                ("MultiSelect", control.multi_select.map(i32::from)),
+                ("TextColumn", control.text_column.map(i32::from)),
+                (
+                    "MultiSelect",
+                    control
+                        .multi_select
+                        .filter(|_| kind == K::ListBox)
+                        .map(i32::from),
+                ),
             ] {
                 if let Some(value) = value {
                     state.push((property, value.to_string()));

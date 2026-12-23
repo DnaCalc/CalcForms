@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxCellBound
 
 ' MSForms-shaped TextBox. Focusable; Text value, selection, undo/redo,
 ' composition-preedit state, Change/keyboard/mouse/focus events. Note the
@@ -7,6 +8,7 @@ Implements IOxControl
 ' Only user edits mark the value dirty for focus-out validation and undo.
 
 Public Event Change()
+Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
@@ -203,6 +205,7 @@ End Property
 ' --- User-facing properties ---
 ' Programmatic edits notify the same WithEvents sink as user edits.
 Public Property Get Text() As String
+    mCore.FollowCells
     Text = mCore.DisplayText
 End Property
 Public Property Let Text(ByVal Value As String)
@@ -214,6 +217,7 @@ Public Property Let Text(ByVal Value As String)
 End Property
 
 Public Property Get Value() As String
+    mCore.FollowCells
     Value = mCore.DisplayText
 End Property
 Attribute Value.VB_UserMemId = 0
@@ -794,6 +798,13 @@ End Sub
 
 ' A TextBox does not fire Click (only CheckBox/Label/CommandButton do); the reducer never
 ' calls OnClick on a TextBox, but the interface requires the member, so it is a no-op.
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Cancel As ReturnBoolean
+    Set Cancel = New ReturnBoolean
+    RaiseEvent DblClick(Cancel)
+    IOxControl_OnDblClick = Cancel.Value
+End Function
+
 Private Sub IOxControl_OnClick()
 End Sub
 
@@ -1081,3 +1092,29 @@ End Property
 Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
     mCore.SpecialEffect = Value
 End Property
+
+Public Property Get ControlSource() As String
+    ControlSource = mCore.ControlSource
+End Property
+Public Property Let ControlSource(ByVal Value As String)
+    mCore.ControlSource = Value
+End Property
+
+Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
+End Sub
+
+Private Property Get IOxCellBound_CellValue() As Variant
+    IOxCellBound_CellValue = mCore.DisplayText
+End Property
+
+Private Function IOxCellBound_TakeCell(ByVal Value As Variant) As Boolean
+    If mCore.DisplayText = Value & "" Then Exit Function
+    mCore.DisplayText = Value & ""
+    ClampSelectionToText
+    EnsureCaretVisible
+    IOxCellBound_TakeCell = True
+End Function
+
+Private Sub IOxCellBound_RaiseChange()
+    RaiseEvent Change
+End Sub

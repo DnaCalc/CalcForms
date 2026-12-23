@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxCellBound
 
 ' Representative MSForms-shaped ListBox. The list data and selected row live in the VBA
 ' object model; the reducer only routes input to this control and asks it to paint itself.
@@ -8,6 +9,7 @@ Implements IOxControl
 
 Public Event Click()
 Public Event Change()
+Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
@@ -30,7 +32,7 @@ Private Const CTRL_MASK As Integer = 2
 Private Const ROW_INSET As Single = 1.5
 
 Private mCore As OxControlCore
-Private mItems As Collection
+Private mRows As OxListRows
 Private mListIndex As Long
 Private mTopIndex As Long
 Private mViewportHeight As Single
@@ -47,13 +49,14 @@ Private mSelectedCsv As String
 Private mMultiSelect As fmMultiSelect
 Private mColumnCount As Long
 Private mBoundColumn As Long
+Private mTextColumn As Long
 Private mAnchorIndex As Long
 Private mFocused As Boolean
 Private mEditDirty As Boolean
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
-    Set mItems = Nothing
+    Set mRows = Nothing
     Set mCore = New OxControlCore
     mCore.Init oxControlListBox
     mCore.FontSize = 8.25
@@ -65,13 +68,14 @@ Private Sub Class_Initialize()
     mHasLayoutHeight = False
     mLayoutDpi = 96
     mDesigner = False
-    Set mItems = New Collection
+    Set mRows = New OxListRows
     mListIndex = -1
     mTopIndex = -1
     mSelectedCsv = ""
     mMultiSelect = fmMultiSelectSingle
     mColumnCount = 1
     mBoundColumn = 1
+    mTextColumn = -1
     mAnchorIndex = -1
     mFocused = False
     mEditDirty = False
@@ -89,7 +93,7 @@ End Property
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Dim ViewportHeight As Single
     ViewportHeight = EffectiveViewportHeight()
-    OxThemePaintListBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mSelectedCsv, mItems.Count, RowHeight(), mTopIndex, ViewportHeight
+    OxThemePaintListBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mSelectedCsv, mRows.Count, RowHeight(), mTopIndex, ViewportHeight
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -153,7 +157,7 @@ Public Property Let IntegralHeight(ByVal Value As Boolean)
     If mHasShown And mIntegralHeight Then
         mViewportHeight = IntegralViewportHeight(mViewportHeight)
     End If
-    If mItems.Count > 0 Then
+    If mRows.Count > 0 Then
         mTopIndex = 0
     Else
         mTopIndex = -1
@@ -201,10 +205,12 @@ Public Property Let Enabled(ByVal Value As Boolean)
 End Property
 
 Public Property Get ListCount() As Long
-    ListCount = mItems.Count
+    mCore.FollowCells
+    ListCount = mRows.Count
 End Property
 
 Public Property Get ListIndex() As Long
+    mCore.FollowCells
     ListIndex = mListIndex
 End Property
 Public Property Let ListIndex(ByVal Value As Long)
@@ -215,7 +221,7 @@ Public Property Get TopIndex() As Long
     TopIndex = mTopIndex
 End Property
 Public Property Let TopIndex(ByVal Value As Long)
-    If mItems.Count = 0 Then
+    If mRows.Count = 0 Then
         If Value >= 0 Then Err.Raise -2147467259, "ListBox", "No rows to scroll"
         Exit Property
     End If
@@ -248,7 +254,7 @@ Public Property Let ColumnCount(ByVal Value As Long)
     If mColumnCount <> Value Then
         mColumnCount = Value
         If mBoundColumn > mColumnCount Then mBoundColumn = mColumnCount
-        SyncDisplayText
+        RowsChanged
     End If
 End Property
 
@@ -261,38 +267,111 @@ Public Property Let BoundColumn(ByVal Value As Long)
     mBoundColumn = Value
 End Property
 
-Public Property Get Value() As String
-    If mListIndex >= 0 And mListIndex < mItems.Count Then
-        Value = ListValue(mListIndex, mBoundColumn - 1)
-    Else
-        Value = ""
-    End If
+' Null while no row is selected.
+Public Property Get Value() As Variant
+    mCore.FollowCells
+    Value = mRows.Cell(mListIndex, mBoundColumn - 1)
 End Property
 Attribute Value.VB_UserMemId = 0
-Public Property Let Value(ByVal NewValue As String)
-    Dim I As Long
-    For I = 1 To mItems.Count
-        If ListValue(I - 1, mBoundColumn - 1) = NewValue Then
-            SetListIndex I - 1, False
-            Exit Property
-        End If
-    Next I
-    SetListIndex -1, False
+Public Property Let Value(ByVal NewValue As Variant)
+    Dim Row As Long
+    Row = -1
+    If Not IsNull(NewValue) Then
+        Row = mRows.Find(CStr(NewValue), mBoundColumn - 1, vbTextCompare)
+        If Row < 0 Then Err.Raise 380, "CalcForms", "Could not set the Value property. Invalid property value."
+    End If
+    SetListIndex Row, False
 End Property
 
-Public Property Get List(ByVal Index As Long) As String
-    List = ListValue(Index, 0)
+Public Property Get Text() As String
+    mCore.FollowCells
+    Text = mRows.Text(mListIndex, ShownColumn())
+End Property
+Public Property Let Text(ByVal NewText As String)
+    Value = NewText
 End Property
 
-Public Property Get Column(ByVal Index As Long, ByVal ColumnIndex As Long) As String
-    Column = ListValue(Index, ColumnIndex)
+Public Property Get List(Optional ByVal Row As Variant, Optional ByVal Column As Variant) As Variant
+    mCore.FollowCells
+    If IsMissing(Row) Then
+        List = mRows.ToArray(mColumnCount)
+        Exit Property
+    End If
+    If IsMissing(Column) Then Column = 0
+    If CLng(Row) < 0 Or CLng(Row) >= mRows.Count Or CLng(Column) < 0 Then
+        Err.Raise 381, "CalcForms", "Could not get the List property. Invalid property array index."
+    End If
+    List = mRows.Cell(CLng(Row), CLng(Column))
 End Property
+Public Property Let List(Optional ByVal Row As Variant, Optional ByVal Column As Variant, ByVal Value As Variant)
+    RefuseBoundRows
+    If IsMissing(Row) Then
+        mRows.Assign Value
+        mListIndex = -1
+    Else
+        If IsMissing(Column) Then Column = 0
+        mRows.SetCell CLng(Row), CLng(Column), CStr(Value), mColumnCount
+    End If
+    RowsChanged
+End Property
+
+' Without a row this is the selected row. Null where there is no cell.
+Public Property Get Column(Optional ByVal ColumnIndex As Variant, Optional ByVal Row As Variant) As Variant
+    mCore.FollowCells
+    If IsMissing(Row) Then Row = mListIndex
+    Column = mRows.Cell(CLng(Row), CLng(ColumnIndex))
+End Property
+
+Public Property Get TextColumn() As Long
+    TextColumn = mTextColumn
+End Property
+Public Property Let TextColumn(ByVal Value As Long)
+    If Value < -1 Then Err.Raise 380, "CalcForms", "Could not set the TextColumn property. Invalid property value."
+    mTextColumn = Value
+End Property
+
+Public Property Get RowSource() As String
+    RowSource = mCore.RowSource
+End Property
+Public Property Let RowSource(ByVal Value As String)
+    mCore.RowSource = Value
+End Property
+
+Public Sub AddItem(Optional ByVal Item As Variant, Optional ByVal Index As Variant)
+    Dim At As Long
+    RefuseBoundRows
+    At = mRows.Add(Item, Index, mColumnCount)
+    If mListIndex >= At And At < mRows.Count - 1 Then mListIndex = mListIndex + 1
+    If At < mRows.Count - 1 Then ShiftSelected At, 1
+    RowsChanged
+End Sub
+
+Public Sub RemoveItem(ByVal Index As Long)
+    If Len(mCore.RowSource) > 0 Then Err.Raise -2147467259, "CalcForms", "Unspecified error"
+    mRows.Remove Index
+    ShiftSelected Index, -1
+    If mListIndex = Index Then
+        mListIndex = -1
+    ElseIf mListIndex > Index Then
+        mListIndex = mListIndex - 1
+    End If
+    RowsChanged
+End Sub
+
+' Code cannot change rows that come from a RowSource.
+Private Sub RefuseBoundRows()
+    If Len(mCore.RowSource) > 0 Then Err.Raise 70, "CalcForms", "Permission denied"
+End Sub
+
+Private Function ShownColumn() As Long
+    If mTextColumn > 0 Then ShownColumn = mTextColumn - 1
+End Function
 
 Public Property Get Selected(ByVal Index As Long) As Boolean
     Selected = IsSelected(Index)
 End Property
 Public Property Let Selected(ByVal Index As Long, ByVal Value As Boolean)
-    If Index < 0 Or Index >= mItems.Count Then Exit Property
+    If Index < 0 Or Index >= mRows.Count Then Exit Property
     If mMultiSelect = fmMultiSelectSingle Then
         If Value Then
             SetListIndex Index, False
@@ -311,45 +390,35 @@ Public Property Let Selected(ByVal Index As Long, ByVal Value As Boolean)
     End If
 End Property
 
-Private Property Get ListValue(ByVal Index As Long, ByVal ColumnIndex As Long) As String
-    If Index < 0 Or Index >= mItems.Count Then
-        ListValue = ""
-    Else
-        ListValue = ColumnValue(CStr(mItems.Item(Index + 1)), ColumnIndex)
-    End If
-End Property
-
-Public Sub AddItem(ByVal Item As String)
-    mItems.Add Item
-    SyncDisplayText
-End Sub
-
 Public Sub AddRow(ByVal FirstColumn As String, ByVal SecondColumn As String)
-    AddItem FirstColumn & vbTab & SecondColumn
+    mRows.Add FirstColumn, mRows.Count, 2
+    mRows.SetCell mRows.Count - 1, 1, SecondColumn, 2
+    RowsChanged
 End Sub
 
 Public Sub Clear()
+    If Len(mCore.RowSource) > 0 Then Err.Raise -2147467259, "CalcForms", "Unspecified error"
     Dim Changed As Boolean
     Changed = (mListIndex >= 0)
-    Set mItems = New Collection
+    Set mRows = New OxListRows
     mListIndex = -1
     mTopIndex = -1
     mSelectedCsv = ""
     mAnchorIndex = -1
-    SyncDisplayText
+    RowsChanged
     If Changed Then RaiseEvent Change
 End Sub
 
 Public Function Diagnostics() As String
     Diagnostics = _
-        "count=" & CStr(mItems.Count) & _
+        "count=" & CStr(mRows.Count) & _
         ";index=" & CStr(mListIndex) & _
         ";value=" & Value & _
         ";multiselect=" & CStr(mMultiSelect) & _
         ";selected=" & SelectedSummary() & _
         ";columns=" & CStr(mColumnCount) & _
         ";bound_column=" & CStr(mBoundColumn) & _
-        ";rows=" & JoinedItems("|") & _
+        ";rows=" & mRows.Joined("|", vbTab) & _
         ";capabilities=" & mCore.CapabilityDescriptor
 End Function
 
@@ -365,6 +434,13 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 End Sub
+
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Cancel As ReturnBoolean
+    Set Cancel = New ReturnBoolean
+    RaiseEvent DblClick(Cancel)
+    IOxControl_OnDblClick = Cancel.Value
+End Function
 
 Private Sub IOxControl_OnClick()
     RaiseEvent Click
@@ -392,9 +468,9 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
             Case OX_KEY_PAGE_DOWN
                 MoveSelection PageStep(), Shift
             Case OX_KEY_HOME
-                If mItems.Count > 0 Then SelectIndexFromUser 0, Shift
+                If mRows.Count > 0 Then SelectIndexFromUser 0, Shift
             Case OX_KEY_END
-                If mItems.Count > 0 Then SelectIndexFromUser mItems.Count - 1, Shift
+                If mRows.Count > 0 Then SelectIndexFromUser mRows.Count - 1, Shift
             Case OX_KEY_SPACE
                 If mListIndex >= 0 Then ToggleCurrentFromKeyboard Shift
         End Select
@@ -478,7 +554,7 @@ Private Property Get IOxControl_AccessibilityName() As String
 End Property
 
 Private Property Get IOxControl_AccessibilityValue() As String
-    IOxControl_AccessibilityValue = Value
+    IOxControl_AccessibilityValue = Value & ""
 End Property
 
 Private Property Get IOxControl_AccessibilitySelected() As Boolean
@@ -502,7 +578,7 @@ Private Property Get IOxControl_AccessibilityPatterns() As String
 End Property
 
 Private Property Get IOxControl_AccessibilityRowCount() As Long
-    IOxControl_AccessibilityRowCount = mItems.Count
+    IOxControl_AccessibilityRowCount = mRows.Count
 End Property
 
 Private Property Get IOxControl_AccessibilityColumnCount() As Long
@@ -660,7 +736,7 @@ Private Sub SelectRowAt(ByVal Y As Single, ByVal Shift As Integer)
     Dim Row As Long
     If Y < ROW_INSET Or Y >= EffectiveViewportHeight() - ROW_INSET Then Exit Sub
     Row = mTopIndex + CLng(Int((Y - ROW_INSET) / RowHeight()))
-    If Row >= 0 And Row < mItems.Count Then SelectIndexFromUser Row, Shift
+    If Row >= 0 And Row < mRows.Count Then SelectIndexFromUser Row, Shift
 End Sub
 
 ' Full rows determine keyboard travel; a partially visible last row still limits
@@ -719,12 +795,12 @@ Private Function PageStep() As Long
 End Function
 
 Private Function MaximumTopIndex() As Long
-    MaximumTopIndex = mItems.Count - VisibleRows(True)
+    MaximumTopIndex = mRows.Count - VisibleRows(True)
     If MaximumTopIndex < 0 Then MaximumTopIndex = 0
 End Function
 
 Private Sub ClampTopIndex()
-    If mItems.Count = 0 Then
+    If mRows.Count = 0 Then
         mTopIndex = -1
     Else
         If mTopIndex < 0 Then mTopIndex = 0
@@ -742,19 +818,19 @@ Private Sub EnsureRowVisible(ByVal Index As Long, ByVal FromUser As Boolean)
 End Sub
 
 Private Sub MoveSelection(ByVal Delta As Long, ByVal Shift As Integer)
-    If mItems.Count = 0 Then Exit Sub
+    If mRows.Count = 0 Then Exit Sub
 
     Dim NextIndex As Long
     If mListIndex < 0 Then
         If Delta < 0 Then
-            NextIndex = mItems.Count - 1
+            NextIndex = mRows.Count - 1
         Else
             NextIndex = 0
         End If
     Else
         NextIndex = mListIndex + Delta
         If NextIndex < 0 Then NextIndex = 0
-        If NextIndex >= mItems.Count Then NextIndex = mItems.Count - 1
+        If NextIndex >= mRows.Count Then NextIndex = mRows.Count - 1
     End If
 
     SelectIndexFromUser NextIndex, Shift
@@ -785,7 +861,7 @@ Private Sub ToggleCurrentFromKeyboard(ByVal Shift As Integer)
 End Sub
 
 Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
-    If NewIndex < -1 Or NewIndex >= mItems.Count Then Err.Raise 380, "ListBox", "Invalid ListIndex"
+    If NewIndex < -1 Or NewIndex >= mRows.Count Then Err.Raise 380, "ListBox", "Invalid ListIndex"
     If mListIndex = NewIndex Then Exit Sub
 
     mListIndex = NewIndex
@@ -799,65 +875,39 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
     mCore.MarkDirty
 End Sub
 
-Private Sub SyncDisplayText()
+Private Sub RowsChanged()
     mCore.DisplayText = JoinedDisplayText()
     Dim Parts As Collection, I As Long
     Set Parts = New Collection
-    For I = 1 To mItems.Count
-        Parts.Add RowDisplayText(CStr(mItems.Item(I)))
+    For I = 0 To mRows.Count - 1
+        Parts.Add RowDisplayText(I)
     Next I
     mCore.SetTextParts Parts
-    If mListIndex >= mItems.Count Then mListIndex = -1
+    If mListIndex >= mRows.Count Then mListIndex = -1
     TrimSelectedToCount
     ClampTopIndex
     mCore.MarkDirty
 End Sub
 
-Private Function JoinedItems(ByVal Separator As String) As String
-    Dim Text As String
-    Dim I As Long
-    For I = 1 To mItems.Count
-        If Len(Text) > 0 Then Text = Text & Separator
-        Text = Text & CStr(mItems.Item(I))
-    Next I
-    JoinedItems = Text
-End Function
-
 Private Function JoinedDisplayText() As String
-    Dim Text As String
-    Dim I As Long
-    For I = 1 To mItems.Count
-        If Len(Text) > 0 Then Text = Text & vbLf
-        Text = Text & RowDisplayText(CStr(mItems.Item(I)))
-    Next I
-    JoinedDisplayText = Text
+    Dim Row As Long
+    For Row = 0 To mRows.Count - 1
+        If Row > 0 Then JoinedDisplayText = JoinedDisplayText & vbLf
+        JoinedDisplayText = JoinedDisplayText & RowDisplayText(Row)
+    Next Row
 End Function
 
-Private Function RowDisplayText(ByVal RowText As String) As String
-    Dim Parts() As String
-    Parts = Split(RowText, vbTab)
-    Dim Text As String
+Private Function RowDisplayText(ByVal Row As Long) As String
     Dim I As Long
     For I = 0 To mColumnCount - 1
-        If I > 0 Then Text = Text & "  "
-        If I <= UBound(Parts) Then Text = Text & Parts(I)
+        If I > 0 Then RowDisplayText = RowDisplayText & "  "
+        RowDisplayText = RowDisplayText & mRows.Text(Row, I)
     Next I
-    RowDisplayText = Text
-End Function
-
-Private Function ColumnValue(ByVal RowText As String, ByVal ColumnIndex As Long) As String
-    Dim Parts() As String
-    Parts = Split(RowText, vbTab)
-    If ColumnIndex < 0 Or ColumnIndex > UBound(Parts) Then
-        ColumnValue = ""
-    Else
-        ColumnValue = Parts(ColumnIndex)
-    End If
 End Function
 
 Private Sub SelectOnly(ByVal Index As Long)
     mSelectedCsv = ""
-    If Index >= 0 And Index < mItems.Count Then SetSelected Index, True
+    If Index >= 0 And Index < mRows.Count Then SetSelected Index, True
     mAnchorIndex = Index
 End Sub
 
@@ -871,7 +921,7 @@ Private Sub SelectOnlyFromUser(ByVal Index As Long)
 End Sub
 
 Private Sub ToggleSelected(ByVal Index As Long, ByVal FromUser As Boolean)
-    If Index < 0 Or Index >= mItems.Count Then Exit Sub
+    If Index < 0 Or Index >= mRows.Count Then Exit Sub
     SetSelected Index, Not IsSelected(Index)
     mListIndex = Index
     mAnchorIndex = Index
@@ -883,7 +933,7 @@ Private Sub ToggleSelected(ByVal Index As Long, ByVal FromUser As Boolean)
 End Sub
 
 Private Sub SelectRange(ByVal Index As Long, ByVal FromUser As Boolean)
-    If Index < 0 Or Index >= mItems.Count Then Exit Sub
+    If Index < 0 Or Index >= mRows.Count Then Exit Sub
     If mAnchorIndex < 0 Then mAnchorIndex = mListIndex
     If mAnchorIndex < 0 Then mAnchorIndex = Index
     Dim StartIndex As Long, EndIndex As Long
@@ -921,13 +971,29 @@ Private Sub SetSelected(ByVal Index As Long, ByVal Value As Boolean)
     End If
 End Sub
 
+' Rows from From on have moved by one, down (1) or up (-1).
+Private Sub ShiftSelected(ByVal From As Long, ByVal By As Long)
+    Dim Old As String, I As Long
+    Old = mSelectedCsv
+    mSelectedCsv = ""
+    For I = 0 To mRows.Count
+        If InStr(1, Old, "," & CStr(I) & ",", vbBinaryCompare) > 0 Then
+            If I < From Then
+                SetSelected I, True
+            ElseIf By > 0 Or I > From Then
+                SetSelected I + By, True
+            End If
+        End If
+    Next I
+End Sub
+
 Private Function IsOnlySelected(ByVal Index As Long) As Boolean
     IsOnlySelected = IsSelected(Index) And SelectedCount() = 1
 End Function
 
 Private Function FirstSelectedIndex() As Long
     Dim I As Long
-    For I = 0 To mItems.Count - 1
+    For I = 0 To mRows.Count - 1
         If IsSelected(I) Then
             FirstSelectedIndex = I
             Exit Function
@@ -939,7 +1005,7 @@ End Function
 Private Function SelectedCount() As Long
     Dim Count As Long
     Dim I As Long
-    For I = 0 To mItems.Count - 1
+    For I = 0 To mRows.Count - 1
         If IsSelected(I) Then Count = Count + 1
     Next I
     SelectedCount = Count
@@ -948,7 +1014,7 @@ End Function
 Private Function SelectedSummary() As String
     Dim Text As String
     Dim I As Long
-    For I = 0 To mItems.Count - 1
+    For I = 0 To mRows.Count - 1
         If IsSelected(I) Then
             If Len(Text) > 0 Then Text = Text & ","
             Text = Text & CStr(I)
@@ -960,10 +1026,10 @@ End Function
 Private Function SelectedText() As String
     Dim Text As String
     Dim I As Long
-    For I = 0 To mItems.Count - 1
+    For I = 0 To mRows.Count - 1
         If IsSelected(I) Then
             If Len(Text) > 0 Then Text = Text & "|"
-            Text = Text & ListValue(I, mBoundColumn - 1)
+            Text = Text & mRows.Text(I, mBoundColumn - 1)
         End If
     Next I
     SelectedText = Text
@@ -974,7 +1040,7 @@ Private Sub TrimSelectedToCount()
     OldCsv = mSelectedCsv
     mSelectedCsv = ""
     Dim I As Long
-    For I = 0 To mItems.Count - 1
+    For I = 0 To mRows.Count - 1
         If InStr(1, OldCsv, "," & CStr(I) & ",", vbBinaryCompare) > 0 Then SetSelected I, True
     Next I
 End Sub
@@ -1046,3 +1112,39 @@ End Property
 Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
     mCore.SpecialEffect = Value
 End Property
+
+Public Property Get ControlSource() As String
+    ControlSource = mCore.ControlSource
+End Property
+Public Property Let ControlSource(ByVal Value As String)
+    mCore.ControlSource = Value
+End Property
+
+Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
+    If IsEmpty(Value) Then
+        mRows.Clear
+        mListIndex = -1
+    ElseIf Not mRows.AssignRange(Value) Then
+        Exit Sub
+    End If
+    If mListIndex >= mRows.Count Then mListIndex = -1
+    RowsChanged
+End Sub
+
+Private Property Get IOxCellBound_CellValue() As Variant
+    IOxCellBound_CellValue = mRows.Cell(mListIndex, mBoundColumn - 1)
+End Property
+
+Private Function IOxCellBound_TakeCell(ByVal Value As Variant) As Boolean
+    Dim Row As Long
+    Row = mRows.Find(CStr(Value & ""), mBoundColumn - 1, vbBinaryCompare)
+    If Row = mListIndex Then Exit Function
+    mListIndex = Row
+    SelectOnly Row
+    mCore.MarkDirty
+    IOxCellBound_TakeCell = True
+End Function
+
+Private Sub IOxCellBound_RaiseChange()
+    RaiseEvent Change
+End Sub

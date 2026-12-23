@@ -32,6 +32,10 @@ Public Property Get FocusName() As String
     FocusName = mInteraction.FocusName
 End Property
 
+Public Sub CloseFocus(ByVal WriteChange As Boolean)
+    mInteraction.CloseFocus WriteChange
+End Sub
+
 Friend Property Get FocusOnPageClient() As Boolean
     FocusOnPageClient = mInteraction.FocusOnPageClient
 End Property

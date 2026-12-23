@@ -626,7 +626,8 @@ impl OxRuntime {
                 .map_err(|error| format!("read form lifetime: {}", error.message()))
         };
         let loaded = read("CalcFormsHostIsLoaded")?.as_bool().unwrap_or(false);
-        let visible = read("Visible")?.as_bool().unwrap_or(false);
+        // An unloaded form answers no property any more (error -2147418105), as in Excel.
+        let visible = loaded && read("Visible")?.as_bool().unwrap_or(false);
         Ok(Some((loaded, visible)))
     }
 

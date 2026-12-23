@@ -5,6 +5,7 @@ Implements IOxControlContainer
 
 Public Event Enter()
 Public Event [Exit](ByVal Cancel As ReturnBoolean)
+Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
 ' Representative MSForms-shaped Frame. The Frame is a control and a child owner:
@@ -195,6 +196,13 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 End Sub
+
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Cancel As ReturnBoolean
+    Set Cancel = New ReturnBoolean
+    RaiseEvent DblClick(Cancel)
+    IOxControl_OnDblClick = Cancel.Value
+End Function
 
 Private Sub IOxControl_OnClick()
 End Sub
@@ -447,3 +455,15 @@ End Property
 Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
     mCore.SpecialEffect = Value
 End Property
+
+Private Function IOxControlHost_ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
+    IOxControlHost_ReadCells = mCore.ReadCells(Address, Value)
+End Function
+
+Private Function IOxControlHost_WriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean
+    IOxControlHost_WriteCells = mCore.PassWriteCells(Address, Value)
+End Function
+
+Private Function IOxControlHost_RaisesEvents() As Boolean
+    IOxControlHost_RaisesEvents = mCore.PassRaisesEvents()
+End Function

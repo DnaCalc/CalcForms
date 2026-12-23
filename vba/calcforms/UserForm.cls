@@ -2,10 +2,19 @@ Option Explicit
 Implements IOxControlHost
 Implements IOxControlContainer
 
+Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
 ' For OxInteractionManager, which moves the focus and sets Accepted. The form keeps no reference to it.
 Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean)
+
+' The host's cells for RowSource and ControlSource. The handler sets Done when it could.
+Public Event ReadCells(ByVal Address As String, ByRef Value As Variant, ByRef Done As Boolean)
+Public Event WriteCells(ByVal Address As String, ByVal Value As Variant, ByRef Done As Boolean)
+
+Friend Sub OnDblClick()
+    RaiseEvent DblClick(New ReturnBoolean)
+End Sub
 
 Friend Sub OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     RaiseEvent MouseDown(Button, Shift, X, Y)
@@ -51,10 +60,12 @@ Private Const OX_STALE_SENTINEL As String = "STALE"
 
 Private mZoom As Long
 Private mBackColor As Long
+Private mInitialized As Boolean
 
 Private Sub Class_Initialize()
     mZoom = 100
     mBackColor = &H8000000F
+    mInitialized = False
     mWidth = 240
     mHeight = 180
     Set mControls = Nothing
@@ -565,4 +576,39 @@ End Sub
 
 Private Sub RecordInteractionInvalidated(ByVal Control As IOxControl)
     mInteractionRevision = mInteractionRevision + 1
+End Sub
+
+Private Function IOxControlHost_ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean
+    Dim Done As Boolean
+    RaiseEvent ReadCells(Address, Value, Done)
+    IOxControlHost_ReadCells = Done
+End Function
+
+Private Function IOxControlHost_WriteCells(ByVal Address As String, ByVal Value As Variant) As Boolean
+    Dim Done As Boolean
+    RaiseEvent WriteCells(Address, Value, Done)
+    IOxControlHost_WriteCells = Done
+End Function
+
+Private Function IOxControlHost_RaisesEvents() As Boolean
+    IOxControlHost_RaisesEvents = mInitialized
+End Function
+
+' The host calls this when the form's Initialize has run.
+Public Sub MarkInitialized()
+    mInitialized = True
+End Sub
+
+' Every control follows its cells.
+Public Sub FollowCells()
+    FollowCellsIn mControls
+End Sub
+
+Private Sub FollowCellsIn(ByVal List As Controls)
+    Dim I As Long, Control As IOxControl
+    For I = 1 To List.Count
+        Set Control = List.Item(I)
+        Control.Core.FollowCells
+        If Control.HasChildren Then FollowCellsIn Control.Children
+    Next I
 End Sub

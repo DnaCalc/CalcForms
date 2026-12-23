@@ -1,0 +1,174 @@
+Option Explicit
+
+' The rows and columns of a ListBox or ComboBox. Rows and columns count from 0 here and in MSForms.
+' The rules come from Excel 16.0.20625's recorded answers (DNA Calc dc-3ir9d, f6-values).
+
+Private mRows() As Variant ' each a String array of its cells
+Private mCount As Long
+
+Private Sub Class_Initialize()
+    mCount = 0
+End Sub
+
+Public Property Get Count() As Long
+    Count = mCount
+End Property
+
+' Null for a cell that was never made.
+Public Function Cell(ByVal Row As Long, ByVal Column As Long) As Variant
+    Dim Cells() As String
+    Cell = Null
+    If Row < 0 Or Row >= mCount Or Column < 0 Then Exit Function
+    Cells = mRows(Row)
+    If Column <= UBound(Cells) Then Cell = Cells(Column)
+End Function
+
+Public Function Text(ByVal Row As Long, ByVal Column As Long) As String
+    Dim Found As Variant
+    Found = Cell(Row, Column)
+    If Not IsNull(Found) Then Text = Found
+End Function
+
+' The row whose cell in Column has this text, or -1.
+Public Function Find(ByVal Value As String, ByVal Column As Long, ByVal Compare As VbCompareMethod) As Long
+    Dim Row As Long, Found As Variant
+    For Row = 0 To mCount - 1
+        Found = Cell(Row, Column)
+        If Not IsNull(Found) Then
+            If StrComp(Found, Value, Compare) = 0 Then
+                Find = Row
+                Exit Function
+            End If
+        End If
+    Next Row
+    Find = -1
+End Function
+
+' AddItem. Gives the new row's number.
+Public Function Add(ByVal Item As Variant, ByVal Index As Variant, ByVal Columns As Long) As Long
+    Dim Cells() As String, At As Long, Row As Long
+    At = mCount
+    If Not IsMissing(Index) Then At = CLng(Index)
+    If At < 0 Or At > mCount Then Err.Raise -2147024809, "CalcForms", "Invalid argument."
+    If Columns < 1 Then Columns = 1
+    ReDim Cells(0 To Columns - 1)
+    If Not IsMissing(Item) Then Cells(0) = CStr(Item)
+    Grow mCount + 1
+    For Row = mCount - 1 To At + 1 Step -1
+        mRows(Row) = mRows(Row - 1)
+    Next Row
+    mRows(At) = Cells
+    Add = At
+End Function
+
+Public Sub Remove(ByVal Index As Long)
+    Dim Row As Long
+    If Index < 0 Or Index >= mCount Then Err.Raise -2147024809, "CalcForms", "Invalid argument."
+    For Row = Index To mCount - 2
+        mRows(Row) = mRows(Row + 1)
+    Next Row
+    mCount = mCount - 1
+End Sub
+
+Public Sub Clear()
+    mCount = 0
+End Sub
+
+' List(Row, Column) = Value
+Public Sub SetCell(ByVal Row As Long, ByVal Column As Long, ByVal Value As String, ByVal Columns As Long)
+    Dim Cells() As String
+    If Row < 0 Or Row >= mCount Or Column < 0 Then RaiseBadIndex
+    Cells = mRows(Row)
+    If Column > UBound(Cells) Then
+        If Column >= Columns Then RaiseBadIndex
+        ReDim Preserve Cells(0 To Column)
+    End If
+    Cells(Column) = Value
+    mRows(Row) = Cells
+End Sub
+
+' All rows from an array: one dimension is one column, two are rows by columns.
+Public Sub Assign(ByVal Values As Variant)
+    Dim Cells() As String, Row As Long, Column As Long, Columns As Long
+    If Not IsArray(Values) Then RaiseBadIndex
+    Columns = SecondCount(Values)
+    mCount = 0
+    Grow UBound(Values, 1) - LBound(Values, 1) + 1
+    For Row = 0 To mCount - 1
+        If Columns = 0 Then
+            ReDim Cells(0 To 0)
+            Cells(0) = CellText(Values(LBound(Values, 1) + Row))
+        Else
+            ReDim Cells(0 To Columns - 1)
+            For Column = 0 To Columns - 1
+                Cells(Column) = CellText(Values(LBound(Values, 1) + Row, LBound(Values, 2) + Column))
+            Next Column
+        End If
+        mRows(Row) = Cells
+    Next Row
+End Sub
+
+' A range's Value: an array, or one cell's value. False when these are the rows already.
+Public Function AssignRange(ByVal Value As Variant) As Boolean
+    Dim Before As String
+    Before = Joined("|", vbLf)
+    If IsArray(Value) Then
+        Assign Value
+    Else
+        Clear
+        Add CellText(Value), 0, 1
+    End If
+    AssignRange = (Joined("|", vbLf) <> Before)
+End Function
+
+' The whole list as List gives it without arguments: rows by columns, or Null when empty.
+Public Function ToArray(ByVal Columns As Long) As Variant
+    Dim Values() As Variant, Row As Long, Column As Long
+    ToArray = Null
+    If mCount = 0 Then Exit Function
+    If Columns < 1 Then Columns = 1
+    ReDim Values(0 To mCount - 1, 0 To Columns - 1)
+    For Row = 0 To mCount - 1
+        For Column = 0 To Columns - 1
+            Values(Row, Column) = Cell(Row, Column)
+        Next Column
+    Next Row
+    ToArray = Values
+End Function
+
+Public Function Joined(ByVal BetweenRows As String, ByVal BetweenCells As String) As String
+    Dim Row As Long, Cells() As String
+    For Row = 0 To mCount - 1
+        Cells = mRows(Row)
+        If Row > 0 Then Joined = Joined & BetweenRows
+        Joined = Joined & Join(Cells, BetweenCells)
+    Next Row
+End Function
+
+Private Sub Grow(ByVal Rows As Long)
+    Dim Room As Long
+    If Rows > 0 Then
+        Room = -1
+        If mCount > 0 Then Room = UBound(mRows)
+        If mCount = 0 Then
+            ReDim mRows(0 To Rows + 7)
+        ElseIf Rows - 1 > Room Then
+            ReDim Preserve mRows(0 To Rows * 2)
+        End If
+    End If
+    mCount = Rows
+End Sub
+
+Private Function SecondCount(ByVal Values As Variant) As Long
+    On Error GoTo OneDimension
+    SecondCount = UBound(Values, 2) - LBound(Values, 2) + 1
+OneDimension:
+End Function
+
+Private Function CellText(ByVal Value As Variant) As String
+    If Not (IsNull(Value) Or IsError(Value)) Then CellText = CStr(Value)
+End Function
+
+Private Sub RaiseBadIndex()
+    Err.Raise 381, "CalcForms", "Could not set the List property. Invalid property array index."
+End Sub

@@ -243,7 +243,9 @@ Public Function Dispatch( _
                 If Len(InitialTarget) > 0 Then TransferFocusTo InitialTarget
             End If
         Case "mousedown"
-            ReduceMouseDown X, Y, Button, Shift
+            ReduceMouseDown X, Y, Button, Shift, False
+        Case "dblclick"
+            ReduceMouseDown X, Y, Button, Shift, True
         Case "mousemove"
             ReduceMouseMove X, Y, Button, Shift
         Case "mouseup"
@@ -278,14 +280,14 @@ Private Sub PrepareShownControls(ByVal List As Controls)
     Next I
 End Sub
 
-Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
+Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer, ByVal Second As Boolean)
     If Button <> OX_BUTTON_LEFT Then Exit Sub
 
     Dim Hit As IOxControl
     Set Hit = HitTest(X, Y)
     If Hit Is Nothing Then
         ResolvePointerTarget Nothing
-        mForm.OnMouseDown Button, Shift, CSng(X), CSng(Y)
+        If Second Then mForm.OnDblClick Else mForm.OnMouseDown Button, Shift, CSng(X), CSng(Y)
         Exit Sub
     End If
     ResolvePointerTarget Hit
@@ -304,8 +306,13 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
         SetFocusPart False
     End If
 
-    Hit.OnMouseDown Button, Shift, CSng(X - Hit.Core.PaintLeft), CSng(Y - Hit.Core.PaintTop)
-    Emit "mousedown:" & Hit.Core.Name
+    If Second Then
+        Emit "dblclick:" & Hit.Core.Name
+        If Hit.OnDblClick(CSng(X - Hit.Core.PaintLeft), CSng(Y - Hit.Core.PaintTop)) Then Exit Sub
+    Else
+        Hit.OnMouseDown Button, Shift, CSng(X - Hit.Core.PaintLeft), CSng(Y - Hit.Core.PaintTop)
+        Emit "mousedown:" & Hit.Core.Name
+    End If
 
     ' Any press on a control takes the mouse capture (matches the oracle apply_mouse_press,
     ' which captures unconditionally): a later up/drag routes back to this control even if the
@@ -373,6 +380,7 @@ Private Sub ReduceMouseUp(ByVal X As Long, ByVal Y As Long, ByVal Button As Inte
         Target.OnClick
         Emit "click:" & Target.Core.Name
     End If
+    UpdateAtOnce Target
 
     ReleasePressed
     Repaint
@@ -417,6 +425,7 @@ Private Sub ReduceKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer)
     ' raise KeyDown afterwards and stop (no default-button / navigation handling).
     If Focused.TryKeyboardActivate(KeyCode, Shift, Len(DefaultButtonName()) > 0) Then
         Emit "activate:" & mFocusName
+        UpdateAtOnce Focused
         Focused.OnKeyDown KeyCode, Shift
         Emit "keydown:" & mFocusName
         If Focused.Core.Dirty Then Repaint
@@ -426,6 +435,7 @@ Private Sub ReduceKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer)
     Dim Post As Integer
     Post = Focused.OnKeyDown(KeyCode, Shift)
     Emit "keydown:" & mFocusName
+    UpdateAtOnce Focused
     OxProfileMark "vba_after_keydown"
 
     ' Swallow linkage: a KeyDown handler that zeroed the key code suppresses the character that
@@ -1057,6 +1067,7 @@ Private Sub ActivateAccelerator(ByVal KeyCode As Integer)
     End If
     RoutedControl.OnClick
     Emit "click:" & Name
+    UpdateAtOnce RoutedControl
 End Sub
 
 ' THE VBA REDUCE for character input, routed to the focused control: it raises KeyPress and (a
@@ -1227,6 +1238,32 @@ Private Function TransferFocusTo(ByVal NewName As String) As Boolean
     TransferFocusTo = True
 End Function
 
+' The form closes: the focused control's change is written (the close box does, Unload does not),
+' and then the active control of the form and of each container exits. Nothing can veto that now.
+Public Sub CloseFocus(ByVal WriteChange As Boolean)
+    Dim Path As Collection, Active As IOxControl
+    Set Path = FocusPath(mFocusName)
+    If Path.Count > 0 Then
+        If WriteChange Then UpdateControl Path.Item(Path.Count)
+        Set Active = Path.Item(1)
+        If Not Active.HasChildren Then ExitControl Active
+    End If
+    ExitActiveChildren mForm.Controls
+    mFocusName = ""
+End Sub
+
+Private Sub ExitActiveChildren(ByVal List As Controls)
+    Dim I As Long, Control As IOxControl
+    For I = 1 To List.Count
+        Set Control = List.Item(I)
+        If Control.HasChildren Then
+            ExitActiveChild Control, Control
+            Control.Core.ActiveChild = ""
+            ExitActiveChildren Control.Children
+        End If
+    Next I
+End Sub
+
 ' The Frames and MultiPages around the named control, outermost first, then the control itself.
 ' Empty when there is none.
 Private Function FocusPath(ByVal Name As String) As Collection
@@ -1256,12 +1293,22 @@ End Function
 Private Function UpdateControl(ByVal Control As IOxControl) As Boolean
     UpdateControl = True
     If Not Control.IsDirty Then Exit Function
+    Control.Core.UpdateCell
     UpdateControl = Not Control.OnBeforeUpdate()
     Emit "beforeupdate:" & Control.Core.Name
     If Not UpdateControl Then Exit Function
     Control.OnAfterUpdate
     Emit "afterupdate:" & Control.Core.Name
 End Function
+
+' A change by the person to a check control or a list is done with its Click; the other controls
+' update when the focus leaves them (Excel 16.0.20625, DNA Calc's frm1 answers).
+Private Sub UpdateAtOnce(ByVal Control As IOxControl)
+    Select Case Control.Core.Kind
+        Case oxControlCheckBox, oxControlOptionButton, oxControlToggleButton, oxControlListBox
+            UpdateControl Control
+    End Select
+End Sub
 
 ' True when the Exit handler cancelled.
 Private Function ExitControl(ByVal Control As IOxControl) As Boolean

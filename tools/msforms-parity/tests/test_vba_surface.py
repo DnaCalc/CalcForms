@@ -29,6 +29,8 @@ CURRENT_MODULE_NAMES = [
     "Font",
     "Label",
     "OxTextService",
+    "OxListRows",
+    "IOxCellBound",
     "TextBox",
     "CommandButton",
     "CheckBox",

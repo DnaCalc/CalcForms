@@ -13,11 +13,11 @@ calcforms-calcvba-adapter = { path = "../calcforms-calcvba-adapter" }
 calcforms-pal = { path = "../calcforms-pal" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
-calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
-calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
-calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
-calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
-calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "70e635d5214bfe2f7a40a0065989517fc082b5b2" }
+calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b066c0aa2cdc2995e174835c69a9368fe152a22c" }

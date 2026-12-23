@@ -92,7 +92,7 @@ impl ControlKind {
         self.is_check() || matches!(self, Self::Label | Self::CommandButton | Self::Frame)
     }
 
-    pub(crate) fn is_check(self) -> bool {
+    pub fn is_check(self) -> bool {
         matches!(
             self,
             Self::CheckBox | Self::OptionButton | Self::ToggleButton
@@ -151,6 +151,7 @@ pub struct PersistedControl {
     pub special_effect: Option<u8>,
     pub column_count: Option<i16>,
     pub bound_column: Option<u16>,
+    pub text_column: Option<i16>,
     pub multi_select: Option<u8>,
     pub min: Option<i32>,
     pub max: Option<i32>,
@@ -169,7 +170,8 @@ pub struct PersistedPage {
 }
 
 impl PersistedControl {
-    fn new(name: String, kind: ControlKind) -> Self {
+    /// A control with the format's defaults, for a form that no file holds.
+    pub fn new(name: String, kind: ControlKind) -> Self {
         Self {
             name,
             kind,
@@ -211,6 +213,7 @@ impl PersistedControl {
             special_effect: None,
             column_count: None,
             bound_column: None,
+            text_column: None,
             multi_select: None,
             min: None,
             max: None,
@@ -1239,6 +1242,7 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
     control.value = record.text(22);
     control.group_name = record.text(32);
     control.bound_column = record.number(11).map(|column| column as u16);
+    control.text_column = record.number(12).map(|column| column as u16 as i16);
     control.column_count = record.number(13).map(|count| count as i16);
     control.multi_select = record.small(21);
     let is_combo = control.kind == ControlKind::ComboBox;
@@ -1249,10 +1253,7 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
         (record.number(9).unwrap_or(0) != 0, "PasswordChar"),
         (record.number(10).unwrap_or(0) != 0, "ListWidth"),
         (style == 7, "Style"),
-        (is_combo && record.has(11), "BoundColumn"),
-        (is_combo && record.has(13), "ColumnCount"),
         (is_combo && record.has(14), "ListRows"),
-        (record.has(12), "TextColumn"),
         (record.has(15), "ColumnWidths"),
         (record.number(17).unwrap_or(0) != 0, "ListStyle"),
     ] {

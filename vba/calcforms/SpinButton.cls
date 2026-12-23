@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxCellBound
 
 ' Representative SpinButton for the W009 timer/repeat spike. It owns value, range,
 ' pressed half, and event order in VBA. HostServices owns the timer clock; form fixtures
@@ -138,6 +139,7 @@ Public Property Let Enabled(ByVal Value As Boolean)
 End Property
 
 Public Property Get Value() As Long
+    mCore.FollowCells
     Value = mValue
 End Property
 Attribute Value.VB_UserMemId = 0
@@ -245,6 +247,9 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 End Sub
+
+Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+End Function
 
 Private Sub IOxControl_OnClick()
 End Sub
@@ -493,3 +498,29 @@ End Property
 Public Property Let ForeColor(ByVal Value As Long)
     mCore.ForeColor = Value
 End Property
+
+Public Property Get ControlSource() As String
+    ControlSource = mCore.ControlSource
+End Property
+Public Property Let ControlSource(ByVal Value As String)
+    mCore.ControlSource = Value
+End Property
+
+Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
+End Sub
+
+Private Property Get IOxCellBound_CellValue() As Variant
+    IOxCellBound_CellValue = mValue
+End Property
+
+Private Function IOxCellBound_TakeCell(ByVal Value As Variant) As Boolean
+    If Not IsNumeric(Value) Then Exit Function
+    If CLng(Value) = mValue Or CLng(Value) < mMin Or CLng(Value) > mMax Then Exit Function
+    mValue = CLng(Value)
+    mCore.MarkDirty
+    IOxCellBound_TakeCell = True
+End Function
+
+Private Sub IOxCellBound_RaiseChange()
+    RaiseEvent Change
+End Sub

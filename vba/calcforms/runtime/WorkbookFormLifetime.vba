@@ -2,6 +2,14 @@ Private CalcFormsHostLoaded As Boolean
 Private CalcFormsHostVisible As Boolean
 Private CalcFormsHostClosing As Boolean
 Private CalcFormsHostActive As Boolean
+Private CalcFormsHostPlace As Integer
+Private CalcFormsHostTag As String
+Private CalcFormsHostWidth As Single
+Private CalcFormsHostHeight As Single
+Private CalcFormsHostInitialized As Boolean
+Private CalcFormsHostModal As Boolean
+Private CalcFormsHostPump As Object
+Private CalcFormsHostWindow As Long
 
 Private Sub ICalcFormsLifecycle_LoadForm()
     CalcFormsHostLoad
@@ -21,115 +29,226 @@ Private Sub Class_Initialize()
     If Not CalcFormsHostForgetting Then CalcFormsHostLoad
 End Sub
 
-Public Property Get Controls() As Controls
-    CalcFormsHostLoad
+Public Property Get Controls() As MSForms.Controls
+    CalcFormsHostAlive
     Set Controls = CalcFormsHostForm.Controls
 End Property
 
 ' The form's own properties. The library's form holds the client area; Excel's Width and Height
-' include 16 pixels of borders across, and 39 pixels of caption and borders down.
+' include 16 pixels of borders across, and 39 pixels of caption and borders down. A window has whole
+' pixels, so InsideHeight is 171 after Height = 200.
 Public Property Get Name() As String
+    CalcFormsHostAlive
     Name = CalcFormsHostForm.Name
 End Property
 
 Public Property Get Caption() As String
+    CalcFormsHostAlive
     Caption = CalcFormsHostForm.Caption
 End Property
 Public Property Let Caption(ByVal Value As String)
+    CalcFormsHostAlive
     CalcFormsHostForm.Caption = Value
 End Property
 
+Public Property Get Tag() As String
+    CalcFormsHostAlive
+    Tag = CalcFormsHostTag
+End Property
+Public Property Let Tag(ByVal Value As String)
+    CalcFormsHostAlive
+    CalcFormsHostTag = Value
+End Property
+
 Public Property Get BackColor() As Long
+    CalcFormsHostAlive
     BackColor = CalcFormsHostForm.BackColor
 End Property
 Public Property Let BackColor(ByVal Value As Long)
+    CalcFormsHostAlive
     CalcFormsHostForm.BackColor = Value
 End Property
 
 Public Property Get Left() As Single
+    CalcFormsHostAlive
     Left = CalcFormsHostForm.Left
 End Property
 Public Property Let Left(ByVal Value As Single)
+    CalcFormsHostAlive
     CalcFormsHostForm.Left = Value
 End Property
 
 Public Property Get Top() As Single
+    CalcFormsHostAlive
     Top = CalcFormsHostForm.Top
 End Property
 Public Property Let Top(ByVal Value As Single)
+    CalcFormsHostAlive
     CalcFormsHostForm.Top = Value
 End Property
 
+' Where a window opens: 0 at Left and Top, 1 centred on its owner, 2 on the screen, 3 where the
+' system puts it.
+Public Property Get StartUpPosition() As Integer
+    CalcFormsHostAlive
+    StartUpPosition = CalcFormsHostPlace
+End Property
+Public Property Let StartUpPosition(ByVal Value As Integer)
+    CalcFormsHostAlive
+    If Value < 0 Or Value > 3 Then Err.Raise 380, "CalcForms", "Could not set the StartUpPosition property. Invalid property value."
+    CalcFormsHostPlace = Value
+End Property
+
 Public Property Get Width() As Single
-    Width = CalcFormsHostForm.Width + 12
+    CalcFormsHostAlive
+    Width = CalcFormsHostWidth
+    If Width < 0 Then Width = CalcFormsHostForm.Width + 12
 End Property
 Public Property Let Width(ByVal Value As Single)
-    CalcFormsHostForm.Width = Value - 12
+    CalcFormsHostAlive
+    CalcFormsHostCheckSize Value, "Width"
+    If Value < 102 Then Value = 102
+    CalcFormsHostWidth = Value
+    CalcFormsHostForm.Width = CLng(Value / 0.75) * 0.75 - 12
+    CalcFormsHostResized
 End Property
 
 Public Property Get Height() As Single
-    Height = CalcFormsHostForm.Height + 29.25
+    CalcFormsHostAlive
+    Height = CalcFormsHostHeight
+    If Height < 0 Then Height = CalcFormsHostForm.Height + 29.25
 End Property
 Public Property Let Height(ByVal Value As Single)
-    CalcFormsHostForm.Height = Value - 29.25
+    CalcFormsHostAlive
+    CalcFormsHostCheckSize Value, "Height"
+    If Value < 29.25 Then Value = 29.25
+    CalcFormsHostHeight = Value
+    CalcFormsHostForm.Height = CLng(Value / 0.75) * 0.75 - 29.25
+    CalcFormsHostResized
 End Property
 
+Private Sub CalcFormsHostCheckSize(ByVal Value As Single, ByVal Name As String)
+    If Value < 0 Then Err.Raise 380, "CalcForms", "Could not set the " & Name & " property. Invalid property value."
+End Sub
+
 Public Property Get InsideWidth() As Single
+    CalcFormsHostAlive
     InsideWidth = CalcFormsHostForm.Width
 End Property
 
 Public Property Get InsideHeight() As Single
+    CalcFormsHostAlive
     InsideHeight = CalcFormsHostForm.Height
 End Property
 
 ' The control with the focus. For one inside a Frame or MultiPage this is the outermost container.
 Public Property Get ActiveControl() As Object
+    CalcFormsHostAlive
     Set ActiveControl = CalcFormsHostReducer.ActiveControl
 End Property
 
 Public Sub Repaint()
+    CalcFormsHostAlive
+End Sub
+
+' Initialize sets the size without the event.
+Private Sub CalcFormsHostResized()
+    If Not CalcFormsHostInitialized Then Exit Sub
+%RESIZE%
+End Sub
+
+' An unloaded form keeps its controls while a handler of its own still runs, but not its own members.
+Private Sub CalcFormsHostAlive()
+    If Not CalcFormsHostLoaded Then Err.Raise -2147418105, "CalcForms", "Automation error"
 End Sub
 
 Private Sub CalcFormsHostLoad()
     If CalcFormsHostLoaded Then Exit Sub
     CalcFormsHostLoaded = True
+    CalcFormsHostWidth = -1
+    CalcFormsHostHeight = -1
     CalcFormsHostBuild
     CalcFormsHostPerformInitialize
+    CalcFormsHostInitialized = True
+    CalcFormsHostForm.MarkInitialized
 End Sub
 
 Public Sub Show(Optional ByVal Modal As Long = 1)
-    If Modal <> 0 Then
-        CalcFormsHostShowModal
-        Exit Sub
+    CalcFormsHostAlive
+    UserForms.CalcFormsHostKeep Me
+    If CalcFormsHostVisible Then
+        If Modal = 0 Then Exit Sub
+        Err.Raise 400, "CalcForms", "Form already displayed; can't show modally"
     End If
-    CalcFormsHostLoad
-    If CalcFormsHostVisible Then Exit Sub
+    Set CalcFormsHostPump = Nothing
+    On Error Resume Next
+    Set CalcFormsHostPump = CreateObject("CalcForms.Pump")
+    On Error GoTo 0
+    If Modal <> 0 And CalcFormsHostPump Is Nothing Then Err.Raise 5, "CalcForms", "This host has no modal form pump"
+    CalcFormsHostModal = (Modal <> 0)
     CalcFormsHostVisible = True
     CalcFormsHostReducer.Dispatch "show", 0, 0, 0, 0
+    If Not CalcFormsHostPump Is Nothing Then CalcFormsHostOpen
+    If CalcFormsHostModal Then CalcFormsHostWait
+End Sub
+
+' Only a form at 0 or 3 opens at its own Left and Top. The host answers with the corner of the
+' window when it knows it: left and top in points, separated by a tab.
+Private Sub CalcFormsHostOpen()
+    Dim Corner() As String
+    CalcFormsHostWindow = CalcFormsHostPump.Opened("%FORM_NAME%", CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height), CalcFormsHostModal, CLng(CalcFormsHostPlace), CDbl(CalcFormsHostForm.Left), CDbl(CalcFormsHostForm.Top))
+    If CalcFormsHostPlace <> 1 And CalcFormsHostPlace <> 2 Then Exit Sub
+    Corner = Split(CalcFormsHostPump.Corner(CalcFormsHostWindow), vbTab)
+    If UBound(Corner) <> 1 Then Exit Sub
+    CalcFormsHostForm.Left = Val(Corner(0))
+    CalcFormsHostForm.Top = Val(Corner(1))
 End Sub
 
 ' The macro stays here until a handler hides or unloads the form. The host gives one input at a
 ' time; a page's host pauses the macro at NextInput, a desktop host may block there.
-Private Sub CalcFormsHostShowModal()
-    If CalcFormsHostVisible Then Err.Raise 400, "CalcForms", "Form already displayed; can't show modally"
-    Dim Pump As Object
-    On Error Resume Next
-    Set Pump = CreateObject("CalcForms.Pump")
-    On Error GoTo 0
-    If Pump Is Nothing Then Err.Raise 5, "CalcForms", "This host has no modal form pump"
-    CalcFormsHostLoad
-    CalcFormsHostVisible = True
-    CalcFormsHostReducer.Dispatch "show", 0, 0, 0, 0
-    CalcFormsHostPerformActivate
-    Pump.Opened "%FORM_NAME%", CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height)
+Private Sub CalcFormsHostWait()
     Dim Turn As String
+    CalcFormsHostPerformActivate
     Do While CalcFormsHostVisible And CalcFormsHostLoaded
-        Pump.Changed CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height)
-        CalcFormsHostRender
-        Turn = Pump.NextInput("%FORM_NAME%")
-        CalcFormsHostTurn Turn, Pump
+        CalcFormsHostRefresh
+        Turn = CalcFormsHostPump.NextInput(CalcFormsHostWindow)
+        CalcFormsHostTurn Turn, CalcFormsHostPump
     Loop
-    Pump.Closed "%FORM_NAME%"
+End Sub
+
+' The window as the form's code left it. The host takes what Render drew at Changed.
+Private Sub CalcFormsHostRefresh()
+    CalcFormsHostForm.FollowCells
+    CalcFormsHostRender
+    CalcFormsHostPump.Changed CalcFormsHostWindow, CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height)
+End Sub
+
+' A modeless form between macros: it activates once, takes the input that came, and draws itself.
+Private Sub ICalcFormsLifecycle_Settle(ByVal TakeInput As Boolean)
+    Dim Turn As String
+    If CalcFormsHostModal Or CalcFormsHostPump Is Nothing Then Exit Sub
+    If CalcFormsHostVisible And Not CalcFormsHostActive Then CalcFormsHostPerformActivate
+    Do While TakeInput And CalcFormsHostVisible And CalcFormsHostLoaded
+        Turn = CalcFormsHostPump.WaitingInput(CalcFormsHostWindow)
+        If Len(Turn) = 0 Then Exit Do
+        CalcFormsHostTurn Turn, CalcFormsHostPump
+    Loop
+    If CalcFormsHostVisible And CalcFormsHostLoaded Then CalcFormsHostRefresh
+End Sub
+
+' The macro that showed the form failed before the form became active: it goes without its events.
+Private Sub ICalcFormsLifecycle_EndUnactivated()
+    If CalcFormsHostModal Or CalcFormsHostActive Or Not CalcFormsHostVisible Then Exit Sub
+    CalcFormsHostClosed
+    CalcFormsHostLoaded = False
+    UserForms.CalcFormsHostDrop Me
+    CalcFormsHostIsDefault
+End Sub
+
+Private Sub CalcFormsHostClosed()
+    CalcFormsHostVisible = False
+    If Not CalcFormsHostPump Is Nothing Then CalcFormsHostPump.Closed CalcFormsHostWindow
+    Set CalcFormsHostPump = Nothing
 End Sub
 
 ' One input: its kind and arguments, separated by tabs. Text comes last and may hold tabs.
@@ -167,11 +286,13 @@ End Sub
 
 Public Sub Hide()
     If Not CalcFormsHostVisible Then Exit Sub
-    CalcFormsHostVisible = False
+    CalcFormsHostClosed
     CalcFormsHostPerformDeactivate
+    If Not CalcFormsHostIsDefault() Then UserForms.CalcFormsHostDrop Me
 End Sub
 
 Public Property Get Visible() As Boolean
+    CalcFormsHostAlive
     Visible = CalcFormsHostVisible
 End Property
 
@@ -186,24 +307,30 @@ Private Function CalcFormsHostUnload(ByVal CloseMode As Integer) As Boolean
         CalcFormsHostClosing = False
         Exit Function
     End If
+    CalcFormsHostReducer.CloseFocus CloseMode = 0
     Hide
     CalcFormsHostLoaded = False
     CalcFormsHostPerformTerminate
-    CalcFormsHostForgetDefault
+    UserForms.CalcFormsHostDrop Me
+    CalcFormsHostIsDefault
     CalcFormsHostClosing = False
     CalcFormsHostUnload = True
 End Function
 
-' The next use of an unloaded default form loads a new one. The name alone makes a default form
-' where there is none; the flag keeps that one from loading, and it is dropped again.
-Private Sub CalcFormsHostForgetDefault()
-    Dim Lifecycle As ICalcFormsLifecycle
+' Whether this is the default form. The name alone makes a default form where there is none; the
+' flag keeps that one from loading, and it is dropped again. So is an unloaded default form: the
+' next use of its name loads a new one.
+Private Function CalcFormsHostIsDefault() As Boolean
+    Dim Lifecycle As ICalcFormsLifecycle, Own As ICalcFormsLifecycle, Before As Boolean
+    Before = CalcFormsHostForgetting
     CalcFormsHostForgetting = True
+    Set Own = Me
     Set Lifecycle = %FORM_NAME%
+    CalcFormsHostIsDefault = (Lifecycle Is Own)
     If Not Lifecycle.IsLoaded Then Set %FORM_NAME% = Nothing
     Set Lifecycle = Nothing
-    CalcFormsHostForgetting = False
-End Sub
+    CalcFormsHostForgetting = Before
+End Function
 
 Private Sub Class_Terminate()
     If CalcFormsHostLoaded Then

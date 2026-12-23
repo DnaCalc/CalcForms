@@ -9,6 +9,7 @@ Option Explicit
 Private mValue As Integer
 
 Public Property Get Value() As Integer
+Attribute Value.VB_UserMemId = 0
     Value = mValue
 End Property
 
