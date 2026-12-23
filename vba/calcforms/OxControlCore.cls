@@ -884,6 +884,16 @@ Public Sub MarkDirty()
     End If
 End Sub
 
+' A container passes a child's change up as the child's own, so that only the child is painted again.
+' A child that was never painted has no place in the scene yet: then the container is painted.
+Friend Sub PassInvalidated(ByVal Child As IOxControl)
+    If mHost Is Nothing Or Child.Core.PaintParentId = 0 Then
+        MarkDirty
+    Else
+        mHost.OnControlInvalidated Child
+    End If
+End Sub
+
 Friend Function AllocateNodeId() As Long
     If mHost Is Nothing Then Err.Raise 91, "CalcForms", "Container has no form host"
     AllocateNodeId = mHost.AllocateNodeId()

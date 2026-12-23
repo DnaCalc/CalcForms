@@ -203,6 +203,10 @@ const MUTATIONS: &[(&str, &str)] = &[
     ("MultiPage.Font.Bold", "Mp.Font.Bold = True"),
     ("MultiPage.Font.Size", "Mp.Font.Size = 11"),
     ("MultiPage.Pages.Add", "Mp.Pages.Add \"Third\""),
+    (
+        "PageChild.Font.Bold on a page not shown",
+        "Mp.Value = 1: PgTxt.Font.Bold = False: Mp.Value = 0",
+    ),
     ("Page.Caption", "Mp.Pages.Item(0).Caption = \"Renamed\""),
     ("Page.Enabled", "Mp.Pages.Item(0).Enabled = False"),
     ("Page.Visible", "Mp.Pages.Item(0).Visible = False"),
@@ -337,6 +341,37 @@ fn full_rerender_after_each_setter_matches_the_predicted_patch() {
         failures.is_empty(),
         "missed dirty links (changed without being invalidated):\n{}",
         failures.join("\n")
+    );
+}
+
+/// A change inside a container paints that control alone, not the whole form.
+#[test]
+fn a_change_inside_a_frame_or_page_is_an_incremental_frame() {
+    let (mut runtime, surface) = runtime_with_surface(sweep_source(), "AuditSweep");
+    let form = runtime.form();
+    for name in ["FrameChild.Caption", "FrameChild.Enabled", "PageChild.Text"] {
+        let index = MUTATIONS.iter().position(|(n, _)| *n == name).unwrap();
+        let audited = marks(&surface, "ProfileMark:vba_render_incremental_start");
+        runtime
+            .session_mut()
+            .invoke_member_values(
+                form.clone(),
+                "Mutate",
+                Some(ProjectMemberKind::Method),
+                vec![Variant::from_i32(index as i32 + 1)],
+            )
+            .unwrap();
+        runtime.render().unwrap();
+        assert_eq!(
+            marks(&surface, "ProfileMark:vba_render_incremental_start"),
+            audited + 1,
+            "{name}"
+        );
+    }
+    assert!(
+        stale_marks(&surface).is_empty(),
+        "{:?}",
+        stale_marks(&surface)
     );
 }
 

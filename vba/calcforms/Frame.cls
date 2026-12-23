@@ -325,7 +325,7 @@ Private Sub IOxControlContainer_UnregisterControl(ByVal Control As IOxControl)
 End Sub
 
 Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
-    mCore.MarkDirty
+    mCore.PassInvalidated Control
 End Sub
 
 Private Function IOxControlHost_AllocateNodeId() As Long

@@ -303,7 +303,12 @@ Private Sub IOxControlContainer_UnregisterControl(ByVal Control As IOxControl)
 End Sub
 
 Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
-    mCore.MarkDirty
+    ' Only the selected page is on screen.
+    If Selected Then
+        mCore.PassInvalidated Control
+    Else
+        mCore.MarkDirty
+    End If
 End Sub
 
 Private Function IOxControlHost_AllocateNodeId() As Long

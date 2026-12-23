@@ -412,7 +412,12 @@ Private Sub IOxControlContainer_UnregisterControl(ByVal Control As IOxControl)
 End Sub
 
 Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
-    mCore.MarkDirty
+    ' A page's own change can change the tabs. A change inside the page cannot.
+    If Control.Core.Kind = oxControlPage Then
+        mCore.MarkDirty
+    Else
+        mCore.PassInvalidated Control
+    End If
 End Sub
 
 Private Function IOxControlHost_AllocateNodeId() As Long

@@ -314,13 +314,14 @@ Private Sub PaintControls(ByVal List As Object, ByVal Builder As OxSceneBuilder)
     Dim I As Long, Control As IOxControl
     For I = 1 To List.Count
         Set Control = List.Item(I)
-        If Control.Core.AutoSize And Len(Control.Core.DisplayText) > 0 Then
-            Control.Core.SetAutoSizeBounds _
-                Control.Core.MeasuredWidth + 8, Control.Core.MeasuredHeight + 6
+        ' A control inside a container keeps the place that its container gave it.
+        If Control.Core.PaintParentId = 0 Then
+            If Control.Core.AutoSize And Len(Control.Core.DisplayText) > 0 Then
+                Control.Core.SetAutoSizeBounds _
+                    Control.Core.MeasuredWidth + 8, Control.Core.MeasuredHeight + 6
+            End If
+            Control.Core.SetRenderOffset 0, 0
         End If
-
-        Control.Core.SetRenderOffset 0, 0
-        Control.Core.SetRenderParentId 0
         Control.Render Builder
 
         ' The control's current state is now committed to the resident scene, so it is no
@@ -507,7 +508,12 @@ End Property
 ' notification is dropped (the control's Core.Dirty is still set, so ResumeLayout picks it
 ' up); otherwise it is recorded once (deduped by NodeId).
 Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
-    If mSuspendDepth = 0 Then RecordInvalidated Control
+    If mSuspendDepth = 0 Then
+        RecordInvalidated Control
+    ElseIf Control.Core.PaintParentId <> 0 Then
+        ' ResumeLayout looks at the form's own controls only.
+        mStructureDirty = True
+    End If
 End Sub
 
 Private Function IOxControlHost_Zoom() As Long
