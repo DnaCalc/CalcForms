@@ -8,7 +8,7 @@
 #[cfg(feature = "files")]
 use std::path::Path;
 
-pub use crate::designer::{ControlKind, PersistedControl, PersistedPage};
+pub use crate::designer::{fit as picture_fit, ControlKind, PersistedControl, PersistedPage};
 
 #[cfg(feature = "engine")]
 use crate::{

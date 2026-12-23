@@ -314,6 +314,14 @@ impl PersistedControl {
         }
     }
 
+    /// Where the picture beside the caption stands, as the file has it.
+    pub fn set_picture_position(&mut self, saved: u32) {
+        if let Some(position) = picture_position(saved) {
+            self.properties
+                .push(("PicturePosition", position.to_string()));
+        }
+    }
+
     /// A letter as the value of a property such as `PasswordChar`.
     pub fn set_letter(&mut self, property: &'static str, letter: char) {
         self.properties
@@ -816,7 +824,7 @@ struct Container {
 }
 
 /// `PictureSizeMode`, `PictureAlignment` and `PictureTiling`, where they differ from the default.
-fn fit(mode: Option<u8>, alignment: Option<u8>, tiled: bool) -> Vec<(&'static str, String)> {
+pub fn fit(mode: Option<u8>, alignment: Option<u8>, tiled: bool) -> Vec<(&'static str, String)> {
     [
         ("PictureSizeMode", mode.map(|mode| mode.to_string())),
         (
@@ -1347,10 +1355,8 @@ fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
         K::ToggleButton => record.number(24),
         _ => None,
     };
-    if let Some(position) = position.and_then(picture_position) {
-        control
-            .properties
-            .push(("PicturePosition", position.to_string()));
+    if let Some(position) = position {
+        control.set_picture_position(position);
     }
     if control.kind.has_font() {
         control.set_font(text_props(&mut bytes)?);

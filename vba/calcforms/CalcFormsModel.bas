@@ -30,9 +30,134 @@ Public Enum OxControlKind
     oxControlPage = 14
 End Enum
 
-' MSForms 3D appearance, values from [MS-OFORMS] fmSpecialEffect (see spec s5.6).
-' VBA owns the SpecialEffect -> generic EdgeEffect mapping; the Rust kernel only
-' knows the generic edge (it never learns "TextBox").
+' The constants of the Forms 2.0 library, all as its type library declares them
+' (fm20_typelib_facts.v1.json, oxforms-jbjp.2). VBA owns the SpecialEffect -> generic EdgeEffect
+' mapping; the Rust kernel only knows the generic edge (it never learns "TextBox").
+Public Enum fmDropEffect
+    fmDropEffectNone = 0
+    fmDropEffectCopy = 1
+    fmDropEffectMove = 2
+    fmDropEffectCopyOrMove = 3
+End Enum
+
+Public Enum fmAction
+    fmActionCut = 0
+    fmActionCopy = 1
+    fmActionPaste = 2
+    fmActionDragDrop = 3
+End Enum
+
+Public Enum fmMode
+    fmModeInherit = -2
+    fmModeOn = -1
+    fmModeOff = 0
+End Enum
+
+Public Enum fmMousePointer
+    fmMousePointerDefault = 0
+    fmMousePointerArrow = 1
+    fmMousePointerCross = 2
+    fmMousePointerIBeam = 3
+    fmMousePointerSizeNESW = 6
+    fmMousePointerSizeNS = 7
+    fmMousePointerSizeNWSE = 8
+    fmMousePointerSizeWE = 9
+    fmMousePointerUpArrow = 10
+    fmMousePointerHourGlass = 11
+    fmMousePointerNoDrop = 12
+    fmMousePointerAppStarting = 13
+    fmMousePointerHelp = 14
+    fmMousePointerSizeAll = 15
+    fmMousePointerCustom = 99
+End Enum
+
+Public Enum fmScrollBars
+    fmScrollBarsNone = 0
+    fmScrollBarsHorizontal = 1
+    fmScrollBarsVertical = 2
+    fmScrollBarsBoth = 3
+End Enum
+
+Public Enum fmScrollAction
+    fmScrollActionNoChange = 0
+    fmScrollActionLineUp = 1
+    fmScrollActionLineDown = 2
+    fmScrollActionPageUp = 3
+    fmScrollActionPageDown = 4
+    fmScrollActionBegin = 5
+    fmScrollActionEnd = 6
+    _fmScrollActionAbsoluteChange = 7
+    fmScrollActionPropertyChange = 8
+    fmScrollActionControlRequest = 9
+    fmScrollActionFocusRequest = 10
+End Enum
+
+Public Enum fmCycle
+    fmCycleAllForms = 0
+    fmCycleCurrentForm = 2
+End Enum
+
+Public Enum fmZOrder
+    fmZOrderFront = 0
+    fmZOrderBack = 1
+End Enum
+
+Public Enum fmBorderStyle
+    fmBorderStyleNone = 0
+    fmBorderStyleSingle = 1
+End Enum
+
+Public Enum fmTextAlign
+    fmTextAlignLeft = 1
+    fmTextAlignCenter = 2
+    fmTextAlignRight = 3
+End Enum
+
+Public Enum fmAlignment
+    fmAlignmentLeft = 0
+    fmAlignmentRight = 1
+End Enum
+
+Public Enum fmBorders
+    fmBordersNone = 0
+    fmBordersBox = 1
+    fmBordersLeft = 2
+    fmBordersTop = 3
+End Enum
+
+Public Enum fmBackStyle
+    fmBackStyleTransparent = 0
+    fmBackStyleOpaque = 1
+End Enum
+
+Public Enum fmButtonStyle
+    fmButtonStylePushButton = 0
+    fmButtonStyleToggleButton = 1
+End Enum
+
+Public Enum fmPicPosition
+    fmPicPositionCenter = 0
+    fmPicPositionTopLeft = 1
+    fmPicPositionTopCenter = 2
+    fmPicPositionTopRight = 3
+    fmPicPositionCenterLeft = 4
+    fmPicPositionCenterRight = 5
+    fmPicPositionBottomLeft = 6
+    fmPicPositionBottomCenter = 7
+    fmPicPositionBottomRight = 8
+End Enum
+
+Public Enum fmVerticalScrollBarSide
+    fmVerticalScrollBarSideRight = 0
+    fmVerticalScrollBarSideLeft = 1
+End Enum
+
+Public Enum fmLayoutEffect
+    fmLayoutEffectNone = 0
+    fmLayoutEffectInitiate = 1
+    _fmLayoutEffectRespond = 2
+End Enum
+
 Public Enum fmSpecialEffect
     fmSpecialEffectFlat = 0
     fmSpecialEffectRaised = 1
@@ -41,23 +166,188 @@ Public Enum fmSpecialEffect
     fmSpecialEffectBump = 6
 End Enum
 
-' [MS-OFORMS] fmOrientation.
+Public Enum fmDragState
+    fmDragStateEnter = 0
+    fmDragStateLeave = 1
+    fmDragStateOver = 2
+End Enum
+
+Public Enum fmPictureSizeMode
+    fmPictureSizeModeClip = 0
+    fmPictureSizeModeStretch = 1
+    fmPictureSizeModeZoom = 3
+End Enum
+
+Public Enum fmPictureAlignment
+    fmPictureAlignmentTopLeft = 0
+    fmPictureAlignmentTopRight = 1
+    fmPictureAlignmentCenter = 2
+    fmPictureAlignmentBottomLeft = 3
+    fmPictureAlignmentBottomRight = 4
+End Enum
+
+Public Enum fmButtonEffect
+    fmButtonEffectFlat = 0
+    fmButtonEffectSunken = 2
+End Enum
+
 Public Enum fmOrientation
     fmOrientationAuto = -1
     fmOrientationVertical = 0
     fmOrientationHorizontal = 1
 End Enum
 
-' [MS-OFORMS] fmBorderStyle.
-Public Enum fmBorderStyle
-    fmBorderStyleNone = 0
-    fmBorderStyleSingle = 1
+Public Enum fmSnapPoint
+    fmSnapPointTopLeft = 0
+    fmSnapPointTopCenter = 1
+    fmSnapPointTopRight = 2
+    fmSnapPointCenterLeft = 3
+    fmSnapPointCenter = 4
+    fmSnapPointCenterRight = 5
+    fmSnapPointBottomLeft = 6
+    fmSnapPointBottomCenter = 7
+    fmSnapPointBottomRight = 8
+End Enum
+
+Public Enum fmPicturePosition
+    fmPicturePositionLeftTop = 0
+    fmPicturePositionLeftCenter = 1
+    fmPicturePositionLeftBottom = 2
+    fmPicturePositionRightTop = 3
+    fmPicturePositionRightCenter = 4
+    fmPicturePositionRightBottom = 5
+    fmPicturePositionAboveLeft = 6
+    fmPicturePositionAboveCenter = 7
+    fmPicturePositionAboveRight = 8
+    fmPicturePositionBelowLeft = 9
+    fmPicturePositionBelowCenter = 10
+    fmPicturePositionBelowRight = 11
+    fmPicturePositionCenter = 12
+End Enum
+
+Public Enum fmDisplayStyle
+    fmDisplayStyleText = 1
+    fmDisplayStyleList = 2
+    fmDisplayStyleCombo = 3
+    fmDisplayStyleCheckBox = 4
+    fmDisplayStyleOptionButton = 5
+    fmDisplayStyleToggle = 6
+    fmDisplayStyleDropList = 7
+End Enum
+
+Public Enum fmShowListWhen
+    fmShowListWhenNever = 0
+    fmShowListWhenButton = 1
+    fmShowListWhenFocus = 2
+    fmShowListWhenAlways = 3
+End Enum
+
+Public Enum fmShowDropButtonWhen
+    fmShowDropButtonWhenNever = 0
+    fmShowDropButtonWhenFocus = 1
+    fmShowDropButtonWhenAlways = 2
 End Enum
 
 Public Enum fmMultiSelect
     fmMultiSelectSingle = 0
     fmMultiSelectMulti = 1
     fmMultiSelectExtended = 2
+End Enum
+
+Public Enum fmListStyle
+    fmListStylePlain = 0
+    fmListStyleOption = 1
+End Enum
+
+Public Enum fmEnterFieldBehavior
+    fmEnterFieldBehaviorSelectAll = 0
+    fmEnterFieldBehaviorRecallSelection = 1
+End Enum
+
+Public Enum fmDragBehavior
+    fmDragBehaviorDisabled = 0
+    fmDragBehaviorEnabled = 1
+End Enum
+
+Public Enum fmMatchEntry
+    fmMatchEntryFirstLetter = 0
+    fmMatchEntryComplete = 1
+    fmMatchEntryNone = 2
+End Enum
+
+Public Enum fmDropButtonStyle
+    fmDropButtonStylePlain = 0
+    fmDropButtonStyleArrow = 1
+    fmDropButtonStyleEllipsis = 2
+    fmDropButtonStyleReduce = 3
+End Enum
+
+Public Enum fmStyle
+    fmStyleDropDownCombo = 0
+    fmStyleDropDownList = 2
+End Enum
+
+Public Enum fmTabOrientation
+    fmTabOrientationTop = 0
+    fmTabOrientationBottom = 1
+    fmTabOrientationLeft = 2
+    fmTabOrientationRight = 3
+End Enum
+
+Public Enum fmTabStyle
+    fmTabStyleTabs = 0
+    fmTabStyleButtons = 1
+    fmTabStyleNone = 2
+End Enum
+
+Public Enum fmIMEMode
+    fmIMEModeNoControl = 0
+    fmIMEModeOn = 1
+    fmIMEModeOff = 2
+    fmIMEModeDisable = 3
+    fmIMEModeHiragana = 4
+    fmIMEModeKatakana = 5
+    fmIMEModeKatakanaHalf = 6
+    fmIMEModeAlphaFull = 7
+    fmIMEModeAlpha = 8
+    fmIMEModeHangulFull = 9
+    fmIMEModeHangul = 10
+    fmIMEModeHanziFull = 11
+    fmIMEModeHanzi = 12
+End Enum
+
+Public Enum fmTransitionEffect
+    fmTransitionEffectNone = 0
+    fmTransitionEffectCoverUp = 1
+    fmTransitionEffectCoverRightUp = 2
+    fmTransitionEffectCoverRight = 3
+    fmTransitionEffectCoverRightDown = 4
+    fmTransitionEffectCoverDown = 5
+    fmTransitionEffectCoverLeftDown = 6
+    fmTransitionEffectCoverLeft = 7
+    fmTransitionEffectCoverLeftUp = 8
+    fmTransitionEffectPushUp = 9
+    fmTransitionEffectPushRight = 10
+    fmTransitionEffectPushDown = 11
+    fmTransitionEffectPushLeft = 12
+End Enum
+
+Public Enum fmListBoxStyles
+    _fmListBoxStylesNone = 0
+    _fmListBoxStylesListBox = 1
+    _fmListBoxStylesComboBox = 2
+End Enum
+
+Public Enum fmRepeatDirection
+    _fmRepeatDirectionHorizontal = 0
+    _fmRepeatDirectionVertical = 1
+End Enum
+
+Public Enum fmEnAutoSize
+    _fmEnAutoSizeNone = 0
+    _fmEnAutoSizeHorizontal = 1
+    _fmEnAutoSizeVertical = 2
+    _fmEnAutoSizeBoth = 3
 End Enum
 
 ' Sentinel for the BackColor/ForeColor/BorderColor band meaning "no explicit

@@ -40,6 +40,12 @@ Public Function Buttons() As String
     Buttons = Log & R.FocusName
 End Function
 
+Public Function Constants() As String
+    Dim Scroll As fmScrollAction
+    Scroll = fmScrollActionLineUp
+    Constants = fmTextAlignRight & " " & fmPictureSizeModeZoom & " " & fmEnterFieldBehaviorRecallSelection & " " & Scroll
+End Function
+
 Private Sub CalcFormsHostBuild()
     Set F = New UserForm
     F.Width = 300
@@ -187,6 +193,11 @@ fn a_text_box_with_several_lines_wraps_moves_and_edits_by_line() {
         run("Lines"),
         "lines=3 down2=20 line=2 end=24 up=18 enter=24 behavior=26 click=0 locked=26"
     );
+}
+
+#[test]
+fn the_constants_of_the_forms_library_are_known() {
+    assert_eq!(run("Constants"), "3 3 1 1");
 }
 
 #[test]
