@@ -218,6 +218,7 @@ Public Sub Build()
     mScroll.Core.TabIndex = 9
 
     Set mTabs = mForm.Controls.Add("Forms.TabStrip.1", "ModeTabs")
+    mTabs.Tabs.Clear
     mTabs.Left = 452
     mTabs.Top = 256
     mTabs.Width = 150
@@ -229,6 +230,7 @@ Public Sub Build()
     mTabs.Core.TabIndex = 10
 
     Set mPages = mForm.Controls.Add("Forms.MultiPage.1", "ModePages")
+    mPages.Pages.Clear
     mPages.Left = 452
     mPages.Top = 310
     mPages.Width = 150

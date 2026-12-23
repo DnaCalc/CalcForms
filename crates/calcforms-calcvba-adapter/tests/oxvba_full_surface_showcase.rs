@@ -75,6 +75,16 @@ fn build_session() -> (ProjectRuntimeSession, Arc<SurfaceFactory>) {
             "vba/calcforms/ReturnInteger.cls",
         ),
         module_unit(
+            "ReturnSingle",
+            ModuleKind::Class,
+            "vba/calcforms/ReturnSingle.cls",
+        ),
+        module_unit(
+            "OxScroller",
+            ModuleKind::Class,
+            "vba/calcforms/OxScroller.cls",
+        ),
+        module_unit(
             "ReturnBoolean",
             ModuleKind::Class,
             "vba/calcforms/ReturnBoolean.cls",
@@ -341,7 +351,7 @@ fn showcase_catalog_lists_current_live_surface_and_empty_pending_rows() {
             && accessibility.contains("role=tabstrip;name=ModeTabs;value=One")
             && accessibility.contains("role=multipage;name=ModePages;value=First")
             && accessibility
-                .contains("role=page;name=ModePages.Page0;value=First;enabled=True;visible=True")
+                .contains("role=page;name=First;value=First;enabled=True;visible=True")
             && accessibility.contains(";patterns=selection,value;row_count=3;column_count=1"),
         "showcase should expose representative accessibility rows: {accessibility}"
     );
@@ -456,7 +466,7 @@ fn showcase_catalog_lists_current_live_surface_and_empty_pending_rows() {
     rt.render().expect("render showcase");
     let snap = surface.snapshot().expect("surface snapshot");
     assert_eq!(
-        snap.node_count, 33,
+        snap.node_count, 34,
         "root plus controls, Frame client, ListBox rows, container children and text/selection nodes of TextBox and ComboBox"
     );
     assert!(

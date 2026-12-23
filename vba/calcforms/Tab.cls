@@ -6,9 +6,16 @@ Private mOwner As TabStrip
 Private mIndex As Long
 Private mCaption As String
 Private mName As String
+Private mVisible As Boolean
+Private mEnabled As Boolean
+Private mTag As String
+Private mControlTipText As String
+Private mAccelerator As String
 
 Private Sub Class_Initialize()
     Set mOwner = Nothing
+    mVisible = True
+    mEnabled = True
 End Sub
 
 Public Sub Init(ByVal Owner As TabStrip, ByVal Index As Long, ByVal Caption As String)
@@ -48,4 +55,42 @@ Public Property Get Selected() As Boolean
 End Property
 Public Property Let Selected(ByVal Value As Boolean)
     If Value Then mOwner.Value = mIndex
+End Property
+
+Public Property Get Visible() As Boolean
+    Visible = mVisible
+End Property
+Public Property Let Visible(ByVal Value As Boolean)
+    If mVisible = Value Then Exit Property
+    mVisible = Value
+    mOwner.NotifyTabShown mIndex
+End Property
+
+Public Property Get Enabled() As Boolean
+    Enabled = mEnabled
+End Property
+Public Property Let Enabled(ByVal Value As Boolean)
+    mEnabled = Value
+    mOwner.NotifyTabChanged
+End Property
+
+Public Property Get Tag() As String
+    Tag = mTag
+End Property
+Public Property Let Tag(ByVal Value As String)
+    mTag = Value
+End Property
+
+Public Property Get ControlTipText() As String
+    ControlTipText = mControlTipText
+End Property
+Public Property Let ControlTipText(ByVal Value As String)
+    mControlTipText = Value
+End Property
+
+Public Property Get Accelerator() As String
+    Accelerator = mAccelerator
+End Property
+Public Property Let Accelerator(ByVal Value As String)
+    mAccelerator = Left$(Value, 1)
 End Property

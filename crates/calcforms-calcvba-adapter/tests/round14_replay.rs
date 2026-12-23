@@ -123,60 +123,23 @@ fn check(key: &str, expected: &[(&str, usize)]) {
     assert_eq!(found, expected);
 }
 
-/// Differences kept visible (109 of 414 lines): every line about the UserForm's own Font (the runtime form has none; native
-/// holds its size in whole pixels and its weight at 400 or 700): 93 reads and writes of the form's Font and the form column
-/// of 16 snapshots. Every control line agrees: defaults, ranges, coercions, `Null` written to a Font name or size (13),
-/// the Weight and Bold link, independence, and copy by `Set`.
+/// Differences kept visible (2 of 414 lines): the form's own Font takes the name of the font that Windows finds for an
+/// unknown name, Arial, and the snapshot after it holds that name. Every other line agrees: defaults, ranges, coercions,
+/// `Null` written to a Font name or size (13), the Weight and Bold link, independence, copy by `Set`, and the whole pixels
+/// and two weights of the form's Font.
 #[test]
 fn font_object_matches_native() {
-    check(
-        "font",
-        &[
-            ("get Font.Bold", 11),
-            ("get Font.Charset", 6),
-            ("get Font.Italic", 2),
-            ("get Font.Name", 5),
-            ("get Font.Size", 13),
-            ("get Font.Strikethrough", 2),
-            ("get Font.Underline", 2),
-            ("get Font.Weight", 11),
-            ("let Font.Bold", 2),
-            ("let Font.Charset", 6),
-            ("let Font.Italic", 2),
-            ("let Font.Name", 5),
-            ("let Font.Size", 13),
-            ("let Font.Strikethrough", 2),
-            ("let Font.Underline", 2),
-            ("let Font.Weight", 9),
-            ("snap Font.Bold", 2),
-            ("snap Font.Charset", 2),
-            ("snap Font.Italic", 2),
-            ("snap Font.Name", 2),
-            ("snap Font.Size", 2),
-            ("snap Font.Strikethrough", 2),
-            ("snap Font.Underline", 2),
-            ("snap Font.Weight", 2),
-        ],
-    );
+    check("font", &[("get Font.Name", 1), ("snap Font.Name", 1)]);
 }
 
-/// Differences kept visible (9 of 110 lines): a MultiPage from `Controls.Add` has two pages natively and none here, so
-/// the three page-child lines and the lines that follow them differ; `Controls.Remove` of a name raised 13 in Excel on this
-/// call path and the control stayed, which the runtime does not reproduce, and the snapshots after it differ by that.
-/// Every TabIndex line before those (defaults, the move, the clamp, the negative error, rounding, Frame children) agrees,
-/// as do `Null` written to Tag, ControlTipText, HelpContextID, TabIndex or TabStop (13) and the text "1" written to the
-/// Integer TabIndex (accepted).
+/// Differences kept visible (3 of 110 lines): `Controls.Remove` of a name raised 13 in Excel on this call path and the
+/// control stayed, which the runtime does not reproduce, and the two snapshots after it differ by that. Every other line
+/// agrees (defaults, the move, the clamp, the negative error, rounding, the children of a Frame and of the two pages that a
+/// new MultiPage has), as do `Null` written to Tag, ControlTipText, HelpContextID, TabIndex or TabStop (13) and the text
+/// "1" written to the Integer TabIndex (accepted).
 #[test]
 fn tab_order_and_common_properties_match_native() {
-    check(
-        "tab",
-        &[
-            ("add", 3),
-            ("let TabIndex", 1),
-            ("remove", 1),
-            ("snap TabIndex", 4),
-        ],
-    );
+    check("tab", &[("remove", 1), ("snap TabIndex", 2)]);
 }
 
 /// No differences (0 of 390 lines): twip rounding, negative Left and Top, the 380 for a negative Width or Height, large

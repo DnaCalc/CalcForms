@@ -10,10 +10,13 @@ Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X 
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
+Public Event Scroll(ByVal ActionX As fmScrollAction, ByVal ActionY As fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As ReturnSingle, ByVal ActualDy As ReturnSingle)
+
 ' Representative MSForms-shaped Frame. The Frame is a control and a child owner:
 ' its children keep local Left/Top object-model coordinates, while render/input
 ' use OxControlCore's transient paint offset to place them in the parent form.
 
+Private Const OX_BUTTON_LEFT As Integer = 1
 Private Const CLIENT_LEFT As Single = 1.5
 Private Const CLIENT_RIGHT As Single = 1.5
 Private Const CLIENT_BOTTOM As Single = 1.5
@@ -23,12 +26,8 @@ Private mControls As Controls
 
 ' Kept for code that reads them back; they change nothing yet.
 Private mCycle As Long
-Private mKeepScrollBarsVisible As Long
-Private mScrollBars As Long
-Private mScrollHeight As Single
-Private mScrollWidth As Single
-Private mScrollLeft As Single
-Private mScrollTop As Single
+Private mScroller As OxScroller
+Private mPressOnBar As Boolean
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
@@ -39,12 +38,7 @@ Private Sub Class_Initialize()
     Set mControls = New Controls
     mControls.Bind Me
     mCycle = 0
-    mKeepScrollBarsVisible = 3
-    mScrollBars = 0
-    mScrollHeight = 0
-    mScrollWidth = 0
-    mScrollLeft = 0
-    mScrollTop = 0
+    Set mScroller = New OxScroller
 End Sub
 
 ' --- IOxControl ---
@@ -65,7 +59,7 @@ Private Property Get IOxControl_Children() As Controls
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    mCore.SetChildClipMargins CLIENT_LEFT, ClientTopMargin(), CLIENT_RIGHT, CLIENT_BOTTOM
+    PlaceClient
     ' The frame paint uses its whole site. Only the child group uses the client clip.
     Surface.OpenNodeClipped mCore.NodeId, True, mCore.PaintParentId, mCore.ZOrder, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible, _
@@ -108,6 +102,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
             TextWidth, CaptionHeight, _
             RunId, "left", False, True, False
     End If
+    mScroller.Paint Surface, mCore.PaintLeft + CLIENT_LEFT, mCore.PaintTop + ClientTopMargin()
     Surface.CloseNode
 
     Surface.OpenNodeClipped ClientNodeId(), True, mCore.NodeId, 0, _
@@ -120,11 +115,18 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Surface.CloseNode
     For I = 1 To mControls.Count
         Set Child = mControls.Item(I)
-        Child.Core.SetRenderOffset ClientPaintLeft(), ClientPaintTop()
+        Child.Core.SetRenderOffset ClientPaintLeft() - mScroller.Left, ClientPaintTop() - mScroller.Top
         Child.Core.SetRenderParentId ClientNodeId()
         Child.Render Surface
         Child.Core.ClearDirty
     Next I
+End Sub
+
+' The client area without the scroll bars holds the frame's controls.
+Private Sub PlaceClient()
+    mScroller.Place mCore.Width - CLIENT_LEFT - CLIENT_RIGHT, mCore.Height - ClientTopMargin() - CLIENT_BOTTOM
+    mCore.SetChildClipMargins CLIENT_LEFT + mScroller.LeftMargin, ClientTopMargin(), _
+        CLIENT_RIGHT + mScroller.RightMargin, CLIENT_BOTTOM + mScroller.BottomMargin
 End Sub
 
 Private Function ClientNodeId() As Long
@@ -210,14 +212,28 @@ End Function
 
 ' --- IOxControl reducer input surface ---
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button = OX_BUTTON_LEFT And mScroller.Holds(X - CLIENT_LEFT, Y - ClientTopMargin()) Then
+        mPressOnBar = True
+        If mScroller.AskPress(X - CLIENT_LEFT, Y - ClientTopMargin()) Then DoScroll
+        Exit Sub
+    End If
     RaiseEvent MouseDown(Button, Shift, X, Y)
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressOnBar And Button = OX_BUTTON_LEFT Then
+        mPressOnBar = False
+        mScroller.Release
+        Exit Sub
+    End If
     RaiseEvent MouseUp(Button, Shift, X, Y)
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressOnBar Then
+        If mScroller.AskDrag(X - CLIENT_LEFT, Y - ClientTopMargin()) Then DoScroll
+        Exit Sub
+    End If
     RaiseEvent MouseMove(Button, Shift, X, Y)
 End Sub
 
@@ -360,6 +376,12 @@ End Sub
 
 Private Sub IOxControlContainer_UnregisterControl(ByVal Control As IOxControl)
     UnregisterControl Control
+End Sub
+
+Private Sub IOxControlContainer_ShowControl(ByVal Control As IOxControl)
+    PlaceClient
+    If mScroller.AskView(Control.Core.Left, Control.Core.Top, Control.Core.Width, Control.Core.Height) Then DoScroll
+    mCore.ShowInContainers
 End Sub
 
 Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
@@ -527,54 +549,14 @@ Public Property Let Cycle(ByVal Value As Long)
     mCycle = Value
 End Property
 
-Public Property Get KeepScrollBarsVisible() As Long
-    KeepScrollBarsVisible = mKeepScrollBarsVisible
-End Property
-Public Property Let KeepScrollBarsVisible(ByVal Value As Long)
-    mKeepScrollBarsVisible = Value
-End Property
-
-Public Property Get ScrollBars() As Long
-    ScrollBars = mScrollBars
-End Property
-Public Property Let ScrollBars(ByVal Value As Long)
-    mScrollBars = Value
-End Property
-
-Public Property Get ScrollHeight() As Single
-    ScrollHeight = mScrollHeight
-End Property
-Public Property Let ScrollHeight(ByVal Value As Single)
-    mScrollHeight = Value
-End Property
-
-Public Property Get ScrollWidth() As Single
-    ScrollWidth = mScrollWidth
-End Property
-Public Property Let ScrollWidth(ByVal Value As Single)
-    mScrollWidth = Value
-End Property
-
-Public Property Get ScrollLeft() As Single
-    ScrollLeft = mScrollLeft
-End Property
-Public Property Let ScrollLeft(ByVal Value As Single)
-    mScrollLeft = Value
-End Property
-
-Public Property Get ScrollTop() As Single
-    ScrollTop = mScrollTop
-End Property
-Public Property Let ScrollTop(ByVal Value As Single)
-    mScrollTop = Value
-End Property
-
 Public Property Get InsideWidth() As Single
-    InsideWidth = mCore.Width - 3
+    PlaceClient
+    InsideWidth = mCore.Width - 3 - mScroller.LeftMargin - mScroller.RightMargin
 End Property
 
 Public Property Get InsideHeight() As Single
-    InsideHeight = mCore.Height - 9
+    PlaceClient
+    InsideHeight = mCore.Height - 9 - mScroller.BottomMargin
 End Property
 
 Public Property Get ActiveControl() As Object
@@ -615,3 +597,99 @@ End Property
 Public Property Let PictureTiling(ByVal Value As Boolean)
     mCore.PictureTiling = Value
 End Property
+
+' --- Scrolling ---
+Public Property Get KeepScrollBarsVisible() As fmScrollBars
+    KeepScrollBarsVisible = mScroller.Keep
+End Property
+Public Property Let KeepScrollBarsVisible(ByVal Value As fmScrollBars)
+    mScroller.Keep = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollBars() As fmScrollBars
+    ScrollBars = mScroller.Bars
+End Property
+Public Property Let ScrollBars(ByVal Value As fmScrollBars)
+    mScroller.Bars = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get VerticalScrollBarSide() As fmVerticalScrollBarSide
+    VerticalScrollBarSide = mScroller.Side
+End Property
+Public Property Let VerticalScrollBarSide(ByVal Value As fmVerticalScrollBarSide)
+    mScroller.Side = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollHeight() As Single
+    ScrollHeight = mScroller.ContentHeight
+End Property
+Public Property Let ScrollHeight(ByVal Value As Single)
+    mScroller.ContentHeight = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollWidth() As Single
+    ScrollWidth = mScroller.ContentWidth
+End Property
+Public Property Let ScrollWidth(ByVal Value As Single)
+    mScroller.ContentWidth = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get ScrollLeft() As Single
+    ScrollLeft = mScroller.Left
+End Property
+Public Property Let ScrollLeft(ByVal Value As Single)
+    PlaceClient
+    If mScroller.AskPosition(Value, mScroller.Top, fmScrollActionPropertyChange) Then DoScroll
+End Property
+
+Public Property Get ScrollTop() As Single
+    ScrollTop = mScroller.Top
+End Property
+Public Property Let ScrollTop(ByVal Value As Single)
+    PlaceClient
+    If mScroller.AskPosition(mScroller.Left, Value, fmScrollActionPropertyChange) Then DoScroll
+End Property
+
+Public Sub Scroll(Optional ByVal ActionX As Variant, Optional ByVal ActionY As Variant)
+    If IsMissing(ActionX) Then ActionX = 0
+    If IsMissing(ActionY) Then ActionY = 0
+    PlaceClient
+    If mScroller.AskAction(CLng(ActionX), CLng(ActionY)) Then DoScroll
+End Sub
+
+' Moves by what was asked for, or by what the Scroll event makes of it.
+Private Sub DoScroll()
+    Dim ActualX As ReturnSingle, ActualY As ReturnSingle
+    Set ActualX = New ReturnSingle
+    Set ActualY = New ReturnSingle
+    ActualX.Value = mScroller.RequestX
+    ActualY.Value = mScroller.RequestY
+    If mCore.PassRaisesEvents() Then RaiseEvent Scroll(mScroller.ActionX, mScroller.ActionY, ActualX.Value, ActualY.Value, ActualX, ActualY)
+    mScroller.MoveBy ActualX.Value, ActualY.Value
+    mCore.MarkDirty
+End Sub
+
+Public Property Get CanUndo() As Boolean
+    CanUndo = False
+End Property
+
+Public Property Get CanRedo() As Boolean
+    CanRedo = False
+End Property
+
+Public Property Get CanPaste() As Boolean
+    CanPaste = False
+End Property
+
+Public Function UndoAction() As Boolean
+    UndoAction = False
+End Function
+
+Public Function RedoAction() As Boolean
+    RedoAction = False
+End Function

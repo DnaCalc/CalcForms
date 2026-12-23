@@ -74,11 +74,11 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
 
     Dim I As Long
     For I = 0 To mTabs.Count - 1
-        If I <> mValue Then PaintTab Surface, I
+        If I <> mValue And ShowsTab(I) Then PaintTab Surface, I
     Next I
-    If mValue >= 0 Then PaintTab Surface, mValue
+    If ShowsTab(mValue) Then PaintTab Surface, mValue
 
-    If (mFocused And mCore.FocusShown) And mCore.Enabled Then
+    If (mFocused And mCore.FocusShown) And mCore.Enabled And mStyle <> fmTabStyleNone Then
         Surface.StrokeRect mCore.PaintLeft, mCore.PaintTop, mCore.Width, HeaderBodyTop(), _
             OxThemeFocusAdornerColor(), 255, 1
     End If
@@ -178,9 +178,21 @@ Public Function Diagnostics() As String
         ";capabilities=" & mCore.CapabilityDescriptor
 End Function
 
-Public Sub NotifyTabAdded()
-    If mValue < 0 Then mValue = 0
+Friend Sub NotifyTabAdded(ByVal Added As Tab)
+    If mValue < 0 Then
+        mValue = 0
+    ElseIf Added.Index <= mValue Then
+        mValue = mValue + 1
+    End If
     SyncCaptions
+End Sub
+
+Friend Sub NotifyTabRemoved(ByVal Gone As Tab, ByVal Index As Long)
+    Dim Before As Long
+    Before = mValue
+    If mValue > Index Or mValue >= mTabs.Count Then mValue = mValue - 1
+    SyncCaptions
+    If Index = Before Then RaiseEvent Change
 End Sub
 
 Public Sub NotifyTabChanged()
@@ -209,7 +221,9 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
     If Y >= 0 And Y < HeaderBodyTop() + 1.5 Then
         Dim Index As Long
         Index = TabIndexFromX(X, Y)
-        If Index >= 0 Then SelectFromUser Index
+        If Index >= 0 Then
+            If mTabs.Item(Index).Enabled Then SelectFromUser Index
+        End If
     End If
 End Sub
 
@@ -249,9 +263,9 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
             Case OX_KEY_RIGHT, OX_KEY_DOWN
                 MoveSelection 1
             Case OX_KEY_HOME
-                SelectFromUser 0
+                If Usable(0, 1) >= 0 Then SelectFromUser Usable(0, 1)
             Case OX_KEY_END
-                SelectFromUser mTabs.Count - 1
+                If Usable(mTabs.Count - 1, -1) >= 0 Then SelectFromUser Usable(mTabs.Count - 1, -1)
         End Select
     End If
     IOxControl_OnKeyDown = Post
@@ -381,18 +395,25 @@ Private Function PerformKeyUp(ByVal KeyCode As Integer, ByVal Shift As Integer) 
     PerformKeyUp = MutableKey.Value
 End Function
 
-Private Sub MoveSelection(ByVal Delta As Long)
-    If mTabs.Count = 0 Then Exit Sub
-    Dim NextIndex As Long
-    If mValue < 0 Then
-        NextIndex = 0
-    Else
-        NextIndex = mValue + Delta
-        If NextIndex < 0 Then NextIndex = mTabs.Count - 1
-        If NextIndex >= mTabs.Count Then NextIndex = 0
-    End If
-    SelectFromUser NextIndex
+Private Sub MoveSelection(ByVal Direction As Long)
+    Dim Index As Long
+    Index = Usable(mValue + Direction, Direction)
+    ' Past the last one it goes on with the first, and the other way round.
+    If Index < 0 Then Index = Usable(IIf(Direction > 0, 0, mTabs.Count - 1), Direction)
+    If Index >= 0 Then SelectFromUser Index
 End Sub
+
+' The first tab from Index on, in this direction, that a person can select; -1 when there is none.
+Private Function Usable(ByVal Index As Long, ByVal Direction As Long) As Long
+    Do While Index >= 0 And Index < mTabs.Count
+        If mTabs.Item(Index).Visible And mTabs.Item(Index).Enabled Then
+            Usable = Index
+            Exit Function
+        End If
+        Index = Index + Direction
+    Loop
+    Usable = -1
+End Function
 
 Private Sub SelectFromUser(ByVal NewValue As Long)
     SetValue NewValue, True
@@ -412,8 +433,26 @@ Private Sub SetValue(ByVal NewValue As Long, ByVal FromUser As Boolean)
     RaiseEvent Change
 End Sub
 
+' Whether a tab has a tab to see and to press.
+Private Function ShowsTab(ByVal Index As Long) As Boolean
+    If mStyle = fmTabStyleNone Or Index < 0 Or Index >= mTabs.Count Then Exit Function
+    ShowsTab = mTabs.Item(Index).Visible
+End Function
+
+' Where the selected tab goes away, the next one is selected, or else the one before it.
+Friend Sub NotifyTabShown(ByVal Index As Long)
+    Dim Other As Long
+    If Index = mValue And Not mTabs.Item(Index).Visible Then
+        Other = Usable(Index + 1, 1)
+        If Other < 0 Then Other = Usable(Index - 1, -1)
+        If Other >= 0 Then SetValue Other, False
+    End If
+    SyncCaptions
+End Sub
+
 Private Function HeaderBodyTop() As Single
     Dim H As Single
+    If mStyle = fmTabStyleNone Then Exit Function
     H = mCore.MeasuredHeight
     If H <= 0 Then H = mCore.FontSize + 1.5
     HeaderBodyTop = H + 4.5
@@ -431,7 +470,8 @@ Private Function TabIndexFromX(ByVal X As Single, ByVal Y As Single) As Long
     TabIndexFromX = -1
     If X < 0 Or Y < 0 Then Exit Function
     Dim L As Single, R As Single, I As Long
-    If mValue >= 0 Then
+    If mStyle = fmTabStyleNone Then Exit Function
+    If ShowsTab(mValue) Then
         L = TabLeft(mValue) - 1.5
         R = L + TabWidth(mValue) + 3
         If X >= L And X < R And Y < HeaderBodyTop() + 1.5 Then
@@ -450,6 +490,7 @@ Private Function TabIndexFromX(ByVal X As Single, ByVal Y As Single) As Long
 End Function
 
 Private Function TabWidth(ByVal Index As Long) As Single
+    If Not ShowsTab(Index) Then Exit Function
     TabWidth = mCore.TextPartWidth(Index) + TAB_PADDING
 End Function
 
@@ -474,8 +515,8 @@ Private Sub PaintTab(ByVal Surface As OxSceneBuilder, ByVal Index As Long)
     Dim RunId As String
     RunId = mCore.TextPartRunId(Index)
     If Len(RunId) = 0 Then RunId = "0"
-    OxThemePaintTextRun mCore, Surface, X, TextTop, W, mCore.TextPartHeight(Index), _
-        RunId, "center", False, True, False
+    Surface.DrawText X, TextTop, W, mCore.TextPartHeight(Index), RunId, "center", False, True, _
+        OxThemeResolveText(mCore), 255, False, Not (mCore.Enabled And mTabs.Item(Index).Enabled)
 End Sub
 
 ' --- IControl members common to every control (native, round 14) ---
@@ -627,7 +668,9 @@ Public Property Get Style() As Long
     Style = mStyle
 End Property
 Public Property Let Style(ByVal Value As Long)
+    If Value < 0 Or Value > 2 Then Err.Raise 380, "CalcForms", "Could not set the Style property. Invalid property value."
     mStyle = Value
+    mCore.MarkDirty
 End Property
 
 Public Property Get TabOrientation() As Long

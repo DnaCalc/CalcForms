@@ -278,10 +278,12 @@ Private Sub CalcFormsHostBuild()
     Set Frm = F.Controls.Add("Forms.Frame.1", "Frm"): Place Frm, 210, 6, 190, 100: Frm.Caption = "Group"
     Set FrmLbl = Frm.Controls.Add("Forms.Label.1", "FrmLbl"): Place FrmLbl, 6, 6, 80, 18: FrmLbl.Caption = "in frame"
     Set FrmTxt = Frm.Controls.Add("Forms.TextBox.1", "FrmTxt"): Place FrmTxt, 6, 30, 80, 18
-    Set Mp = F.Controls.Add("Forms.MultiPage.1", "Mp"): Place Mp, 210, 114, 190, 100
+    Set Mp = F.Controls.Add("Forms.MultiPage.1", "Mp")
+    Mp.Pages.Clear: Place Mp, 210, 114, 190, 100
     Mp.Pages.Add "One": Mp.Pages.Add "Two"
     Set PgTxt = Mp.Pages.Item(0).Controls.Add("Forms.TextBox.1", "PgTxt"): Place PgTxt, 6, 6, 80, 18
-    Set Tbs = F.Controls.Add("Forms.TabStrip.1", "Tbs"): Place Tbs, 210, 222, 190, 80
+    Set Tbs = F.Controls.Add("Forms.TabStrip.1", "Tbs")
+    Tbs.Tabs.Clear: Place Tbs, 210, 222, 190, 80
     Tbs.Tabs.Add "A": Tbs.Tabs.Add "B"
 End Sub
 Private Sub CalcFormsHostPerformInitialize()

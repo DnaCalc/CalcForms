@@ -1,0 +1,331 @@
+Option Explicit
+
+' The scroll bars and the scroll position of a UserForm, a Frame or a Page. The owner gives the size
+' of its client area, asks where a press goes and paints; a change of the position goes through the
+' owner's Scroll event, so the scroller only says what is asked for.
+
+' As thick as the system's scroll bar at 96 dpi, 17 pixels.
+Private Const BAR As Single = 12.75
+Private Const LINE_STEP As Single = 12
+Private Const LEAST_THUMB As Single = 8
+
+Private mBars As Long
+Private mKeep As Long
+Private mSide As Long
+Private mContentWidth As Single
+Private mContentHeight As Single
+Private mLeft As Single
+Private mTop As Single
+Private mWidth As Single
+Private mHeight As Single
+
+' The drag of a thumb: 1 along the horizontal bar, 2 along the vertical one, and how far from the
+' thumb's start the press was.
+Private mDrag As Long
+Private mGrip As Single
+
+Private mActionX As Long
+Private mActionY As Long
+Private mRequestX As Single
+Private mRequestY As Single
+
+Private Sub Class_Initialize()
+    mKeep = 3
+End Sub
+
+Public Property Get Bars() As Long
+    Bars = mBars
+End Property
+Public Property Let Bars(ByVal Value As Long)
+    CheckRange Value, 3, "ScrollBars"
+    mBars = Value
+End Property
+
+Public Property Get Keep() As Long
+    Keep = mKeep
+End Property
+Public Property Let Keep(ByVal Value As Long)
+    CheckRange Value, 3, "KeepScrollBarsVisible"
+    mKeep = Value
+End Property
+
+' 1 when the vertical bar stands at the left.
+Public Property Get Side() As Long
+    Side = mSide
+End Property
+Public Property Let Side(ByVal Value As Long)
+    CheckRange Value, 1, "VerticalScrollBarSide"
+    mSide = Value
+End Property
+
+Private Sub CheckRange(ByVal Value As Long, ByVal Last As Long, ByVal Name As String)
+    If Value < 0 Or Value > Last Then Err.Raise 380, "CalcForms", "Could not set the " & Name & " property. Invalid property value."
+End Sub
+
+Public Property Get ContentWidth() As Single
+    ContentWidth = mContentWidth
+End Property
+Public Property Let ContentWidth(ByVal Value As Single)
+    If Value < 0 Then Err.Raise 380, "CalcForms", "Could not set the ScrollWidth property. Invalid property value."
+    mContentWidth = Value
+End Property
+
+Public Property Get ContentHeight() As Single
+    ContentHeight = mContentHeight
+End Property
+Public Property Let ContentHeight(ByVal Value As Single)
+    If Value < 0 Then Err.Raise 380, "CalcForms", "Could not set the ScrollHeight property. Invalid property value."
+    mContentHeight = Value
+End Property
+
+Public Property Get Left() As Single
+    Left = mLeft
+End Property
+
+Public Property Get Top() As Single
+    Top = mTop
+End Property
+
+' The owner's client area, bars included.
+Public Sub Place(ByVal Width As Single, ByVal Height As Single)
+    mWidth = Width
+    mHeight = Height
+End Sub
+
+Public Property Get ShowsHorizontal() As Boolean
+    ShowsHorizontal = (mBars And 1) <> 0 And ((mKeep And 1) <> 0 Or mContentWidth > mWidth)
+End Property
+
+Public Property Get ShowsVertical() As Boolean
+    ShowsVertical = (mBars And 2) <> 0 And ((mKeep And 2) <> 0 Or mContentHeight > mHeight)
+End Property
+
+' What the bars take of the client area on each side.
+Public Property Get LeftMargin() As Single
+    If mSide = 1 And ShowsVertical Then LeftMargin = BAR
+End Property
+
+Public Property Get RightMargin() As Single
+    If mSide = 0 And ShowsVertical Then RightMargin = BAR
+End Property
+
+Public Property Get BottomMargin() As Single
+    If ShowsHorizontal Then BottomMargin = BAR
+End Property
+
+Public Property Get ViewWidth() As Single
+    ViewWidth = mWidth - LeftMargin - RightMargin
+    If ViewWidth < 1 Then ViewWidth = 1
+End Property
+
+Public Property Get ViewHeight() As Single
+    ViewHeight = mHeight - BottomMargin
+    If ViewHeight < 1 Then ViewHeight = 1
+End Property
+
+' --- What is asked for ---
+Public Property Get ActionX() As Long
+    ActionX = mActionX
+End Property
+Public Property Get ActionY() As Long
+    ActionY = mActionY
+End Property
+Public Property Get RequestX() As Single
+    RequestX = mRequestX
+End Property
+Public Property Get RequestY() As Single
+    RequestY = mRequestY
+End Property
+
+' Each of these says whether the position is to change.
+Public Function AskPosition(ByVal NewLeft As Single, ByVal NewTop As Single, ByVal Action As Long) As Boolean
+    mRequestX = Held(NewLeft, mContentWidth - ViewWidth) - mLeft
+    mRequestY = Held(NewTop, mContentHeight - ViewHeight) - mTop
+    mActionX = 0
+    mActionY = 0
+    If mRequestX <> 0 Then mActionX = Action
+    If mRequestY <> 0 Then mActionY = Action
+    AskPosition = (mRequestX <> 0 Or mRequestY <> 0)
+End Function
+
+' The actions of the Scroll method, by the numbers of fmScrollAction.
+Public Function AskAction(ByVal AcrossAction As Long, ByVal DownAction As Long) As Boolean
+    AskAction = AskPosition( _
+        AfterAction(mLeft, AcrossAction, ViewWidth, mContentWidth), _
+        AfterAction(mTop, DownAction, ViewHeight, mContentHeight), 0)
+    mActionX = AcrossAction
+    mActionY = DownAction
+End Function
+
+' So far that the rectangle, in the owner's scrolled coordinates, is in view: its start wins.
+Public Function AskView(ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single) As Boolean
+    AskView = AskPosition(ToSee(mLeft, ViewWidth, X, W), ToSee(mTop, ViewHeight, Y, H), 10)
+End Function
+
+Private Function ToSee(ByVal Position As Single, ByVal View As Single, ByVal Start As Single, ByVal Size As Single) As Single
+    ToSee = Position
+    If Start + Size > ToSee + View Then ToSee = Start + Size - View
+    If Start < ToSee Then ToSee = Start
+End Function
+
+Private Function AfterAction(ByVal Position As Single, ByVal Action As Long, ByVal View As Single, ByVal Content As Single) As Single
+    AfterAction = Position
+    Select Case Action
+        Case 1: AfterAction = Position - LINE_STEP
+        Case 2: AfterAction = Position + LINE_STEP
+        Case 3: AfterAction = Position - View
+        Case 4: AfterAction = Position + View
+        Case 5: AfterAction = 0
+        Case 6: AfterAction = Content
+    End Select
+End Function
+
+Private Function Held(ByVal Value As Single, ByVal Last As Single) As Single
+    If Value > Last Then Value = Last
+    If Value < 0 Then Value = 0
+    Held = Value
+End Function
+
+Public Sub MoveBy(ByVal Across As Single, ByVal Down As Single)
+    mLeft = Held(mLeft + Across, mContentWidth - ViewWidth)
+    mTop = Held(mTop + Down, mContentHeight - ViewHeight)
+End Sub
+
+' --- The mouse, in the client area ---
+Public Function Holds(ByVal X As Single, ByVal Y As Single) As Boolean
+    If X < 0 Or Y < 0 Or X >= mWidth Or Y >= mHeight Then Exit Function
+    Holds = X < LeftMargin Or X >= mWidth - RightMargin Or Y >= mHeight - BottomMargin
+End Function
+
+Public Property Get Dragging() As Boolean
+    Dragging = (mDrag <> 0)
+End Property
+
+' A press on a bar.
+Public Function AskPress(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Action As Long
+    mDrag = 0
+    If ShowsHorizontal And Y >= mHeight - BottomMargin Then
+        If X < LeftMargin Or X >= LeftMargin + ViewWidth Then Exit Function
+        Action = ActionAt(X - LeftMargin, ViewWidth, mLeft, mContentWidth, 1)
+        If Action > 0 Then AskPress = AskAction(Action, 0)
+    ElseIf ShowsVertical Then
+        Action = ActionAt(Y, ViewHeight, mTop, mContentHeight, 2)
+        If Action > 0 Then AskPress = AskAction(0, Action)
+    End If
+End Function
+
+Private Function ActionAt(ByVal At As Single, ByVal Length As Single, ByVal Position As Single, ByVal Content As Single, ByVal Direction As Long) As Long
+    Dim Button As Single, Start As Single, Size As Single
+    ThumbOf Length, Position, Content, Button, Start, Size
+    If At < Button Then
+        ActionAt = 1
+    ElseIf At >= Length - Button Then
+        ActionAt = 2
+    ElseIf Size <= 0 Then
+        ActionAt = 0
+    ElseIf At < Start Then
+        ActionAt = 3
+    ElseIf At >= Start + Size Then
+        ActionAt = 4
+    Else
+        mDrag = Direction
+        mGrip = At - Start
+    End If
+End Function
+
+Public Function AskDrag(ByVal X As Single, ByVal Y As Single) As Boolean
+    If mDrag = 1 Then
+        AskDrag = AskPosition(DraggedTo(X - LeftMargin, ViewWidth, mContentWidth), mTop, 7)
+    ElseIf mDrag = 2 Then
+        AskDrag = AskPosition(mLeft, DraggedTo(Y, ViewHeight, mContentHeight), 7)
+    End If
+End Function
+
+Private Function DraggedTo(ByVal At As Single, ByVal Length As Single, ByVal Content As Single) As Single
+    Dim Button As Single, Start As Single, Size As Single, Free As Single
+    ThumbOf Length, 0, Content, Button, Start, Size
+    Free = Length - Button * 2 - Size
+    If Free > 0 Then DraggedTo = (At - mGrip - Button) / Free * (Content - Length)
+End Function
+
+Public Sub Release()
+    mDrag = 0
+End Sub
+
+' The length of a bar's buttons, and its thumb: as long as the part of the content that is in view.
+' There is no thumb where everything is in view.
+Private Sub ThumbOf(ByVal Length As Single, ByVal Position As Single, ByVal Content As Single, _
+        ByRef Button As Single, ByRef Start As Single, ByRef Size As Single)
+    Dim Track As Single
+    Button = BAR
+    If Button > Length / 2 Then Button = Length / 2
+    Start = Button
+    Size = 0
+    Track = Length - Button * 2
+    If Content <= Length Or Track < LEAST_THUMB Then Exit Sub
+    Size = Track * Length / Content
+    If Size < LEAST_THUMB Then Size = LEAST_THUMB
+    Start = Button + (Track - Size) * Position / (Content - Length)
+End Sub
+
+' --- Painting ---
+Public Sub Paint(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single)
+    If ShowsHorizontal Then
+        PaintBar Surface, X + LeftMargin, Y + mHeight - BAR, ViewWidth, False, mLeft, mContentWidth
+        If ShowsVertical Then
+            Surface.FillRect X + IIf(mSide = 1, 0, mWidth - BAR), Y + mHeight - BAR, BAR, BAR, _
+                OxThemeFaceColor(oxControlScrollBar, False, True), 255
+        End If
+    End If
+    If ShowsVertical Then
+        PaintBar Surface, X + IIf(mSide = 1, 0, mWidth - BAR), Y, ViewHeight, True, mTop, mContentHeight
+    End If
+End Sub
+
+Private Sub PaintBar(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, ByVal Length As Single, _
+        ByVal Vertical As Boolean, ByVal Position As Single, ByVal Content As Single)
+    Dim Button As Single, Start As Single, Size As Single
+    ThumbOf Length, Position, Content, Button, Start, Size
+    If Vertical Then
+        Surface.FillRect X, Y, BAR, Length, &HE8E8E8, 255
+    Else
+        Surface.FillRect X, Y, Length, BAR, &HE8E8E8, 255
+    End If
+    PaintPart Surface, X, Y, 0, Button, Vertical
+    PaintPart Surface, X, Y, Length - Button, Button, Vertical
+    PaintArrow Surface, X, Y, Button / 2, -1, Vertical, Size > 0
+    PaintArrow Surface, X, Y, Length - Button / 2, 1, Vertical, Size > 0
+    If Size > 0 Then PaintPart Surface, X, Y, Start, Size, Vertical
+End Sub
+
+Private Sub PaintPart(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, _
+        ByVal Offset As Single, ByVal Length As Single, ByVal Vertical As Boolean)
+    Dim W As Single, H As Single
+    W = BAR
+    H = BAR
+    If Vertical Then
+        Y = Y + Offset
+        H = Length
+    Else
+        X = X + Offset
+        W = Length
+    End If
+    Surface.FillRect X, Y, W, H, OxThemeFaceColor(oxControlScrollBar, False, True), 255
+    Surface.DrawEdge X, Y, W, H, "raised", OxThemeEdgeLight(), OxThemeEdgeShadow()
+End Sub
+
+Private Sub PaintArrow(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, _
+        ByVal Offset As Single, ByVal Direction As Long, ByVal Vertical As Boolean, ByVal Usable As Boolean)
+    Dim Color As Long
+    Color = OxThemeTextColor(oxControlScrollBar, Usable)
+    If Vertical Then
+        X = X + BAR / 2
+        Y = Y + Offset
+        Surface.Polygon Color, 255, X, Y + 2 * Direction, X - 3, Y - 1.5 * Direction, X + 3, Y - 1.5 * Direction
+    Else
+        X = X + Offset
+        Y = Y + BAR / 2
+        Surface.Polygon Color, 255, X + 2 * Direction, Y, X - 1.5 * Direction, Y - 3, X - 1.5 * Direction, Y + 3
+    End If
+End Sub

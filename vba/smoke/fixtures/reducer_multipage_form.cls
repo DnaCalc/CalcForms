@@ -26,6 +26,7 @@ Public Sub Build()
     mForm.Height = 150
 
     Set mPages = mForm.Controls.Add("Forms.MultiPage.1", "WizardPages")
+    mPages.Pages.Clear
     mPages.Left = 20
     mPages.Top = 20
     mPages.Width = 210

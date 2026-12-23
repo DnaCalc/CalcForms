@@ -30,6 +30,7 @@ Private Sub CalcFormsHostBuild()
     Set C = F.Controls.Add("Forms.TextBox.1", "Before")
     C.Left = 12: C.Top = 6: C.Width = 90: C.Height = 18
     Set MP = F.Controls.Add("Forms.MultiPage.1", "MP")
+    MP.Pages.Clear
     MP.Left = 12: MP.Top = 36: MP.Width = 200: MP.Height = 120
     MP.Pages.Add "Page1"
     MP.Pages.Add "Page2"

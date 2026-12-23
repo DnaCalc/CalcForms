@@ -81,6 +81,16 @@ fn project_manifest() -> SymbolProjectManifest {
                 "vba/calcforms/ReturnInteger.cls",
             ),
             module_unit(
+                "ReturnSingle",
+                ModuleKind::Class,
+                "vba/calcforms/ReturnSingle.cls",
+            ),
+            module_unit(
+                "OxScroller",
+                ModuleKind::Class,
+                "vba/calcforms/OxScroller.cls",
+            ),
+            module_unit(
                 "ReturnBoolean",
                 ModuleKind::Class,
                 "vba/calcforms/ReturnBoolean.cls",

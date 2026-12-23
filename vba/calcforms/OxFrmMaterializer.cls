@@ -136,6 +136,16 @@ Private Sub ParseBegin(ByVal Rest As String)
         Set mCurrent = mForm.Controls.Add(ProgId, ObjectName)
         ' Persisted forms omit default-valued TabIndex=0; runtime Add appends.
         mCurrent.Core.TabIndex = 0
+        ' The .frm text does not hold the pages or tabs.
+        If mCurrent.Core.Kind = oxControlMultiPage Then
+            Dim Book As MultiPage
+            Set Book = mCurrent
+            Book.Pages.Clear
+        ElseIf mCurrent.Core.Kind = oxControlTabStrip Then
+            Dim Strip As TabStrip
+            Set Strip = mCurrent
+            Strip.Tabs.Clear
+        End If
         If mCurrent.Core.Kind = oxControlListBox Then
             Dim Listing As ListBox
             Set Listing = mCurrent

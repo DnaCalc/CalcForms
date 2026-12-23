@@ -101,7 +101,9 @@ impl WorkbookForm {
             .map(|property| format!("{}.{property}", self.name))
             .collect();
         let unread = |picture: &Option<Vec<u8>>| {
-            picture.as_ref().is_some_and(|file| picture_state(file).is_none())
+            picture
+                .as_ref()
+                .is_some_and(|file| picture_state(file).is_none())
         };
         if unread(&self.picture) {
             omitted.push(format!("{}.Picture", self.name));
@@ -335,6 +337,13 @@ impl WorkbookForm {
                 ("ByVal KeyAscii As MSForms.ReturnInteger", "KeyAscii"),
             ),
             ("KeyUp", KEY),
+            (
+                "Scroll",
+                (
+                    "ByVal ActionX As MSForms.fmScrollAction, ByVal ActionY As MSForms.fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As MSForms.ReturnSingle, ByVal ActualDy As MSForms.ReturnSingle",
+                    "ActionX, ActionY, RequestDx, RequestDy, ActualDx, ActualDy",
+                ),
+            ),
         ] {
             if handled(event) {
                 form.push_str(&format!(
@@ -346,7 +355,10 @@ impl WorkbookForm {
             .replace("Private CalcFormsHostForm As MSForms.UserForm", &form)
             .replace(
                 "Private CalcFormsHostReducer As MSForms.OxReducer\n",
-                &format!("Private CalcFormsHostReducer As MSForms.OxReducer\n{}", if self.cells { CELLS } else { "" }),
+                &format!(
+                    "Private CalcFormsHostReducer As MSForms.OxReducer\n{}",
+                    if self.cells { CELLS } else { "" }
+                ),
             )
             .replace("%BUILD%", &build);
         host.push_str(include_str!(
@@ -441,23 +453,33 @@ impl WorkbookForm {
             match control.kind {
                 ControlKind::ListBox => build.push_str(&format!("    {new}.MarkFromDesigner\n")),
                 ControlKind::MultiPage => {
+                    build.push_str(&format!("    {new}.Pages.Clear\n"));
                     for page in &control.pages {
                         members.push_str(&format!("Public {} As MSForms.Page\n", page.name));
                         build.push_str(&format!(
-                            "    Set {page} = {new}.Pages.Add({})\n    {page}.Core.Name = {}\n",
-                            literal(&page.caption),
+                            "    Set {page} = {new}.Pages.Add({}, {})\n",
                             literal(&page.name),
+                            literal(&page.caption),
                             page = page.name,
                         ));
+                        let picture = page.picture.as_deref().and_then(picture_state);
+                        for (property, value) in picture.iter().chain(&page.properties) {
+                            build.push_str(&format!("    {}.{property} = {value}\n", page.name));
+                        }
                     }
                 }
                 ControlKind::TabStrip => {
-                    for tab in &control.pages {
+                    build.push_str(&format!("    {new}.Tabs.Clear\n"));
+                    for (index, tab) in control.pages.iter().enumerate() {
                         build.push_str(&format!(
-                            "    {new}.Tabs.Add({}).Name = {}\n",
-                            literal(&tab.caption),
-                            literal(&tab.name)
+                            "    {new}.Tabs.Add {}, {}\n",
+                            literal(&tab.name),
+                            literal(&tab.caption)
                         ));
+                        for (property, value) in &tab.properties {
+                            build
+                                .push_str(&format!("    {new}.Tabs({index}).{property} = {value}\n"));
+                        }
                     }
                 }
                 _ => {}
@@ -614,8 +636,10 @@ pub fn library_project() -> SymbolProjectManifest {
             // form source provider. W010 still owns narrowing its public API.
             if module.module_kind == calcvba_symbol::manifest::ModuleKind::Class {
                 module.attributes.vb_exposed = true;
-                module.attributes.vb_creatable =
-                    matches!(module.module_name.as_str(), "UserForm" | "OxReducer" | "OxPicture");
+                module.attributes.vb_creatable = matches!(
+                    module.module_name.as_str(),
+                    "UserForm" | "OxReducer" | "OxPicture"
+                );
             }
             module
         })

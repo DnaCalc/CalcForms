@@ -14,6 +14,7 @@ Private mStrikethrough As Boolean
 Private mWeight As Integer
 Private mCharset As Integer
 Private mOwner As OxControlCore
+Private mOfForm As Boolean
 
 Private Sub Class_Initialize()
     Set mOwner = Nothing
@@ -30,6 +31,19 @@ End Sub
 ' Called by the owning control's core when it creates the control's Font.
 Friend Sub Attach(ByVal Owner As OxControlCore)
     Set mOwner = Owner
+End Sub
+
+' A form's own Font holds what a screen font has: whole pixels at 96 dpi, the weights 400 and 700, and
+' no default character set (native, round 14).
+Friend Sub HoldAsForm()
+    mOfForm = True
+End Sub
+
+Private Sub Match()
+    If Not mOfForm Then Exit Sub
+    mSize = CLng(mSize / 0.75) * 0.75
+    If mWeight >= 600 Then mWeight = 700 Else mWeight = 400
+    If mCharset = 1 Then mCharset = 0
 End Sub
 
 ' Bring the object up to date with the core's font state without telling the owner (the core
@@ -53,7 +67,7 @@ Public Property Get Size() As Currency
     Size = mSize
 End Property
 Public Property Let Size(ByVal Value As Currency)
-    If Value < 0 Then Err.Raise 380, "Font", "Could not set the Size property. Invalid property value"
+    If Value < 0 Or (mOfForm And Value = 0) Then Err.Raise 380, "Font", "Could not set the Size property. Invalid property value"
     If mSize = Value Then Exit Property
     mSize = Value
     Changed
@@ -131,5 +145,6 @@ Friend Sub Assign(ByVal Source As Font)
 End Sub
 
 Private Sub Changed()
+    Match
     If Not mOwner Is Nothing Then mOwner.NoteFontChanged Me
 End Sub

@@ -133,13 +133,246 @@ End Sub
 
 Public Property Get InsideWidth() As Single
     CalcFormsHostAlive
-    InsideWidth = CalcFormsHostForm.Width
+    InsideWidth = CalcFormsHostForm.ViewWidth
 End Property
 
 Public Property Get InsideHeight() As Single
     CalcFormsHostAlive
-    InsideHeight = CalcFormsHostForm.Height
+    InsideHeight = CalcFormsHostForm.ViewHeight
 End Property
+
+Public Property Get Enabled() As Boolean
+    CalcFormsHostAlive
+    Enabled = CalcFormsHostForm.Enabled
+End Property
+Public Property Let Enabled(ByVal Value As Boolean)
+    CalcFormsHostAlive
+    CalcFormsHostForm.Enabled = Value
+End Property
+
+Public Property Get ForeColor() As Long
+    CalcFormsHostAlive
+    ForeColor = CalcFormsHostForm.ForeColor
+End Property
+Public Property Let ForeColor(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.ForeColor = Value
+End Property
+
+Public Property Get BorderColor() As Long
+    CalcFormsHostAlive
+    BorderColor = CalcFormsHostForm.BorderColor
+End Property
+Public Property Let BorderColor(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.BorderColor = Value
+End Property
+
+Public Property Get BorderStyle() As Long
+    CalcFormsHostAlive
+    BorderStyle = CalcFormsHostForm.BorderStyle
+End Property
+Public Property Let BorderStyle(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.BorderStyle = Value
+End Property
+
+Public Property Get SpecialEffect() As Long
+    CalcFormsHostAlive
+    SpecialEffect = CalcFormsHostForm.SpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.SpecialEffect = Value
+End Property
+
+Public Property Get MousePointer() As Long
+    CalcFormsHostAlive
+    MousePointer = CalcFormsHostForm.MousePointer
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.MousePointer = Value
+End Property
+
+Public Property Get Cycle() As Long
+    CalcFormsHostAlive
+    Cycle = CalcFormsHostForm.Cycle
+End Property
+Public Property Let Cycle(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.Cycle = Value
+End Property
+
+Public Property Get DrawBuffer() As Long
+    CalcFormsHostAlive
+    DrawBuffer = CalcFormsHostForm.DrawBuffer
+End Property
+Public Property Let DrawBuffer(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.DrawBuffer = Value
+End Property
+
+Public Property Get Zoom() As Integer
+    CalcFormsHostAlive
+    Zoom = CalcFormsHostForm.Zoom
+End Property
+Public Property Let Zoom(ByVal Value As Integer)
+    CalcFormsHostAlive
+    CalcFormsHostForm.Zoom = Value
+End Property
+
+Public Property Get PictureSizeMode() As Long
+    CalcFormsHostAlive
+    PictureSizeMode = CalcFormsHostForm.PictureSizeMode
+End Property
+Public Property Let PictureSizeMode(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.PictureSizeMode = Value
+End Property
+
+Public Property Get PictureAlignment() As Long
+    CalcFormsHostAlive
+    PictureAlignment = CalcFormsHostForm.PictureAlignment
+End Property
+Public Property Let PictureAlignment(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.PictureAlignment = Value
+End Property
+
+Public Property Get PictureTiling() As Boolean
+    CalcFormsHostAlive
+    PictureTiling = CalcFormsHostForm.PictureTiling
+End Property
+Public Property Let PictureTiling(ByVal Value As Boolean)
+    CalcFormsHostAlive
+    CalcFormsHostForm.PictureTiling = Value
+End Property
+
+Public Property Get ScrollBars() As Long
+    CalcFormsHostAlive
+    ScrollBars = CalcFormsHostForm.ScrollBars
+End Property
+Public Property Let ScrollBars(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.ScrollBars = Value
+End Property
+
+Public Property Get KeepScrollBarsVisible() As Long
+    CalcFormsHostAlive
+    KeepScrollBarsVisible = CalcFormsHostForm.KeepScrollBarsVisible
+End Property
+Public Property Let KeepScrollBarsVisible(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.KeepScrollBarsVisible = Value
+End Property
+
+Public Property Get VerticalScrollBarSide() As Long
+    CalcFormsHostAlive
+    VerticalScrollBarSide = CalcFormsHostForm.VerticalScrollBarSide
+End Property
+Public Property Let VerticalScrollBarSide(ByVal Value As Long)
+    CalcFormsHostAlive
+    CalcFormsHostForm.VerticalScrollBarSide = Value
+End Property
+
+Public Property Get ScrollHeight() As Single
+    CalcFormsHostAlive
+    ScrollHeight = CalcFormsHostForm.ScrollHeight
+End Property
+Public Property Let ScrollHeight(ByVal Value As Single)
+    CalcFormsHostAlive
+    CalcFormsHostForm.ScrollHeight = Value
+End Property
+
+Public Property Get ScrollWidth() As Single
+    CalcFormsHostAlive
+    ScrollWidth = CalcFormsHostForm.ScrollWidth
+End Property
+Public Property Let ScrollWidth(ByVal Value As Single)
+    CalcFormsHostAlive
+    CalcFormsHostForm.ScrollWidth = Value
+End Property
+
+Public Property Get ScrollLeft() As Single
+    CalcFormsHostAlive
+    ScrollLeft = CalcFormsHostForm.ScrollLeft
+End Property
+Public Property Let ScrollLeft(ByVal Value As Single)
+    CalcFormsHostAlive
+    CalcFormsHostForm.ScrollLeft = Value
+End Property
+
+Public Property Get ScrollTop() As Single
+    CalcFormsHostAlive
+    ScrollTop = CalcFormsHostForm.ScrollTop
+End Property
+Public Property Let ScrollTop(ByVal Value As Single)
+    CalcFormsHostAlive
+    CalcFormsHostForm.ScrollTop = Value
+End Property
+
+Public Property Get CanUndo() As Boolean
+    CalcFormsHostAlive
+    CanUndo = False
+End Property
+
+Public Property Get CanRedo() As Boolean
+    CalcFormsHostAlive
+    CanRedo = False
+End Property
+
+Public Property Get CanPaste() As Boolean
+    CalcFormsHostAlive
+    CanPaste = False
+End Property
+
+Public Function UndoAction() As Boolean
+    CalcFormsHostAlive
+    UndoAction = False
+End Function
+
+Public Function RedoAction() As Boolean
+    CalcFormsHostAlive
+    RedoAction = False
+End Function
+
+Public Property Get Font() As MSForms.Font
+    CalcFormsHostAlive
+    Set Font = CalcFormsHostForm.Font
+End Property
+Public Property Set Font(ByVal Value As MSForms.Font)
+    CalcFormsHostAlive
+    Set CalcFormsHostForm.Font = Value
+End Property
+
+Public Property Get Picture() As Variant
+    CalcFormsHostAlive
+    Set Picture = CalcFormsHostForm.Picture
+End Property
+Public Property Let Picture(ByVal Value As Variant)
+    CalcFormsHostAlive
+    CalcFormsHostForm.Picture = Value
+End Property
+Public Property Set Picture(ByVal Value As Variant)
+    CalcFormsHostAlive
+    Set CalcFormsHostForm.Picture = Value
+End Property
+
+Public Sub Scroll(Optional ByVal ActionX As Variant, Optional ByVal ActionY As Variant)
+    CalcFormsHostAlive
+    If IsMissing(ActionX) Then ActionX = 0
+    If IsMissing(ActionY) Then ActionY = 0
+    CalcFormsHostForm.Scroll ActionX, ActionY
+End Sub
+
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    CalcFormsHostAlive
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
 
 ' The control with the focus. For one inside a Frame or MultiPage this is the outermost container.
 Public Property Get ActiveControl() As Object

@@ -473,6 +473,16 @@ fn calcforms_modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/ReturnInteger.cls"),
         ),
         unit(
+            "ReturnSingle",
+            Class,
+            include_str!("../../../vba/calcforms/ReturnSingle.cls"),
+        ),
+        unit(
+            "OxScroller",
+            Class,
+            include_str!("../../../vba/calcforms/OxScroller.cls"),
+        ),
+        unit(
             "ReturnBoolean",
             Class,
             include_str!("../../../vba/calcforms/ReturnBoolean.cls"),

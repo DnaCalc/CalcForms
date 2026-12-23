@@ -93,6 +93,16 @@ fn prepare_session_with_surface(
             "vba/calcforms/ReturnInteger.cls",
         ),
         module_unit(
+            "ReturnSingle",
+            ModuleKind::Class,
+            "vba/calcforms/ReturnSingle.cls",
+        ),
+        module_unit(
+            "OxScroller",
+            ModuleKind::Class,
+            "vba/calcforms/OxScroller.cls",
+        ),
+        module_unit(
             "ReturnBoolean",
             ModuleKind::Class,
             "vba/calcforms/ReturnBoolean.cls",
@@ -876,7 +886,10 @@ fn a_right_button_raises_its_mouse_events_and_no_click() {
     let form = build_form(&mut session, "ReducerCmdButtonForm");
 
     let down = dispatch_btn(&mut session, &form, "mousedown", INSIDE.0, INSIDE.1, 2);
-    assert_eq!(down, "enter:Btn1|mousedown:Btn1|repaint", "the focus, and no press");
+    assert_eq!(
+        down, "enter:Btn1|mousedown:Btn1|repaint",
+        "the focus, and no press"
+    );
     assert!(!pressed(&mut session, &form), "a right press arms nothing");
     let up = dispatch_btn(&mut session, &form, "mouseup", INSIDE.0, INSIDE.1, 2);
     assert_eq!(up, "mouseup:Btn1");
@@ -2906,7 +2919,7 @@ fn multipage_pages_own_child_trees_selection_focus_scope_and_events() {
         accessibility.contains("role=multipage;name=WizardPages;value=Beta")
             && accessibility.contains(";selected=True;sel_start=1;sel_length=1;sel_text=Beta;patterns=selection,container,value;row_count=2;column_count=1")
             && accessibility.contains("role=textbox;name=AlphaField;value=alpha;enabled=True;visible=False")
-            && accessibility.contains("role=page;name=WizardPages.Page1;value=Beta;enabled=True;visible=True")
+            && accessibility.contains("role=page;name=Beta;value=Beta;enabled=True;visible=True")
             && accessibility.contains("role=textbox;name=BetaField;value=!beta"),
         "MultiPage accessibility should expose selected page and selected child tree:\n{accessibility}"
     );
