@@ -655,23 +655,11 @@ pub use crate::library::project as library_project;
 
 /// The entry for [`library_project`] among a project's references.
 pub fn library_reference() -> calcvba_symbol::manifest::ProjectReference {
-    calcvba_symbol::manifest::ProjectReference::Project {
-        referenced_project_name: "MSForms".into(),
-    }
+    crate::library::reference("MSForms")
 }
 
 /// [`library_project`] as the project that refers to it needs to see it.
-pub fn library_as_reference(
-    library: &SymbolProjectManifest,
-) -> calcvba_symbol::manifest::ReferencedProjectManifest {
-    calcvba_symbol::manifest::ReferencedProjectManifest {
-        project_name: library.project_name.clone(),
-        project_kind: library.project_kind,
-        modules: library.modules.clone(),
-        conditional_constants: Default::default(),
-        conditional_compilation_target: None,
-    }
-}
+pub use crate::library::as_reference as library_as_reference;
 
 /// The library compiled when this crate was built, for
 /// `calcvba_host::Module::load_project_with_compiled_references`. A project that uses it refers to
@@ -683,9 +671,18 @@ pub fn library_image() -> &'static [u8] {
 /// What a project compiled against [`library_image`] needs to see of the library: its public
 /// declarations, without the code.
 pub fn library_declarations() -> calcvba_symbol::manifest::ReferencedProjectManifest {
-    let mut library = library_project();
-    let mut declarations =
-        include_str!(concat!(env!("OUT_DIR"), "/declarations.txt")).split('\0');
+    without_code(
+        library_project(),
+        include_str!(concat!(env!("OUT_DIR"), "/library.txt")),
+    )
+}
+
+/// `library` with the declarations that the build wrote, one text for each module.
+pub(crate) fn without_code(
+    mut library: SymbolProjectManifest,
+    declarations: &str,
+) -> calcvba_symbol::manifest::ReferencedProjectManifest {
+    let mut declarations = declarations.split('\0');
     for module in &mut library.modules {
         module.source = declarations
             .next()

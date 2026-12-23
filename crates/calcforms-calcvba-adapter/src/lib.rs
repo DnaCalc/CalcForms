@@ -11,6 +11,7 @@
 
 #[cfg_attr(not(feature = "files"), allow(dead_code))]
 mod designer;
+pub mod extra;
 pub mod host_services;
 mod library;
 pub mod office;

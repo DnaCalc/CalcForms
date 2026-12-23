@@ -28,6 +28,7 @@ Public Enum OxControlKind
     oxControlTabStrip = 12
     oxControlMultiPage = 13
     oxControlPage = 14
+    oxControlOther = 15 ' of another library (Controls.AddControl)
 End Enum
 
 ' The constants of the Forms 2.0 library, all as its type library declares them

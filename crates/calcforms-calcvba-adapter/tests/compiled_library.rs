@@ -1,5 +1,6 @@
 //! The library that the build compiled is the one that its sources give.
 
+use calcforms_calcvba_adapter::extra;
 use calcforms_calcvba_adapter::office::{
     library_as_reference, library_declarations, library_image, library_project, library_reference,
 };
@@ -50,4 +51,61 @@ End Sub
     )
     .unwrap();
     assert!(from_sources.to_image().unwrap() == compiled.to_image().unwrap());
+}
+
+#[test]
+fn a_form_takes_a_control_of_the_library_beside_it() {
+    let mut project = library_project();
+    project.project_name = "Dialogs".into();
+    project.modules = vec![manifest::ModuleUnit {
+        module_name: "Dialog".into(),
+        module_kind: manifest::ModuleKind::Class,
+        attributes: manifest::ModuleAttributes::named("Dialog"),
+        source: "Private WithEvents Fill As CalcFormsExtra.ColorPalette
+Private Chosen As Long
+Public Function Build() As MSForms.UserForm
+    Set Build = New MSForms.UserForm
+    Set Fill = New CalcFormsExtra.ColorPalette
+    Fill.Colors = \"Standard\" & vbTab & \"C00000 Dark Red\"
+    Fill.NoColorCaption = \"No Color\"
+    Build.Controls.AddControl Fill, \"Fill\"
+    Fill.Value = exPaletteNoColor
+End Function
+Private Sub Fill_Change()
+    Chosen = Fill.Value
+End Sub
+Public Function Choice() As Long
+    Choice = Chosen
+End Function
+"
+        .into(),
+    }];
+    let mut start = project.modules[0].clone();
+    start.module_name = "Start".into();
+    start.module_kind = manifest::ModuleKind::Procedural;
+    start.attributes = manifest::ModuleAttributes::named("Start");
+    start.source = "Public Function Run() As Long
+    Dim D As Dialog, F As MSForms.UserForm
+    Set D = New Dialog
+    Set F = D.Build()
+    Run = D.Choice * 10 + F.Controls.Count
+End Function
+"
+    .into();
+    project.modules.push(start);
+    project.references = vec![library_reference(), extra::reference()];
+    project.reference_projects = vec![library_declarations(), extra::declarations()];
+    let session = Module::load_project_with_compiled_references(
+        &project,
+        &[library_image(), extra::image()],
+        &CatalogTypeLibResolver,
+        Mode::WindowsFaithful,
+    )
+    .unwrap()
+    .into_session(calcvba_host::Backend::Interpreter)
+    .unwrap();
+    let run = session.procedures().find(|p| p.name == "Run").unwrap();
+    let run = session.bind_procedure(run).unwrap();
+    let value = session.call_bound(&run, &[], u64::MAX).unwrap();
+    assert_eq!(value, calcvba_runtime::Variant::from_i32(-29));
 }

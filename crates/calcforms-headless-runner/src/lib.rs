@@ -646,6 +646,7 @@ fn calcforms_modules(repo_root: &Path) -> Result<Vec<ModuleUnit>, String> {
         ("OxListRows", Class, "vba/calcforms/OxListRows.cls"),
         ("OxPicture", Class, "vba/calcforms/OxPicture.cls"),
         ("IOxCellBound", Class, "vba/calcforms/IOxCellBound.cls"),
+        ("IOxDropDown", Class, "vba/calcforms/IOxDropDown.cls"),
         ("TextBox", Class, "vba/calcforms/TextBox.cls"),
         ("CommandButton", Class, "vba/calcforms/CommandButton.cls"),
         ("CheckBox", Class, "vba/calcforms/CheckBox.cls"),

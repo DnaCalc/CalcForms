@@ -31,27 +31,12 @@ End Sub
 ' Without a name it takes the first free one of its kind, such as Label1. A new MultiPage has two
 ' pages and a new TabStrip two tabs.
 Public Function Add(ByVal ProgId As String, Optional ByVal Name As Variant, Optional ByVal Visible As Variant) As IOxControl
-    Dim Control As IOxControl
+    Dim Control As IOxControl, Book As MultiPage, Strip As TabStrip
     If IsMissing(Name) Then Name = ""
     Set Control = OxCreateControl(ProgId, CStr(Name))
     If Control Is Nothing Then Err.Raise -2147221005, "CalcForms", "Invalid class string"
-    If Len(Name) = 0 Then
-        Name = FreeName(Control.Core.KindName())
-        Control.Core.Name = Name
-    End If
     If Not IsMissing(Visible) Then Control.Core.Visible = CBool(Visible)
-    ' Native FM20 gives an Image no TabIndex, so it takes no slot in the sequence (measured,
-    ' oxforms-jbjp.131): Frame 0, Image -, SpinButton 1, ScrollBar 2, TabStrip 3, MultiPage 4.
-    If Control.Core.Kind <> oxControlImage Then
-        Control.Core.TabIndex = TabSlotCount()
-    End If
-    mOwner.RegisterControl Control
-    mItems.Add Control, Name
-    Control.Core.SetTabPeers Me
-    If Control.Core.Kind = oxControlOptionButton Then
-        Set Control.Core.PeerControls = Me
-    End If
-    Dim Book As MultiPage, Strip As TabStrip
+    AddControl Control, CStr(Name)
     Select Case Control.Core.Kind
         Case oxControlMultiPage
             Set Book = Control
@@ -64,6 +49,26 @@ Public Function Add(ByVal ProgId As String, Optional ByVal Name As Variant, Opti
     End Select
     Set Add = Control
 End Function
+
+' Put a control that exists already on the form. This is how controls of another library get there:
+' MSForms knows them by class string, and this library only knows its own.
+Public Sub AddControl(ByVal Control As IOxControl, Optional ByVal Name As String = "")
+    If Len(Name) = 0 Then
+        Name = FreeName(Control.Core.KindName())
+    End If
+    Control.Core.Name = Name
+    ' Native FM20 gives an Image no TabIndex, so it takes no slot in the sequence (measured,
+    ' oxforms-jbjp.131): Frame 0, Image -, SpinButton 1, ScrollBar 2, TabStrip 3, MultiPage 4.
+    If Control.Core.Kind <> oxControlImage Then
+        Control.Core.TabIndex = TabSlotCount()
+    End If
+    mOwner.RegisterControl Control
+    mItems.Add Control, Name
+    Control.Core.SetTabPeers Me
+    If Control.Core.Kind = oxControlOptionButton Then
+        Set Control.Core.PeerControls = Me
+    End If
+End Sub
 
 Private Function FreeName(ByVal Kind As String) As String
     Dim Number As Long

@@ -116,6 +116,11 @@ fn build_session() -> (ProjectRuntimeSession, Arc<SurfaceFactory>) {
             ModuleKind::Class,
             "vba/calcforms/IOxCellBound.cls",
         ),
+        module_unit(
+            "IOxDropDown",
+            ModuleKind::Class,
+            "vba/calcforms/IOxDropDown.cls",
+        ),
         module_unit("TextBox", ModuleKind::Class, "vba/calcforms/TextBox.cls"),
         module_unit(
             "CommandButton",

@@ -126,7 +126,7 @@ Private mDrawBuffer As Long
 Private mInitialized As Boolean
 
 ' The ComboBox whose list is open. The list lies over all controls of the form.
-Private mOpenList As ComboBox
+Private mOpenList As IOxDropDown
 Private mIsShown As Boolean
 
 Private Sub Class_Initialize()
@@ -349,13 +349,13 @@ Private Sub EmitControls( _
 End Sub
 
 Private Sub PrepareText(ByVal List As Collection)
-    Dim I As Long, Control As IOxControl, Combo As ComboBox
+    Dim I As Long, Control As IOxControl, Drop As IOxDropDown
     For I = 1 To List.Count
         Set Control = List.Item(I)
         If Control.Core.Kind = oxControlTextBox Then Control.Core.DropTextParts
-        If Control.Core.Kind = oxControlComboBox Then
-            Set Combo = Control
-            Combo.PrepareText mHeight
+        If TypeOf Control Is IOxDropDown Then
+            Set Drop = Control
+            Drop.PrepareText mHeight
         End If
     Next I
 End Sub
@@ -778,17 +778,17 @@ Private Sub FollowCellsIn(ByVal List As Controls)
     Next I
 End Sub
 
-Public Property Get OpenList() As ComboBox
+Public Property Get OpenList() As IOxDropDown
     Set OpenList = mOpenList
 End Property
 
-Public Sub NoteList(ByVal Combo As ComboBox)
-    If Combo.DropDownOpen Then
+Public Sub NoteList(ByVal List As IOxDropDown)
+    If List.DropDownOpen Then
         If Not mOpenList Is Nothing Then
-            If Not mOpenList Is Combo Then mOpenList.CloseDropDown
+            If Not mOpenList Is List Then mOpenList.CloseDropDown
         End If
-        Set mOpenList = Combo
-    ElseIf mOpenList Is Combo Then
+        Set mOpenList = List
+    ElseIf mOpenList Is List Then
         Set mOpenList = Nothing
     End If
     mStructureDirty = True

@@ -523,6 +523,11 @@ fn calcforms_modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/IOxCellBound.cls"),
         ),
         unit(
+            "IOxDropDown",
+            Class,
+            include_str!("../../../vba/calcforms/IOxDropDown.cls"),
+        ),
+        unit(
             "TextBox",
             Class,
             include_str!("../../../vba/calcforms/TextBox.cls"),

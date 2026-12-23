@@ -412,10 +412,11 @@ End Sub
 
 ' A press beside an open list closes it.
 Private Sub CloseListUnlessHit(ByVal Hit As IOxControl)
-    Dim Name As String
+    Dim Name As String, Opened As IOxControl
     If mForm.OpenList Is Nothing Then Exit Sub
     If Not Hit Is Nothing Then Name = Hit.Core.Name
-    If mForm.OpenList.Name <> Name Then mForm.OpenList.CloseDropDown
+    Set Opened = mForm.OpenList
+    If Opened.Core.Name <> Name Then mForm.OpenList.CloseDropDown
 End Sub
 
 Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)

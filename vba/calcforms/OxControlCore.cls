@@ -268,6 +268,13 @@ Public Sub Init(ByVal Kind As OxControlKind)
             mValueEditable = True
             mToggleable = True
             mSpecialEffect = fmSpecialEffectSunken
+        Case oxControlOther
+            mFocusable = True
+            mTabStop = True
+            mSupportsClick = True
+            mHasPressedVisual = True
+            mValueEditable = True
+            mSpecialEffect = fmSpecialEffectSunken
         Case oxControlOptionButton
             mFocusable = True
             mTabStop = True
@@ -601,7 +608,7 @@ Public Property Let TakeFocusOnClick(ByVal Value As Boolean)
     mTakeFocusOnClick = Value
 End Property
 
-Friend Property Let TookKey(ByVal Value As Boolean)
+Public Property Let TookKey(ByVal Value As Boolean)
     mTookKey = Value
 End Property
 Friend Function TakeTookKey() As Boolean
@@ -613,6 +620,20 @@ End Function
 Friend Property Get Container() As Object
     Set Container = mHost
 End Property
+
+' A list of the control opened or closed: the form that holds the control draws it from now on.
+Public Sub NoteList(ByVal List As IOxDropDown)
+    Dim Holder As Object, Form As UserForm
+    Set Holder = mHost
+    Do Until Holder Is Nothing
+        If TypeOf Holder Is UserForm Then
+            Set Form = Holder
+            Form.NoteList List
+            Exit Do
+        End If
+        Set Holder = Holder.Core.Container
+    Loop
+End Sub
 
 ' The ZOrder method: before every other control, or behind them.
 Friend Sub SendTo(ByVal Position As Variant)
@@ -669,6 +690,8 @@ Friend Function KindName() As String
             KindName = "OptionButton"
         Case oxControlComboBox
             KindName = "ComboBox"
+        Case oxControlOther
+            KindName = "Control"
         Case Else
             KindName = "Unknown"
     End Select
@@ -721,7 +744,7 @@ End Property
 
 ' The control's Font object (Name, Size, Bold, ...). It mirrors this core's name and size and tells the
 ' core when a write changes either, so FontSize stays the single source the painters read.
-Friend Function FontObject() As Font
+Public Function FontObject() As Font
     If mFont Is Nothing Then
         Set mFont = New Font
         mFont.Attach Me
@@ -775,10 +798,10 @@ Friend Property Let Tag(ByVal Value As String)
     mTag = Value
 End Property
 
-Friend Property Get ControlTipText() As String
+Public Property Get ControlTipText() As String
     ControlTipText = mControlTipText
 End Property
-Friend Property Let ControlTipText(ByVal Value As String)
+Public Property Let ControlTipText(ByVal Value As String)
     mControlTipText = Value
 End Property
 
@@ -808,7 +831,7 @@ Friend Sub SetTabPeers(ByVal Peers As Controls)
 End Sub
 
 ' Left/Top/Width/Height are held in twips (1/20 point) like MSForms: the public setters round to it.
-Friend Function Twips(ByVal Value As Single) As Single
+Public Function Twips(ByVal Value As Single) As Single
     Twips = Int(Value * 20! + 0.5) / 20!
 End Function
 
@@ -950,7 +973,7 @@ End Sub
 ' Controls with separate rows/captions supply independent text fragments. The
 ' form measures all fragments in its existing single batch; layout stays here
 ' in VBA and Rust receives only ordinary text runs.
-Friend Sub SetTextParts(ByVal Parts As Collection)
+Public Sub SetTextParts(ByVal Parts As Collection)
     Set mTextParts = Parts
     Dim Count As Long
     Count = Parts.Count
@@ -996,15 +1019,15 @@ Friend Sub SetMeasuredText(ByVal Index As Long, ByVal Id As String, _
     End If
 End Sub
 
-Friend Function TextPartRunId(ByVal Index As Long) As String
+Public Function TextPartRunId(ByVal Index As Long) As String
     TextPartRunId = mPartRunIds(Index)
 End Function
 
-Friend Function TextPartWidth(ByVal Index As Long) As Single
+Public Function TextPartWidth(ByVal Index As Long) As Single
     TextPartWidth = mPartWidths(Index)
 End Function
 
-Friend Function TextPartHeight(ByVal Index As Long) As Single
+Public Function TextPartHeight(ByVal Index As Long) As Single
     TextPartHeight = mPartHeights(Index)
 End Function
 

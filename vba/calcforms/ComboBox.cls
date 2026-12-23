@@ -1,6 +1,7 @@
 Option Explicit
 Implements IOxControl
 Implements IOxCellBound
+Implements IOxDropDown
 
 ' Representative MSForms-shaped ComboBox. The editable text, list collection,
 ' selected row, and dropdown state live in VBA. The renderer draws the edit field,
@@ -881,7 +882,7 @@ Private Sub SetDropDownOpen(ByVal Value As Boolean, ByVal RaiseDropEvent As Bool
         ShowRow mListIndex
     End If
     mCore.MarkDirty
-    TellForm
+    mCore.NoteList Me
     If RaiseDropEvent Then RaiseEvent DropButtonClick
 End Sub
 
@@ -893,18 +894,28 @@ Private Sub ShowRow(ByVal Row As Long)
     If Row >= mTopRow + mViewRows Then mTopRow = Row - mViewRows + 1
 End Sub
 
-' The form draws the open list and gives it the mouse.
-Private Sub TellForm()
-    Dim Holder As Object, Form As UserForm
-    Set Holder = mCore.Container
-    Do Until Holder Is Nothing
-        If TypeOf Holder Is UserForm Then
-            Set Form = Holder
-            Form.NoteList Me
-            Exit Do
-        End If
-        Set Holder = Holder.Core.Container
-    Loop
+Private Property Get IOxDropDown_DropDownOpen() As Boolean
+    IOxDropDown_DropDownOpen = mDropDownOpen
+End Property
+
+Private Property Get IOxDropDown_ListNodeId() As Long
+    IOxDropDown_ListNodeId = ListNodeId
+End Property
+
+Private Sub IOxDropDown_PrepareText(ByVal FormHeight As Single)
+    PrepareText FormHeight
+End Sub
+
+Private Sub IOxDropDown_PaintList(ByVal Surface As OxSceneBuilder, ByVal FormWidth As Single, ByVal FormHeight As Single)
+    PaintList Surface, FormWidth, FormHeight
+End Sub
+
+Private Function IOxDropDown_ListHolds(ByVal X As Single, ByVal Y As Single) As Boolean
+    IOxDropDown_ListHolds = ListHolds(X, Y)
+End Function
+
+Private Sub IOxDropDown_CloseDropDown()
+    CloseDropDown
 End Sub
 
 Private Sub TellEditorFocus(ByVal Focused As Boolean)

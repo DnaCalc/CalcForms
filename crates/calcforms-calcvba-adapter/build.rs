@@ -1,32 +1,39 @@
-//! Compiles the VBA library, so that a program that shows forms does not do it again at every start.
+//! Compiles the VBA libraries, so that a program that shows forms does not do it again at every start.
 
 #[path = "src/library.rs"]
 mod library;
 
 use calcvba_host::{portability::Mode, Module};
+use calcvba_symbol::manifest::SymbolProjectManifest;
 use std::{env, fs, path::Path};
 
 fn main() {
     println!("cargo:rerun-if-changed=../../vba/calcforms");
+    println!("cargo:rerun-if-changed=../../vba/extra");
     println!("cargo:rerun-if-changed=src/library.rs");
     println!("cargo:rerun-if-changed=build.rs");
-    let project = library::project();
+    compile("library", &library::project());
+    compile("extra", &library::extra_project());
+}
+
+/// Writes `<name>.oxi`, the compiled project, and `<name>.txt`, its declarations.
+fn compile(name: &str, project: &SymbolProjectManifest) {
     let image = Module::load_project_with_portability(
-        &project,
+        project,
         &calcvba_symbol::CatalogTypeLibResolver,
         Mode::WindowsFaithful,
     )
     .and_then(|module| module.to_image())
-    .unwrap_or_else(|error| panic!("the CalcForms library does not compile: {error}"));
+    .unwrap_or_else(|error| panic!("{} does not compile: {error}", project.project_name));
     let out = env::var_os("OUT_DIR").expect("cargo sets OUT_DIR");
     let out = Path::new(&out);
-    fs::write(out.join("library.oxi"), image).expect("write the compiled library");
+    fs::write(out.join(format!("{name}.oxi")), image).expect("write the compiled library");
     let declarations: Vec<String> = project
         .modules
         .iter()
         .map(|module| declarations(&module.source))
         .collect();
-    fs::write(out.join("declarations.txt"), declarations.join("\0"))
+    fs::write(out.join(format!("{name}.txt")), declarations.join("\0"))
         .expect("write the library's declarations");
 }
 

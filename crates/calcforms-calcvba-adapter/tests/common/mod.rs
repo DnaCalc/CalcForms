@@ -20,9 +20,20 @@ use calcvba_symbol::manifest::{
 /// Compile `source` as a predeclared class named `name` on top of the CalcForms library, build
 /// and render it, and return the runtime with the class as its form.
 pub fn runtime_for(source: String, name: &str) -> OxRuntime {
+    runtime_with(vec![], source, name, Arc::new(StubShaper)).0
+}
+
+/// [`runtime_for`] with more modules, texts measured by `shaper`, and the surface it draws on.
+pub fn runtime_with(
+    more: Vec<ModuleUnit>,
+    source: String,
+    name: &str,
+    shaper: calcforms_calcvba_adapter::surface::SharedShaper,
+) -> (OxRuntime, Arc<SurfaceFactory>) {
     // The recorded sources name the option button class as it was before it took its MSForms name.
     let source = source.replace("OptionButtonControl", "OptionButton");
     let mut modules = library_modules();
+    modules.extend(more);
     let mut attributes = ModuleAttributes::named(name);
     attributes.vb_predeclared_id = true;
     modules.push(ModuleUnit {
@@ -45,8 +56,8 @@ pub fn runtime_for(source: String, name: &str) -> OxRuntime {
         calcvba_bind::bind_program(&manifest, &calcvba_symbol::CatalogTypeLibResolver).unwrap();
     let bundle = calcvba_oxir::elaborate::elaborate(&program).unwrap();
     let projection = Arc::new(PortableComProjection::new());
-    let surface = Arc::new(SurfaceFactory::with_shaper(Arc::new(StubShaper)));
-    register_surface(&projection, surface);
+    let surface = Arc::new(SurfaceFactory::with_shaper(shaper));
+    register_surface(&projection, surface.clone());
     let profile = HostProfileProvider::new()
         .with_portable_com_projection(projection)
         .with_host_policy(HostPolicy::native());
@@ -59,7 +70,7 @@ pub fn runtime_for(source: String, name: &str) -> OxRuntime {
         .with_member_prefix("CalcFormsHost");
     runtime.perform("PerformInitialize").unwrap();
     runtime.render().unwrap();
-    runtime
+    (runtime, surface)
 }
 
 /// Call a method of the form class and return its String result.

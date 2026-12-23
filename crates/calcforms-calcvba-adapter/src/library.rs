@@ -2,7 +2,8 @@
 //! this file too, to compile the library.
 
 use calcvba_symbol::manifest::{
-    ModuleAttributes, ModuleKind, ModuleUnit, ProjectKind, SymbolProjectManifest,
+    ModuleAttributes, ModuleKind, ModuleUnit, ProjectKind, ProjectReference,
+    ReferencedProjectManifest, SymbolProjectManifest,
 };
 
 pub(crate) fn modules() -> Vec<ModuleUnit> {
@@ -27,6 +28,11 @@ pub(crate) fn modules() -> Vec<ModuleUnit> {
             "IOxControlContainer",
             Class,
             include_str!("../../../vba/calcforms/IOxControlContainer.cls"),
+        ),
+        (
+            "IOxDropDown",
+            Class,
+            include_str!("../../../vba/calcforms/IOxDropDown.cls"),
         ),
         (
             "OxControlCore",
@@ -251,7 +257,12 @@ pub fn project() -> SymbolProjectManifest {
                 module.attributes.vb_exposed = true;
                 module.attributes.vb_creatable = matches!(
                     module.module_name.as_str(),
-                    "UserForm" | "OxReducer" | "OxPicture"
+                    "UserForm"
+                        | "OxReducer"
+                        | "OxPicture"
+                        | "OxControlCore"
+                        | "ReturnInteger"
+                        | "ReturnBoolean"
                 );
             }
             module
@@ -266,5 +277,57 @@ pub fn project() -> SymbolProjectManifest {
         conditional_constants: Default::default(),
         conditional_compilation_target: Default::default(),
         codepage: None,
+    }
+}
+
+/// The controls that MSForms doesn't have, as a project that refers to [`project`].
+pub fn extra_project() -> SymbolProjectManifest {
+    let modules = [
+        (
+            "OxPaletteView",
+            include_str!("../../../vba/extra/OxPaletteView.cls"),
+        ),
+        (
+            "ColorPalette",
+            include_str!("../../../vba/extra/ColorPalette.cls"),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, source)| {
+        let mut attributes = ModuleAttributes::named(name);
+        attributes.vb_exposed = true;
+        attributes.vb_creatable = true;
+        ModuleUnit {
+            module_name: name.into(),
+            module_kind: ModuleKind::Class,
+            attributes,
+            source: source.into(),
+        }
+    })
+    .collect();
+    SymbolProjectManifest {
+        project_name: "CalcFormsExtra".into(),
+        modules,
+        references: vec![reference("MSForms")],
+        reference_projects: vec![as_reference(&project())],
+        ..project()
+    }
+}
+
+/// The entry for the library `name` among a project's references.
+pub fn reference(name: &str) -> ProjectReference {
+    ProjectReference::Project {
+        referenced_project_name: name.into(),
+    }
+}
+
+/// `library` as the project that refers to it needs to see it.
+pub fn as_reference(library: &SymbolProjectManifest) -> ReferencedProjectManifest {
+    ReferencedProjectManifest {
+        project_name: library.project_name.clone(),
+        project_kind: library.project_kind,
+        modules: library.modules.clone(),
+        conditional_constants: Default::default(),
+        conditional_compilation_target: None,
     }
 }
