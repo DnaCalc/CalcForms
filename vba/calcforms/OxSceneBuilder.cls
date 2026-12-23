@@ -120,6 +120,15 @@ Public Sub OpenNodeClipped( _
     mOpen = True
 End Sub
 
+' Cuts what the open node draws off at this rectangle.
+Public Sub ClipNode(ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single)
+    mCurHasClip = True
+    mCurClipX = X
+    mCurClipY = Y
+    mCurClipW = W
+    mCurClipH = H
+End Sub
+
 ' Record a child node id in the open node's paint-order children list.
 Public Sub AddChild(ByVal ChildId As Long)
     AppendCsv mCurChildren, JsonNum(ChildId)

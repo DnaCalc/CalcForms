@@ -26,9 +26,6 @@ Private mEditDirty As Boolean
 Private mFocused As Boolean
 
 ' Kept for code that reads them back; they change nothing yet.
-Private mWordWrap As Boolean
-
-' Kept for code that reads them back; they change nothing yet.
 Private mAlignment As Long
 
 Private mTripleState As Boolean
@@ -40,7 +37,6 @@ Private Sub Class_Initialize()
     mValue = False
     mEditDirty = False
     mFocused = False
-    mWordWrap = True
     mAlignment = 1
     mTripleState = False
 End Sub
@@ -629,10 +625,10 @@ End Property
 
 ' --- Kept, without an effect yet ---
 Public Property Get WordWrap() As Boolean
-    WordWrap = mWordWrap
+    WordWrap = mCore.WordWrap
 End Property
 Public Property Let WordWrap(ByVal Value As Boolean)
-    mWordWrap = Value
+    mCore.WordWrap = Value
 End Property
 
 ' --- Kept, without an effect yet ---

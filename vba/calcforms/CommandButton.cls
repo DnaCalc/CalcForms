@@ -32,9 +32,6 @@ Private mDefault As Boolean
 Private mCancel As Boolean
 Private mFocused As Boolean
 
-' Kept for code that reads them back; they change nothing yet.
-Private mWordWrap As Boolean
-
 Private Sub Class_Initialize()
     Set mCore = Nothing
     Set mCore = New OxControlCore
@@ -42,7 +39,6 @@ Private Sub Class_Initialize()
     mDefault = False
     mCancel = False
     mFocused = False
-    mWordWrap = False
 End Sub
 
 ' --- IOxControl ---
@@ -533,10 +529,10 @@ End Property
 
 ' --- Kept, without an effect yet ---
 Public Property Get WordWrap() As Boolean
-    WordWrap = mWordWrap
+    WordWrap = mCore.WordWrap
 End Property
 Public Property Let WordWrap(ByVal Value As Boolean)
-    mWordWrap = Value
+    mCore.WordWrap = Value
 End Property
 
 Public Property Get Picture() As Variant

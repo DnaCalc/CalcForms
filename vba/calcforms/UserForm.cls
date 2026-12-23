@@ -411,14 +411,15 @@ End Function
 ' measured run (measured size + 4pt/3pt insets per side = +8pt/+6pt total), written WITHOUT
 ' MarkDirty (see SetAutoSizeBounds) so a re-render leaves no phantom dirty. Then it emits its node.
 Private Sub PaintControls(ByVal List As Object, ByVal Builder As OxSceneBuilder)
-    Dim I As Long, Control As IOxControl
+    Dim I As Long, Control As IOxControl, TextWidth As Single, TextHeight As Single
     For I = 1 To List.Count
         Set Control = List.Item(I)
         ' A control inside a container keeps the place that its container gave it.
         If Control.Core.PaintParentId = 0 Then
             If Control.Core.AutoSize And Len(Control.Core.DisplayText) > 0 And Control.Core.Picture Is Nothing Then
-                Control.Core.SetAutoSizeBounds _
-                    Control.Core.MeasuredWidth + 8, Control.Core.MeasuredHeight + 6
+                ' The control grows to its caption, so only the caption's own line breaks start a line.
+                OxCaptionSize Control.Core, 1000000, TextWidth, TextHeight
+                Control.Core.SetAutoSizeBounds TextWidth + 8, TextHeight + 6
             End If
             Control.Core.SetRenderOffset 0, 0
         End If
