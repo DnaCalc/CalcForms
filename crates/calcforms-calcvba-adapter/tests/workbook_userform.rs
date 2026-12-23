@@ -499,3 +499,81 @@ End Sub
         "expected caption with form_down, got {s}"
     );
 }
+
+#[test]
+fn the_forms_own_mouse_and_key_events_reach_its_code() {
+    let mut form = workbook();
+    form.original_source.push_str(
+        r#"
+Private Sub Note(ByVal Text As String)
+    Output.Caption = Output.Caption & " " & Text
+End Sub
+Private Sub UserForm_Click()
+    Note "click"
+End Sub
+Private Sub UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    Note "dblclick"
+End Sub
+Private Sub UserForm_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Note "down"
+End Sub
+Private Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Note "move" & CStr(Button)
+End Sub
+Private Sub UserForm_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Note "up"
+End Sub
+Private Sub UserForm_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    Note "key" & CStr(KeyCode)
+    If KeyCode = 66 Then KeyCode = 0
+End Sub
+Private Sub UserForm_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)
+    Note "press" & CStr(KeyAscii)
+End Sub
+Private Sub UserForm_KeyUp(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    Note "keyup" & CStr(KeyCode)
+End Sub
+"#,
+    );
+    // With no control that takes the focus, the form gets the keys.
+    for control in &mut form.controls {
+        control.enabled = false;
+    }
+    let (mut runtime, _) = form
+        .runtime(Arc::new(StubShaper), HostServices::headless())
+        .expect("workbook runtime");
+    runtime.show_modeless().unwrap();
+    use RuntimeKeyKind::{Down as KeyDown, Up as KeyUp};
+    use RuntimeMouseKind::{Down, Move, Up};
+    let mouse = |kind, x| RuntimeInput::Mouse {
+        kind,
+        x,
+        y: 45,
+        button: 1,
+        shift: 0,
+    };
+    let key = |kind, key_code| RuntimeInput::Key {
+        kind,
+        key_code,
+        shift: 0,
+    };
+    for input in [
+        mouse(Move, 220),
+        mouse(Down, 220),
+        mouse(Move, 221),
+        mouse(Up, 221),
+        key(KeyDown, 65),
+        RuntimeInput::CharacterInput("a".into()),
+        key(KeyUp, 65),
+        key(KeyDown, 66),
+        RuntimeInput::CharacterInput("b".into()),
+        key(KeyUp, 66),
+    ] {
+        runtime.dispatch_event_turn(input).unwrap();
+    }
+    let s = state(&mut runtime);
+    assert!(
+        s.contains(" move1 down move1 up click key65 press97 keyup65 key66 keyup66"),
+        "{s}"
+    );
+}

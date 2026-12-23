@@ -236,9 +236,10 @@ Private Sub ICalcFormsLifecycle_Settle(ByVal TakeInput As Boolean)
     If CalcFormsHostVisible And CalcFormsHostLoaded Then CalcFormsHostRefresh
 End Sub
 
-' The macro that showed the form failed before the form became active: it goes without its events.
+' The macro failed. A form that it was still showing modally, or that had not become active yet, goes
+' without its events.
 Private Sub ICalcFormsLifecycle_EndUnactivated()
-    If CalcFormsHostModal Or CalcFormsHostActive Or Not CalcFormsHostVisible Then Exit Sub
+    If Not CalcFormsHostVisible Or (CalcFormsHostActive And Not CalcFormsHostModal) Then Exit Sub
     CalcFormsHostClosed
     CalcFormsHostLoaded = False
     UserForms.CalcFormsHostDrop Me

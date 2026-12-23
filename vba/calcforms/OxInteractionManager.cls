@@ -37,6 +37,7 @@ Private mForm As UserForm
 ' through a WithEvents variable: error 438.
 Private WithEvents mFormEvents As UserForm
 Private mCaptureName As String    ' control holding the mouse capture ("" = none)
+Private mFormPress As Integer      ' the press began on the form itself: 1, 2 for a second click, else 0
 Private mPressedName As String    ' control whose pressed visual is armed ("" = none)
 Private mFocusName As String      ' the focused control ("" = form / no control focused)
 Private mSwallowNextChar As Boolean ' a swallowed KeyDown suppresses the following character
@@ -101,6 +102,7 @@ Public Sub Init(ByVal Form As UserForm)
     Set mForm = Form
     Set mFormEvents = Form
     mCaptureName = ""
+    mFormPress = 0
     mPressedName = ""
     mFocusName = ""
     mFocusClient = False
@@ -287,7 +289,13 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     Set Hit = HitTest(X, Y)
     If Hit Is Nothing Then
         ResolvePointerTarget Nothing
-        If Second Then mForm.OnDblClick Else mForm.OnMouseDown Button, Shift, CSng(X), CSng(Y)
+        If Second Then
+            mFormPress = 2
+            mForm.OnDblClick
+        Else
+            mFormPress = 1
+            mForm.OnMouseDown Button, Shift, CSng(X), CSng(Y)
+        End If
         Exit Sub
     End If
     ResolvePointerTarget Hit
@@ -334,12 +342,13 @@ Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     Dim Target As IOxControl
     If Len(mCaptureName) > 0 Then
         Set Target = mForm.ControlByName(mCaptureName)
-    Else
+    ElseIf mFormPress = 0 Then
         Set Target = HitTest(X, Y)
     End If
 
     If Target Is Nothing Then
         ResolvePointerTarget Nothing
+        mForm.OnMouseMove Button, Shift, CSng(X), CSng(Y)
         Exit Sub
     End If
 
@@ -351,6 +360,15 @@ End Sub
 
 Private Sub ReduceMouseUp(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
     If Button <> OX_BUTTON_LEFT Then Exit Sub
+
+    If mFormPress > 0 Then
+        Dim First As Boolean
+        First = (mFormPress = 1)
+        mFormPress = 0
+        mForm.OnMouseUp Button, Shift, CSng(X), CSng(Y)
+        If First And HitTest(X, Y) Is Nothing Then mForm.OnClick
+        Exit Sub
+    End If
 
     ' A capture (set on the press) routes the up to the originating control even if the pointer
     ' drifted out; otherwise hit-test where the up landed.
@@ -405,6 +423,8 @@ Public Function DispatchKey(ByVal Kind As String, ByVal KeyCode As Integer, ByVa
                 Set RoutedControl = mForm.ControlByName(mFocusName)
                 RoutedControl.OnKeyUp KeyCode, Shift
                 Emit "keyup:" & mFocusName
+            Else
+                mForm.OnKeyUp KeyCode, Shift
             End If
     End Select
     DispatchKey = EndEffectLog(PreviousEffects)
@@ -413,7 +433,11 @@ End Function
 Private Sub ReduceKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer)
     If Len(mFocusName) = 0 Then
         ' No control focused: a Tab moves focus to the first/last control in tab order.
-        If IsTabNavigation(KeyCode, Shift) Then FocusFirstTab IsShiftPressed(Shift)
+        If IsTabNavigation(KeyCode, Shift) And Len(mFirstTabName) > 0 Then
+            FocusFirstTab IsShiftPressed(Shift)
+        ElseIf mForm.OnKeyDown(KeyCode, Shift) = 0 Then
+            mSwallowNextChar = KeyMayProduceCharacter(KeyCode, Shift)
+        End If
         Exit Sub
     End If
 
@@ -1089,6 +1113,8 @@ Public Function DispatchChar(ByVal Text As String) As String
         RoutedControl.OnCharacterInput Text
         Emit "char:" & mFocusName
         Repaint
+    ElseIf Len(Text) > 0 Then
+        mForm.OnKeyPress Asc(Left$(Text, 1))
     End If
     DispatchChar = EndEffectLog(PreviousEffects)
 End Function

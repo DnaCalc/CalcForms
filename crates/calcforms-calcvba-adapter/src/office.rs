@@ -298,11 +298,50 @@ impl WorkbookForm {
         ));
         self.build_controls(&mut members, &mut build)?;
         build.push_str("    Set CalcFormsHostReducer = New MSForms.OxReducer\n    CalcFormsHostReducer.Init CalcFormsHostForm\n");
+        let handled = |event: &str| {
+            let handler = format!("UserForm_{event}");
+            procedures.lines().any(|line| {
+                line.split_whitespace().any(|word| {
+                    word.split('(')
+                        .next()
+                        .is_some_and(|word| word.eq_ignore_ascii_case(&handler))
+                })
+            })
+        };
+        // The form's own mouse and keyboard events go to the handlers that the form's code has.
+        let mut form = String::from("Private WithEvents CalcFormsHostForm As MSForms.UserForm");
+        const MOUSE: (&str, &str) = (
+            "ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single",
+            "Button, Shift, X, Y",
+        );
+        const KEY: (&str, &str) = (
+            "ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer",
+            "KeyCode, Shift",
+        );
+        for (event, (parameters, arguments)) in [
+            ("Click", ("", "")),
+            (
+                "DblClick",
+                ("ByVal Cancel As MSForms.ReturnBoolean", "Cancel"),
+            ),
+            ("MouseDown", MOUSE),
+            ("MouseMove", MOUSE),
+            ("MouseUp", MOUSE),
+            ("KeyDown", KEY),
+            (
+                "KeyPress",
+                ("ByVal KeyAscii As MSForms.ReturnInteger", "KeyAscii"),
+            ),
+            ("KeyUp", KEY),
+        ] {
+            if handled(event) {
+                form.push_str(&format!(
+                    "\nPrivate Sub CalcFormsHostForm_{event}({parameters})\n    UserForm_{event} {arguments}\nEnd Sub"
+                ));
+            }
+        }
         let mut host = include_str!("../../../vba/calcforms/runtime/WorkbookFormHost.vba")
-            .replace(
-                "Private CalcFormsHostForm As MSForms.UserForm",
-                "Private WithEvents CalcFormsHostForm As MSForms.UserForm\nPrivate Sub CalcFormsHostForm_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)\n%MOUSEDOWN%\nEnd Sub",
-            )
+            .replace("Private CalcFormsHostForm As MSForms.UserForm", &form)
             .replace(
                 "Private CalcFormsHostReducer As MSForms.OxReducer\n",
                 &format!("Private CalcFormsHostReducer As MSForms.OxReducer\n{}", if self.cells { CELLS } else { "" }),
@@ -317,23 +356,13 @@ impl WorkbookForm {
             ("DEACTIVATE", "Deactivate"),
             ("TERMINATE", "Terminate"),
             ("QUERY_CLOSE", "QueryClose"),
-            ("MOUSEDOWN", "MouseDown"),
             ("RESIZE", "Resize"),
         ] {
             let handler = format!("UserForm_{name}");
-            let exists = procedures.lines().any(|line| {
-                line.split_whitespace().any(|word| {
-                    word.split('(')
-                        .next()
-                        .is_some_and(|word| word.eq_ignore_ascii_case(&handler))
-                })
-            });
-            let call = if !exists {
+            let call = if !handled(name) {
                 String::new()
             } else if name == "QueryClose" {
                 format!("    {handler} Cancel, CloseMode")
-            } else if name == "MouseDown" {
-                format!("    {handler} Button, Shift, X, Y")
             } else {
                 format!("    {handler}")
             };

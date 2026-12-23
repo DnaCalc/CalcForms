@@ -2,8 +2,15 @@ Option Explicit
 Implements IOxControlHost
 Implements IOxControlContainer
 
+Public Event Click()
 Public Event DblClick(ByVal Cancel As ReturnBoolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+Public Event MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+' The form gets the keys while no control has the focus.
+Public Event KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
+Public Event KeyPress(ByVal KeyAscii As ReturnInteger)
+Public Event KeyUp(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
 
 ' For OxInteractionManager, which moves the focus and sets Accepted. The form keeps no reference to it.
 Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean)
@@ -11,6 +18,41 @@ Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boole
 ' The host's cells for RowSource and ControlSource. The handler sets Done when it could.
 Public Event ReadCells(ByVal Address As String, ByRef Value As Variant, ByRef Done As Boolean)
 Public Event WriteCells(ByVal Address As String, ByVal Value As Variant, ByRef Done As Boolean)
+
+Friend Sub OnClick()
+    RaiseEvent Click
+End Sub
+
+Friend Sub OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    RaiseEvent MouseMove(Button, Shift, X, Y)
+End Sub
+
+Friend Sub OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    RaiseEvent MouseUp(Button, Shift, X, Y)
+End Sub
+
+' The key as the handler left it: 0 when the handler took it.
+Friend Function OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer) As Integer
+    Dim Key As ReturnInteger
+    Set Key = New ReturnInteger
+    Key.Value = KeyCode
+    RaiseEvent KeyDown(Key, Shift)
+    OnKeyDown = Key.Value
+End Function
+
+Friend Sub OnKeyPress(ByVal KeyAscii As Integer)
+    Dim Key As ReturnInteger
+    Set Key = New ReturnInteger
+    Key.Value = KeyAscii
+    RaiseEvent KeyPress(Key)
+End Sub
+
+Friend Sub OnKeyUp(ByVal KeyCode As Integer, ByVal Shift As Integer)
+    Dim Key As ReturnInteger
+    Set Key = New ReturnInteger
+    Key.Value = KeyCode
+    RaiseEvent KeyUp(Key, Shift)
+End Sub
 
 Friend Sub OnDblClick()
     RaiseEvent DblClick(New ReturnBoolean)
