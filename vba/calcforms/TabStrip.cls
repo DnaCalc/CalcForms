@@ -29,6 +29,13 @@ Private mValue As Long
 Private mFocused As Boolean
 Private mEditDirty As Boolean
 
+' Kept for code that reads them back; they change nothing yet.
+Private mMultiRow As Boolean
+Private mStyle As Long
+Private mTabOrientation As Long
+Private mTabFixedWidth As Single
+Private mTabFixedHeight As Single
+
 Private Sub Class_Initialize()
     Set mCore = Nothing
     Set mTabs = Nothing
@@ -39,6 +46,11 @@ Private Sub Class_Initialize()
     mValue = -1
     mFocused = False
     mEditDirty = False
+    mMultiRow = False
+    mStyle = 0
+    mTabOrientation = 0
+    mTabFixedWidth = 0
+    mTabFixedHeight = 0
 End Sub
 
 Private Property Get IOxControl_Core() As OxControlCore
@@ -523,4 +535,116 @@ Public Property Get ForeColor() As Long
 End Property
 Public Property Let ForeColor(ByVal Value As Long)
     mCore.ForeColor = Value
+End Property
+
+' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
+
+Public Sub ZOrder(Optional ByVal zPosition As Variant)
+    mCore.SendTo zPosition
+End Sub
+
+Public Property Get Parent() As Object
+    Set Parent = mCore.Container
+End Property
+
+Public Property Get Object() As Object
+    Set Object = Me
+End Property
+
+Public Property Get FontName() As String
+    FontName = mCore.FontObject().Name
+End Property
+Public Property Let FontName(ByVal Value As String)
+    mCore.FontObject().Name = Value
+End Property
+
+Public Property Get FontSize() As Currency
+    FontSize = mCore.FontObject().Size
+End Property
+Public Property Let FontSize(ByVal Value As Currency)
+    mCore.FontObject().Size = Value
+End Property
+
+Public Property Get FontBold() As Boolean
+    FontBold = mCore.FontObject().Bold
+End Property
+Public Property Let FontBold(ByVal Value As Boolean)
+    mCore.FontObject().Bold = Value
+End Property
+
+Public Property Get FontItalic() As Boolean
+    FontItalic = mCore.FontObject().Italic
+End Property
+Public Property Let FontItalic(ByVal Value As Boolean)
+    mCore.FontObject().Italic = Value
+End Property
+
+Public Property Get FontUnderline() As Boolean
+    FontUnderline = mCore.FontObject().Underline
+End Property
+Public Property Let FontUnderline(ByVal Value As Boolean)
+    mCore.FontObject().Underline = Value
+End Property
+
+Public Property Get FontStrikethru() As Boolean
+    FontStrikethru = mCore.FontObject().Strikethrough
+End Property
+Public Property Let FontStrikethru(ByVal Value As Boolean)
+    mCore.FontObject().Strikethrough = Value
+End Property
+
+Public Property Get FontWeight() As Integer
+    FontWeight = mCore.FontObject().Weight
+End Property
+Public Property Let FontWeight(ByVal Value As Integer)
+    mCore.FontObject().Weight = Value
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mCore.PointerValue
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mCore.MousePointer = Value
+End Property
+
+' --- Kept, without an effect yet ---
+Public Property Get MultiRow() As Boolean
+    MultiRow = mMultiRow
+End Property
+Public Property Let MultiRow(ByVal Value As Boolean)
+    mMultiRow = Value
+End Property
+
+Public Property Get Style() As Long
+    Style = mStyle
+End Property
+Public Property Let Style(ByVal Value As Long)
+    mStyle = Value
+End Property
+
+Public Property Get TabOrientation() As Long
+    TabOrientation = mTabOrientation
+End Property
+Public Property Let TabOrientation(ByVal Value As Long)
+    mTabOrientation = Value
+End Property
+
+Public Property Get TabFixedWidth() As Single
+    TabFixedWidth = mTabFixedWidth
+End Property
+Public Property Let TabFixedWidth(ByVal Value As Single)
+    mTabFixedWidth = Value
+End Property
+
+Public Property Get TabFixedHeight() As Single
+    TabFixedHeight = mTabFixedHeight
+End Property
+Public Property Let TabFixedHeight(ByVal Value As Single)
+    mTabFixedHeight = Value
 End Property

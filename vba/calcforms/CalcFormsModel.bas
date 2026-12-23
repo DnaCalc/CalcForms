@@ -97,6 +97,15 @@ Private gOxAuditEnabled As Boolean
 Private gOxProfileEnabled As Boolean
 Private gOxProfileSurface As Object
 
+' The last place that a ZOrder method gave in front of, and behind, all other controls.
+Private mFrontZ As Long
+
+Public Function OxNextZOrder(ByVal ToFront As Boolean) As Long
+    mFrontZ = mFrontZ + 1
+    OxNextZOrder = mFrontZ
+    If Not ToFront Then OxNextZOrder = -mFrontZ
+End Function
+
 ' Map a Forms 2.0 control ProgID ("Forms.Label.1") to the internal kind. Unknown -> -1.
 ' Case-insensitive, like real MSForms Controls.Add. The currently implemented intrinsic
 ' subset is Label, TextBox, CommandButton, CheckBox, OptionButton, ListBox, ComboBox,

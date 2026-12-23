@@ -432,8 +432,8 @@ fn representative_frm_materializes_into_live_vba_object_model() {
     );
     let snap = surface.snapshot().expect("surface snapshot");
     assert_eq!(
-        snap.node_count, 18,
-        "root plus fourteen controls, ListBox rows and TextBox text/selection nodes"
+        snap.node_count, 20,
+        "root plus fourteen controls, ListBox rows and text/selection nodes of TextBox and ComboBox"
     );
     let scene = snap.scene.as_ref().expect("resident scene");
     assert!(

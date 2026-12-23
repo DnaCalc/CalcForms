@@ -34,8 +34,8 @@ fn runner_attaches_renders_and_records_trace_rows() {
     runner.render().expect("initial render");
     let snap = runner.snapshot().expect("snapshot");
     assert_eq!(
-        snap.node_count, 31,
-        "root plus controls, Frame client, ListBox rows, container children and TextBox text/selection nodes"
+        snap.node_count, 33,
+        "root plus controls, Frame client, ListBox rows, container children and text/selection nodes of TextBox and ComboBox"
     );
 
     let capabilities = runner

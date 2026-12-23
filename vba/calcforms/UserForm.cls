@@ -103,6 +103,9 @@ Private mZoom As Long
 Private mBackColor As Long
 Private mInitialized As Boolean
 
+' The ComboBox whose list is open. The list lies over all controls of the form.
+Private mOpenList As ComboBox
+
 Private Sub Class_Initialize()
     mZoom = 100
     mBackColor = &H8000000F
@@ -218,6 +221,7 @@ End Sub
 ' but On Error is unproven on CalcVBA and unused elsewhere here, so this stays explicit.)
 Private Sub RecordInvalidated(ByVal Control As IOxControl)
     If Control.HasChildren Then mStructureDirty = True
+    If Not mOpenList Is Nothing Then mStructureDirty = True
 
     Dim I As Long
     Dim Existing As IOxControl
@@ -252,11 +256,13 @@ Public Function BuildScenePatch( _
         Set Control = mControls.Item(I)
         Builder.AddChild Control.Core.NodeId
     Next I
+    If Not mOpenList Is Nothing Then Builder.AddChild mOpenList.ListNodeId
     Builder.FillRect 0, 0, mWidth, mHeight, OxThemeSceneColor(mBackColor), 255
     Builder.CloseNode
 
     ' Measure every caption in ONE batched crossing, then lay out + paint each control.
     EmitControls mControls, Builder, Surface
+    If Not mOpenList Is Nothing Then mOpenList.PaintList Builder, mWidth, mHeight
 
     BuildScenePatch = Builder.ToPatchJson()
     OxProfileMark "vba_after_build_full_patch"
@@ -275,11 +281,40 @@ Private Sub EmitControls( _
     Dim MeasureList As Collection
     Set MeasureList = New Collection
     AddControlsRecursive List, MeasureList
+    PrepareText MeasureList
     MeasureControls MeasureList, Surface
+    Set MeasureList = BoxesOfLines(MeasureList)
+    If MeasureList.Count > 0 Then MeasureControls MeasureList, Surface
     OxProfileMark "vba_after_measure_controls"
     PaintControls List, Builder
     OxProfileMark "vba_after_paint_controls"
 End Sub
+
+Private Sub PrepareText(ByVal List As Collection)
+    Dim I As Long, Control As IOxControl, Combo As ComboBox
+    For I = 1 To List.Count
+        Set Control = List.Item(I)
+        If Control.Core.Kind = oxControlTextBox Then Control.Core.DropTextParts
+        If Control.Core.Kind = oxControlComboBox Then
+            Set Combo = Control
+            Combo.PrepareText mHeight
+        End If
+    Next I
+End Sub
+
+' The MultiLine text boxes: their lines follow from the measure of the whole text, and are then
+' measured themselves.
+Private Function BoxesOfLines(ByVal List As Collection) As Collection
+    Dim I As Long, Control As IOxControl, Box As TextBox
+    Set BoxesOfLines = New Collection
+    For I = 1 To List.Count
+        Set Control = List.Item(I)
+        If Control.Core.Kind = oxControlTextBox Then
+            Set Box = Control
+            If Box.LayOutPieces() Then BoxesOfLines.Add Control
+        End If
+    Next I
+End Function
 
 Private Sub AddControlsRecursive(ByVal Source As Object, ByVal Target As Collection)
     Dim I As Long
@@ -652,4 +687,20 @@ Private Sub FollowCellsIn(ByVal List As Controls)
         Control.Core.FollowCells
         If Control.HasChildren Then FollowCellsIn Control.Children
     Next I
+End Sub
+
+Public Property Get OpenList() As ComboBox
+    Set OpenList = mOpenList
+End Property
+
+Public Sub NoteList(ByVal Combo As ComboBox)
+    If Combo.DropDownOpen Then
+        If Not mOpenList Is Nothing Then
+            If Not mOpenList Is Combo Then mOpenList.CloseDropDown
+        End If
+        Set mOpenList = Combo
+    ElseIf mOpenList Is Combo Then
+        Set mOpenList = Nothing
+    End If
+    mStructureDirty = True
 End Sub

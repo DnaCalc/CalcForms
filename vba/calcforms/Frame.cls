@@ -19,6 +19,15 @@ Private Const CLIENT_BOTTOM As Single = 1.5
 Private mCore As OxControlCore
 Private mControls As Controls
 
+' Kept for code that reads them back; they change nothing yet.
+Private mCycle As Long
+Private mKeepScrollBarsVisible As Long
+Private mScrollBars As Long
+Private mScrollHeight As Single
+Private mScrollWidth As Single
+Private mScrollLeft As Single
+Private mScrollTop As Single
+
 Private Sub Class_Initialize()
     Set mCore = Nothing
     Set mControls = Nothing
@@ -27,6 +36,13 @@ Private Sub Class_Initialize()
     mCore.SetChildClipMargins CLIENT_LEFT, ClientTopMargin(), CLIENT_RIGHT, CLIENT_BOTTOM
     Set mControls = New Controls
     mControls.Bind Me
+    mCycle = 0
+    mKeepScrollBarsVisible = 3
+    mScrollBars = 0
+    mScrollHeight = 0
+    mScrollWidth = 0
+    mScrollLeft = 0
+    mScrollTop = 0
 End Sub
 
 ' --- IOxControl ---
@@ -467,3 +483,96 @@ End Function
 Private Function IOxControlHost_RaisesEvents() As Boolean
     IOxControlHost_RaisesEvents = mCore.PassRaisesEvents()
 End Function
+
+' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
+
+Public Sub ZOrder(Optional ByVal zPosition As Variant)
+    mCore.SendTo zPosition
+End Sub
+
+Public Property Get Parent() As Object
+    Set Parent = mCore.Container
+End Property
+
+Public Property Get Object() As Object
+    Set Object = Me
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mCore.PointerValue
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mCore.MousePointer = Value
+End Property
+
+' --- Kept, without an effect yet ---
+Public Property Get Cycle() As Long
+    Cycle = mCycle
+End Property
+Public Property Let Cycle(ByVal Value As Long)
+    mCycle = Value
+End Property
+
+Public Property Get KeepScrollBarsVisible() As Long
+    KeepScrollBarsVisible = mKeepScrollBarsVisible
+End Property
+Public Property Let KeepScrollBarsVisible(ByVal Value As Long)
+    mKeepScrollBarsVisible = Value
+End Property
+
+Public Property Get ScrollBars() As Long
+    ScrollBars = mScrollBars
+End Property
+Public Property Let ScrollBars(ByVal Value As Long)
+    mScrollBars = Value
+End Property
+
+Public Property Get ScrollHeight() As Single
+    ScrollHeight = mScrollHeight
+End Property
+Public Property Let ScrollHeight(ByVal Value As Single)
+    mScrollHeight = Value
+End Property
+
+Public Property Get ScrollWidth() As Single
+    ScrollWidth = mScrollWidth
+End Property
+Public Property Let ScrollWidth(ByVal Value As Single)
+    mScrollWidth = Value
+End Property
+
+Public Property Get ScrollLeft() As Single
+    ScrollLeft = mScrollLeft
+End Property
+Public Property Let ScrollLeft(ByVal Value As Single)
+    mScrollLeft = Value
+End Property
+
+Public Property Get ScrollTop() As Single
+    ScrollTop = mScrollTop
+End Property
+Public Property Let ScrollTop(ByVal Value As Single)
+    mScrollTop = Value
+End Property
+
+Public Property Get InsideWidth() As Single
+    InsideWidth = mCore.Width - 3
+End Property
+
+Public Property Get InsideHeight() As Single
+    InsideHeight = mCore.Height - 9
+End Property
+
+Public Property Get ActiveControl() As Object
+    If Len(mCore.ActiveChild) > 0 Then Set ActiveControl = Controls.Item(mCore.ActiveChild)
+End Property
+
+Public Sub Repaint()
+    mCore.MarkDirty
+End Sub

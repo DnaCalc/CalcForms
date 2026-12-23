@@ -28,7 +28,12 @@ Private Const OX_KEY_UP As Integer = 38
 Private Const OX_KEY_DOWN As Integer = 40
 Private Const OX_KEY_F4 As Integer = 115
 Private Const OX_SHIFT_ALT As Integer = 4
+Private Const OX_KEY_PAGE_UP As Integer = 33
+Private Const OX_KEY_PAGE_DOWN As Integer = 34
+Private Const OX_KEY_END As Integer = 35
+Private Const OX_KEY_HOME As Integer = 36
 Private Const BUTTON_WIDTH As Single = 14.5
+Private Const LIST_BAR_WIDTH As Single = 9
 
 Private mCore As OxControlCore
 Private mRows As OxListRows
@@ -39,12 +44,46 @@ Private mListIndex As Long
 Private mDropDownOpen As Boolean
 Private mFocused As Boolean
 Private mEditDirty As Boolean
+' The text's caret, selection and editing are a TextBox's. It is on no form and its events reach nobody.
+Private mEditor As TextBox
+Private mStyle As Long ' 0 drop-down combo, 2 drop-down list: the text is always a row
+Private mMatchEntry As Long ' 0 first letter, 1 complete, 2 none
+Private mTyped As String ' the letters that a drop-down list matched so far
+Private mListRows As Long
+Private mListWidth As Single
+Private mEnterFieldBehavior As Long
+' The open list, from the control's own corner, and its rows in view.
+Private mListTop As Single
+Private mListHeight As Single
+Private mRowHeight As Single
+Private mTopRow As Long
+Private mViewRows As Long
+Private mHotRow As Long
+
+' Kept for code that reads them back; they change nothing yet.
+Private mColumnHeads As Boolean
+Private mListStyle As Long
+Private mMatchRequired As Boolean
+Private mIMEMode As Long
+Private mAutoTab As Boolean
+Private mAutoWordSelect As Boolean
+Private mSelectionMargin As Boolean
+Private mDragBehavior As Long
+Private mDropButtonStyle As Long
+Private mShowDropButtonWhen As Long
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
     Set mRows = Nothing
     Set mCore = New OxControlCore
     mCore.Init oxControlComboBox
+    Set mEditor = New TextBox
+    mStyle = 0
+    mMatchEntry = 1
+    mListRows = 8
+    mEnterFieldBehavior = 0
+    mTopRow = 0
+    mHotRow = -1
     Set mRows = New OxListRows
     mColumnCount = 1
     mBoundColumn = 1
@@ -53,6 +92,16 @@ Private Sub Class_Initialize()
     mDropDownOpen = False
     mFocused = False
     mEditDirty = False
+    mColumnHeads = False
+    mListStyle = 0
+    mMatchRequired = False
+    mIMEMode = 0
+    mAutoTab = False
+    mAutoWordSelect = True
+    mSelectionMargin = True
+    mDragBehavior = 0
+    mDropButtonStyle = 1
+    mShowDropButtonWhen = 2
 End Sub
 
 Private Property Get IOxControl_Core() As OxControlCore
@@ -64,7 +113,8 @@ Public Property Get Core() As OxControlCore
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    OxThemePaintComboBox mCore, Surface, mListIndex, (mFocused And mCore.FocusShown), mDropDownOpen, mRows.Count, BUTTON_WIDTH
+    PlaceEditor
+    OxThemePaintComboBox mCore, Surface, mEditor, (mFocused And mCore.FocusShown), BUTTON_WIDTH
 End Sub
 
 Private Property Get IOxControl_HasChildren() As Boolean
@@ -133,6 +183,9 @@ Public Property Let Text(ByVal Value As String)
     Dim Row As Long
     Row = mRows.Find(Value, ShownColumn(), vbTextCompare)
     If Row >= 0 Then Value = mRows.Text(Row, ShownColumn())
+    If mStyle = 2 And Row < 0 And Len(Value) > 0 Then
+        Err.Raise 380, "CalcForms", "Could not set the Text property. Invalid property value."
+    End If
     mListIndex = Row
     If mCore.DisplayText = Value Then Exit Property
     mCore.DisplayText = Value
@@ -284,7 +337,7 @@ Public Sub Clear()
     If Len(mCore.RowSource) > 0 Then Err.Raise -2147467259, "CalcForms", "Unspecified error"
     Dim Changed As Boolean
     Changed = (mListIndex >= 0 Or Len(mCore.DisplayText) > 0)
-    Set mRows = New OxListRows
+    mRows.Clear
     mListIndex = -1
     mCore.DisplayText = ""
     mCore.MarkDirty
@@ -311,19 +364,45 @@ Public Function Diagnostics() As String
 End Function
 
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Dim Editor As IOxControl
+    If mDropDownOpen And ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then
+        PressList X, Y
+        Exit Sub
+    End If
     RaiseEvent MouseDown(Button, Shift, X, Y)
-    If X >= mCore.Width - BUTTON_WIDTH Then
+    If X >= mCore.Width - BUTTON_WIDTH Or mStyle = 2 Then
         ToggleDropDown True
     Else
         CloseDropDown
+        PlaceEditor
+        Set Editor = mEditor
+        Editor.OnMouseDown Button, Shift, X, Y
+        mCore.MarkDirty
     End If
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mDropDownOpen And ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then
+        If RowAt(X, Y) >= 0 Then PickRow RowAt(X, Y)
+        Exit Sub
+    End If
     RaiseEvent MouseUp(Button, Shift, X, Y)
 End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Dim Row As Long, Editor As IOxControl
+    If mDropDownOpen Then
+        If Not ListHolds(X + mCore.PaintLeft, Y + mCore.PaintTop) Then Exit Sub
+        Row = RowAt(X, Y)
+        If Row < 0 Or Row = mHotRow Then Exit Sub
+        mHotRow = Row
+        mCore.MarkDirty
+    ElseIf (Button And 1) <> 0 And mStyle <> 2 And X < mCore.Width - BUTTON_WIDTH Then
+        PlaceEditor
+        Set Editor = mEditor
+        Editor.OnMouseMove Button, Shift, X, Y
+        mCore.MarkDirty
+    End If
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
@@ -333,8 +412,8 @@ Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As 
     IOxControl_OnDblClick = Cancel.Value
 End Function
 
+' Click is a row's: PickRow raises it.
 Private Sub IOxControl_OnClick()
-    RaiseEvent Click
 End Sub
 
 Private Property Get IOxControl_SupportsClick() As Boolean
@@ -360,10 +439,22 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
                 End If
             Case OX_KEY_UP
                 MoveSelection -1
-            Case OX_KEY_ENTER
-                If mDropDownOpen Then SetDropDownOpen False, True
-            Case OX_KEY_ESCAPE
-                If mDropDownOpen Then SetDropDownOpen False, True
+            Case OX_KEY_PAGE_DOWN
+                MoveSelection mListRows
+            Case OX_KEY_PAGE_UP
+                MoveSelection -mListRows
+            Case OX_KEY_ENTER, OX_KEY_ESCAPE
+                If mDropDownOpen Then
+                    SetDropDownOpen False, True
+                    mCore.TookKey = True
+                End If
+            Case Else
+                If mStyle = 2 Then
+                    If Post = OX_KEY_HOME Then MoveSelection -mRows.Count
+                    If Post = OX_KEY_END Then MoveSelection mRows.Count
+                Else
+                    EditKey Post, Shift
+                End If
         End Select
     End If
     IOxControl_OnKeyDown = Post
@@ -378,13 +469,197 @@ Private Sub IOxControl_OnCharacterInput(ByVal Text As String)
     Dim KeyAscii As Integer
     KeyAscii = AscW(Left$(Text, 1))
     KeyAscii = PerformKeyPress(KeyAscii)
-    If KeyAscii = 0 Then Exit Sub
-    ApplyUserText mCore.DisplayText & ChrW$(KeyAscii)
+    If KeyAscii = 0 Or mCore.Locked Then Exit Sub
+    If mStyle = 2 Then
+        MatchRow ChrW$(KeyAscii)
+        Exit Sub
+    End If
+    EnterText ChrW$(KeyAscii)
+    CompleteText
+End Sub
+
+' Typed or pasted text, where the caret is.
+Private Sub EnterText(ByVal Text As String)
+    PlaceEditor
+    mEditor.InsertText Text
+    TakeEdit
+End Sub
+
+Private Sub EditKey(ByVal KeyCode As Integer, ByVal Shift As Integer)
+    Dim Editor As IOxControl, Ignored As Integer
+    PlaceEditor
+    Set Editor = mEditor
+    Ignored = Editor.OnKeyDown(KeyCode, Shift)
+    TakeEdit
+    If mEditor.Core.Dirty Then mCore.MarkDirty
+    mEditor.Core.ClearDirty
+End Sub
+
+Private Sub TakeEdit()
+    If mEditor.Text <> mCore.DisplayText Then ApplyUserText mEditor.Text
+End Sub
+
+' MatchEntry's extended matching: the first row that starts with the text completes it, and the
+' letters that the person did not type are selected.
+Private Sub CompleteText()
+    Dim Row As Long, Typed As Long
+    Typed = Len(mCore.DisplayText)
+    If mMatchEntry <> 1 Or Typed = 0 Or mEditor.SelStart < Typed Then Exit Sub
+    Row = mRows.FindStart(mCore.DisplayText, ShownColumn(), 0)
+    If Row < 0 Then Exit Sub
+    ApplyUserText mRows.Text(Row, ShownColumn())
+    PlaceEditor
+    mEditor.SelStart = Typed
+    mEditor.SelLength = Len(mCore.DisplayText) - Typed
+End Sub
+
+' A letter typed in a drop-down list goes to the row that starts with the letters so far, or with it.
+Private Sub MatchRow(ByVal Letter As String)
+    Dim Row As Long
+    Row = -1
+    If mMatchEntry = 2 Then Exit Sub
+    If mMatchEntry = 1 Then Row = mRows.FindStart(mTyped & Letter, ShownColumn(), 0)
+    If Row >= 0 Then
+        mTyped = mTyped & Letter
+    Else
+        mTyped = Letter
+        Row = mRows.FindStart(Letter, ShownColumn(), mListIndex + 1)
+    End If
+    If Row >= 0 Then SetListIndex Row, True
+End Sub
+
+' The editor has the place, the look and the text of the box.
+Private Sub PlaceEditor()
+    Dim Edit As OxControlCore
+    Set Edit = mEditor.Core
+    Edit.NodeId = mCore.NodeId
+    Edit.Left = mCore.PaintLeft
+    Edit.Top = mCore.PaintTop
+    Edit.Width = mCore.Width - BUTTON_WIDTH
+    Edit.Height = mCore.Height
+    Edit.Enabled = mCore.Enabled
+    Edit.Locked = mCore.Locked
+    Edit.ForeColor = mCore.ForeColor
+    Edit.TextAlign = mCore.TextAlign
+    Edit.FontSize = mCore.FontSize
+    Edit.FocusShown = mCore.FocusShown
+    If mEditor.Text <> mCore.DisplayText Then
+        mEditor.Text = mCore.DisplayText
+        mEditor.SelStart = 0
+        mEditor.SelLength = 0
+        If mFocused Then mEditor.SelLength = Len(mCore.DisplayText)
+    End If
+    If mStyle = 2 Then
+        mEditor.SelStart = 0
+        mEditor.SelLength = Len(mCore.DisplayText)
+    End If
+    Edit.RunId = mCore.RunId
+    Edit.MeasuredWidth = mCore.MeasuredWidth
+    Edit.MeasuredHeight = mCore.MeasuredHeight
+    Edit.CaretStopsMilliPtCsv = mCore.CaretStopsMilliPtCsv
+End Sub
+
+' --- The open list ---
+Public Property Get ListNodeId() As Long
+    ListNodeId = mCore.NodeId * 1000 + 910
+End Property
+
+' The form is about to measure its text: the open list's cells in view come after the box's text.
+Public Sub PrepareText(ByVal FormHeight As Single)
+    Dim Parts As Collection, Row As Long, Column As Long, Above As Single, Below As Single
+    If Not mDropDownOpen Then
+        mCore.DropTextParts
+        Exit Sub
+    End If
+    mRowHeight = mCore.FontSize * 1.25 + 1
+    mViewRows = mRows.Count
+    If mViewRows > mListRows Then mViewRows = mListRows
+    If mViewRows < 1 Then mViewRows = 1
+    Above = mCore.PaintTop
+    Below = FormHeight - Above - mCore.Height
+    mListHeight = mViewRows * mRowHeight + 1.5
+    mListTop = mCore.Height
+    If mListHeight > Below Then
+        If Above > Below Then Below = Above
+        mListTop = 0
+        If mListHeight > Below Then
+            mViewRows = Int((Below - 1.5) / mRowHeight)
+            If mViewRows < 1 Then mViewRows = 1
+            mListHeight = mViewRows * mRowHeight + 1.5
+        End If
+        mListTop = -mListHeight
+        If Above < Below Then mListTop = mCore.Height
+    End If
+    If mTopRow > mRows.Count - mViewRows Then mTopRow = mRows.Count - mViewRows
+    If mTopRow < 0 Then mTopRow = 0
+    Set Parts = New Collection
+    Parts.Add mCore.DisplayText
+    For Row = mTopRow To mTopRow + mViewRows - 1
+        For Column = 0 To mColumnCount - 1
+            Parts.Add mRows.Text(Row, Column)
+        Next Column
+    Next Row
+    mCore.SetTextParts Parts
+End Sub
+
+Public Sub PaintList(ByVal Surface As OxSceneBuilder, ByVal FormWidth As Single, ByVal FormHeight As Single)
+    OxThemePaintDropList mCore, Surface, ListNodeId, mCore.PaintLeft, mCore.PaintTop + mListTop, OpenWidth(), mListHeight, _
+        mTopRow, mViewRows, mRows.Count, mHotRow, mRowHeight, mColumnCount, _
+        mRows.ColumnEdges(mColumnCount, OpenWidth() - BarWidth() - 7), BarWidth()
+End Sub
+
+Private Function OpenWidth() As Single
+    OpenWidth = mListWidth
+    If OpenWidth <= 0 Then OpenWidth = mCore.Width
+End Function
+
+Private Function BarWidth() As Single
+    If mRows.Count > mViewRows Then BarWidth = LIST_BAR_WIDTH
+End Function
+
+' Whether a point of the form lies on the open list.
+Public Function ListHolds(ByVal X As Single, ByVal Y As Single) As Boolean
+    If Not mDropDownOpen Or mListHeight = 0 Then Exit Function
+    X = X - mCore.PaintLeft
+    Y = Y - mCore.PaintTop - mListTop
+    ListHolds = X >= 0 And X < OpenWidth() And Y >= 0 And Y < mListHeight
+End Function
+
+Private Function RowAt(ByVal X As Single, ByVal Y As Single) As Long
+    RowAt = -1
+    If X >= OpenWidth() - BarWidth() Then Exit Function
+    RowAt = mTopRow + Int((Y - mListTop - 0.75) / mRowHeight)
+    If RowAt < mTopRow Then RowAt = mTopRow
+    If RowAt >= mTopRow + mViewRows Then RowAt = mTopRow + mViewRows - 1
+    If RowAt >= mRows.Count Then RowAt = -1
+End Function
+
+' A press on the bar moves the list by its height, up or down from the thumb.
+Private Sub PressList(ByVal X As Single, ByVal Y As Single)
+    If RowAt(X, Y) >= 0 Then
+        mHotRow = RowAt(X, Y)
+    ElseIf BarWidth() > 0 Then
+        If (Y - mListTop) / mListHeight * mRows.Count < mTopRow + mViewRows / 2 Then
+            mTopRow = mTopRow - mViewRows
+        Else
+            mTopRow = mTopRow + mViewRows
+        End If
+    End If
+    mCore.MarkDirty
+End Sub
+
+Private Sub PickRow(ByVal Row As Long)
+    SetDropDownOpen False, True
+    If mCore.Locked Or Row = mListIndex Then Exit Sub
+    SetListIndex Row, True
+    RaiseEvent Click
 End Sub
 
 Private Sub IOxControl_OnEnter()
     If Not mFocused Then
         mFocused = True
+        mTyped = ""
+        TellEditorFocus True
         mCore.MarkDirty
     End If
     RaiseEvent Enter
@@ -396,6 +671,7 @@ Private Function IOxControl_OnExit() As Boolean
         If mDropDownOpen Then SetDropDownOpen False, True
         If mFocused Then
             mFocused = False
+            TellEditorFocus False
             mCore.MarkDirty
         End If
     End If
@@ -432,17 +708,22 @@ End Function
 
 Private Function IOxControl_OnPaste(ByVal Text As String, ByVal Action As Integer, ByVal Shift As Integer) As Boolean
     IOxControl_OnPaste = True
-    If PerformBeforeDropOrPaste(Action, Shift) Then Exit Function
-    ApplyUserText mCore.DisplayText & Text
+    If PerformBeforeDropOrPaste(Action, Shift) Or mStyle = 2 Then Exit Function
+    EnterText Text
 End Function
 
 Private Function IOxControl_OnCopy() As String
-    IOxControl_OnCopy = mCore.DisplayText
+    PlaceEditor
+    IOxControl_OnCopy = mEditor.SelText
 End Function
 
 Private Function IOxControl_OnCut() As String
-    IOxControl_OnCut = mCore.DisplayText
-    ApplyUserText ""
+    Dim Editor As IOxControl
+    PlaceEditor
+    If mStyle = 2 Then Exit Function
+    Set Editor = mEditor
+    IOxControl_OnCut = Editor.OnCut()
+    TakeEdit
 End Function
 
 Private Property Get IOxControl_AccessibilityRole() As String
@@ -540,8 +821,9 @@ Private Sub ApplyUserText(ByVal NewText As String)
 End Sub
 
 Private Sub MoveSelection(ByVal Delta As Long)
-    If mRows.Count = 0 Then Exit Sub
+    If mRows.Count = 0 Or mCore.Locked Then Exit Sub
     Dim NextIndex As Long
+    mTyped = ""
     If mListIndex < 0 Then
         If Delta < 0 Then
             NextIndex = mRows.Count - 1
@@ -565,6 +847,7 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
     If FromUser Then
         mEditDirty = True
     End If
+    ShowRow mListIndex
     RaiseEvent Change
     mCore.MarkDirty
     If Not FromUser And NewIndex >= 0 Then RaiseEvent Click
@@ -577,8 +860,47 @@ End Sub
 Private Sub SetDropDownOpen(ByVal Value As Boolean, ByVal RaiseDropEvent As Boolean)
     If mDropDownOpen = Value Then Exit Sub
     mDropDownOpen = Value
+    mTopRow = 0
+    mListHeight = 0
+    If Value Then
+        mViewRows = mListRows
+        ShowRow mListIndex
+    End If
     mCore.MarkDirty
+    TellForm
     If RaiseDropEvent Then RaiseEvent DropButtonClick
+End Sub
+
+' The row is the marked one of the open list, and in view.
+Private Sub ShowRow(ByVal Row As Long)
+    mHotRow = Row
+    If Row < 0 Then Exit Sub
+    If Row < mTopRow Then mTopRow = Row
+    If Row >= mTopRow + mViewRows Then mTopRow = Row - mViewRows + 1
+End Sub
+
+' The form draws the open list and gives it the mouse.
+Private Sub TellForm()
+    Dim Holder As Object, Form As UserForm
+    Set Holder = mCore.Container
+    Do Until Holder Is Nothing
+        If TypeOf Holder Is UserForm Then
+            Set Form = Holder
+            Form.NoteList Me
+            Exit Do
+        End If
+        Set Holder = Holder.Core.Container
+    Loop
+End Sub
+
+Private Sub TellEditorFocus(ByVal Focused As Boolean)
+    Dim Editor As IOxControl, Ignored As Boolean
+    Set Editor = mEditor
+    If Focused Then
+        Editor.OnEnter
+    Else
+        Ignored = Editor.OnExit()
+    End If
 End Sub
 
 Private Function FindItem(ByVal Value As String) As Long
@@ -700,3 +1022,297 @@ End Function
 Private Sub IOxCellBound_RaiseChange()
     RaiseEvent Change
 End Sub
+
+' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
+
+Public Sub ZOrder(Optional ByVal zPosition As Variant)
+    mCore.SendTo zPosition
+End Sub
+
+Public Property Get Parent() As Object
+    Set Parent = mCore.Container
+End Property
+
+Public Property Get Object() As Object
+    Set Object = Me
+End Property
+
+Public Property Get FontName() As String
+    FontName = mCore.FontObject().Name
+End Property
+Public Property Let FontName(ByVal Value As String)
+    mCore.FontObject().Name = Value
+End Property
+
+Public Property Get FontSize() As Currency
+    FontSize = mCore.FontObject().Size
+End Property
+Public Property Let FontSize(ByVal Value As Currency)
+    mCore.FontObject().Size = Value
+End Property
+
+Public Property Get FontBold() As Boolean
+    FontBold = mCore.FontObject().Bold
+End Property
+Public Property Let FontBold(ByVal Value As Boolean)
+    mCore.FontObject().Bold = Value
+End Property
+
+Public Property Get FontItalic() As Boolean
+    FontItalic = mCore.FontObject().Italic
+End Property
+Public Property Let FontItalic(ByVal Value As Boolean)
+    mCore.FontObject().Italic = Value
+End Property
+
+Public Property Get FontUnderline() As Boolean
+    FontUnderline = mCore.FontObject().Underline
+End Property
+Public Property Let FontUnderline(ByVal Value As Boolean)
+    mCore.FontObject().Underline = Value
+End Property
+
+Public Property Get FontStrikethru() As Boolean
+    FontStrikethru = mCore.FontObject().Strikethrough
+End Property
+Public Property Let FontStrikethru(ByVal Value As Boolean)
+    mCore.FontObject().Strikethrough = Value
+End Property
+
+Public Property Get FontWeight() As Integer
+    FontWeight = mCore.FontObject().Weight
+End Property
+Public Property Let FontWeight(ByVal Value As Integer)
+    mCore.FontObject().Weight = Value
+End Property
+
+Public Property Get AutoSize() As Boolean
+    AutoSize = mCore.AutoSize
+End Property
+Public Property Let AutoSize(ByVal Value As Boolean)
+    mCore.AutoSize = Value
+End Property
+
+Public Property Get BackStyle() As Long
+    BackStyle = mCore.BackStyle
+End Property
+Public Property Let BackStyle(ByVal Value As Long)
+    mCore.BackStyle = Value
+End Property
+
+Public Property Get Locked() As Boolean
+    Locked = mCore.Locked
+End Property
+Public Property Let Locked(ByVal Value As Boolean)
+    mCore.Locked = Value
+End Property
+
+Public Property Get TextAlign() As Long
+    TextAlign = mCore.TextAlign
+End Property
+Public Property Let TextAlign(ByVal Value As Long)
+    mCore.TextAlign = Value
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mCore.PointerValue
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mCore.MousePointer = Value
+End Property
+
+' --- Kept, without an effect yet ---
+Public Property Get ColumnHeads() As Boolean
+    ColumnHeads = mColumnHeads
+End Property
+Public Property Let ColumnHeads(ByVal Value As Boolean)
+    mColumnHeads = Value
+End Property
+
+Public Property Get ListStyle() As Long
+    ListStyle = mListStyle
+End Property
+Public Property Let ListStyle(ByVal Value As Long)
+    mListStyle = Value
+End Property
+
+Public Property Get MatchRequired() As Boolean
+    MatchRequired = mMatchRequired
+End Property
+Public Property Let MatchRequired(ByVal Value As Boolean)
+    mMatchRequired = Value
+End Property
+
+Public Property Get IMEMode() As Long
+    IMEMode = mIMEMode
+End Property
+Public Property Let IMEMode(ByVal Value As Long)
+    mIMEMode = Value
+End Property
+
+Public Property Get AutoTab() As Boolean
+    AutoTab = mAutoTab
+End Property
+Public Property Let AutoTab(ByVal Value As Boolean)
+    mAutoTab = Value
+End Property
+
+Public Property Get AutoWordSelect() As Boolean
+    AutoWordSelect = mAutoWordSelect
+End Property
+Public Property Let AutoWordSelect(ByVal Value As Boolean)
+    mAutoWordSelect = Value
+End Property
+
+Public Property Get SelectionMargin() As Boolean
+    SelectionMargin = mSelectionMargin
+End Property
+Public Property Let SelectionMargin(ByVal Value As Boolean)
+    mSelectionMargin = Value
+End Property
+
+Public Property Get DragBehavior() As Long
+    DragBehavior = mDragBehavior
+End Property
+Public Property Let DragBehavior(ByVal Value As Long)
+    mDragBehavior = Value
+End Property
+
+Public Property Get DropButtonStyle() As Long
+    DropButtonStyle = mDropButtonStyle
+End Property
+Public Property Let DropButtonStyle(ByVal Value As Long)
+    mDropButtonStyle = Value
+End Property
+
+Public Property Get ShowDropButtonWhen() As Long
+    ShowDropButtonWhen = mShowDropButtonWhen
+End Property
+Public Property Let ShowDropButtonWhen(ByVal Value As Long)
+    mShowDropButtonWhen = Value
+End Property
+
+' The Tab key entered the box.
+Public Sub EnteredByTab()
+    If mEnterFieldBehavior <> 0 Then Exit Sub
+    PlaceEditor
+    mEditor.SelStart = 0
+    mEditor.SelLength = Len(mCore.DisplayText)
+    mCore.MarkDirty
+End Sub
+
+Public Property Get Style() As Long
+    Style = mStyle
+End Property
+Public Property Let Style(ByVal Value As Long)
+    mStyle = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get MatchEntry() As Long
+    MatchEntry = mMatchEntry
+End Property
+Public Property Let MatchEntry(ByVal Value As Long)
+    mMatchEntry = Value
+End Property
+
+Public Property Get ListRows() As Long
+    ListRows = mListRows
+End Property
+Public Property Let ListRows(ByVal Value As Long)
+    mListRows = Value
+End Property
+
+Public Property Get ListWidth() As Single
+    ListWidth = mListWidth
+End Property
+Public Property Let ListWidth(ByVal Value As Single)
+    mListWidth = Value
+End Property
+
+Public Property Get ColumnWidths() As String
+    ColumnWidths = mRows.ColumnWidths
+End Property
+Public Property Let ColumnWidths(ByVal Value As String)
+    mRows.ColumnWidths = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get EnterFieldBehavior() As Long
+    EnterFieldBehavior = mEnterFieldBehavior
+End Property
+Public Property Let EnterFieldBehavior(ByVal Value As Long)
+    mEnterFieldBehavior = Value
+End Property
+
+Public Property Get MaxLength() As Long
+    MaxLength = mEditor.MaxLength
+End Property
+Public Property Let MaxLength(ByVal Value As Long)
+    mEditor.MaxLength = Value
+End Property
+
+Public Property Get HideSelection() As Boolean
+    HideSelection = mEditor.HideSelection
+End Property
+Public Property Let HideSelection(ByVal Value As Boolean)
+    mEditor.HideSelection = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get MatchFound() As Boolean
+    MatchFound = (mListIndex >= 0)
+End Property
+
+Public Property Get TextLength() As Long
+    TextLength = Len(mCore.DisplayText)
+End Property
+
+Public Property Get LineCount() As Long
+    LineCount = 1
+End Property
+
+Public Property Get TopIndex() As Long
+    TopIndex = mTopRow
+    If mRows.Count = 0 Then TopIndex = -1
+End Property
+Public Property Let TopIndex(ByVal Value As Long)
+    mTopRow = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get SelStart() As Long
+    PlaceEditor
+    SelStart = mEditor.SelStart
+End Property
+Public Property Let SelStart(ByVal Value As Long)
+    PlaceEditor
+    mEditor.SelStart = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get SelLength() As Long
+    PlaceEditor
+    SelLength = mEditor.SelLength
+End Property
+Public Property Let SelLength(ByVal Value As Long)
+    PlaceEditor
+    mEditor.SelLength = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get SelText() As String
+    PlaceEditor
+    SelText = mEditor.SelText
+End Property
+Public Property Let SelText(ByVal Value As String)
+    PlaceEditor
+    mEditor.SelText = Value
+    Text = mEditor.Text
+End Property

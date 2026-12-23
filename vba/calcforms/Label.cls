@@ -36,7 +36,7 @@ End Property
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     If InStr(1, Caption, vbCr) = 0 And InStr(1, Caption, vbLf) = 0 Then
         If Not mWordWrap Or mCore.MeasuredWidth <= mCore.Width Or mCore.AutoSize Then
-            OxPaintStandardControl mCore, Surface, "left"
+            OxPaintStandardControl mCore, Surface, mCore.AlignName
             Exit Sub
         End If
     End If
@@ -418,4 +418,101 @@ Public Property Get SpecialEffect() As fmSpecialEffect
 End Property
 Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
     mCore.SpecialEffect = Value
+End Property
+
+' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
+
+Public Sub ZOrder(Optional ByVal zPosition As Variant)
+    mCore.SendTo zPosition
+End Sub
+
+Public Property Get Parent() As Object
+    Set Parent = mCore.Container
+End Property
+
+Public Property Get Object() As Object
+    Set Object = Me
+End Property
+
+Public Property Get FontName() As String
+    FontName = mCore.FontObject().Name
+End Property
+Public Property Let FontName(ByVal Value As String)
+    mCore.FontObject().Name = Value
+End Property
+
+Public Property Get FontSize() As Currency
+    FontSize = mCore.FontObject().Size
+End Property
+Public Property Let FontSize(ByVal Value As Currency)
+    mCore.FontObject().Size = Value
+End Property
+
+Public Property Get FontBold() As Boolean
+    FontBold = mCore.FontObject().Bold
+End Property
+Public Property Let FontBold(ByVal Value As Boolean)
+    mCore.FontObject().Bold = Value
+End Property
+
+Public Property Get FontItalic() As Boolean
+    FontItalic = mCore.FontObject().Italic
+End Property
+Public Property Let FontItalic(ByVal Value As Boolean)
+    mCore.FontObject().Italic = Value
+End Property
+
+Public Property Get FontUnderline() As Boolean
+    FontUnderline = mCore.FontObject().Underline
+End Property
+Public Property Let FontUnderline(ByVal Value As Boolean)
+    mCore.FontObject().Underline = Value
+End Property
+
+Public Property Get FontStrikethru() As Boolean
+    FontStrikethru = mCore.FontObject().Strikethrough
+End Property
+Public Property Let FontStrikethru(ByVal Value As Boolean)
+    mCore.FontObject().Strikethrough = Value
+End Property
+
+Public Property Get FontWeight() As Integer
+    FontWeight = mCore.FontObject().Weight
+End Property
+Public Property Let FontWeight(ByVal Value As Integer)
+    mCore.FontObject().Weight = Value
+End Property
+
+Public Property Get AutoSize() As Boolean
+    AutoSize = mCore.AutoSize
+End Property
+Public Property Let AutoSize(ByVal Value As Boolean)
+    mCore.AutoSize = Value
+End Property
+
+Public Property Get BackStyle() As Long
+    BackStyle = mCore.BackStyle
+End Property
+Public Property Let BackStyle(ByVal Value As Long)
+    mCore.BackStyle = Value
+End Property
+
+Public Property Get TextAlign() As Long
+    TextAlign = mCore.TextAlign
+End Property
+Public Property Let TextAlign(ByVal Value As Long)
+    mCore.TextAlign = Value
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mCore.PointerValue
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mCore.MousePointer = Value
 End Property

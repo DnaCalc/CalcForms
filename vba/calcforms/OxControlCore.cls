@@ -58,6 +58,14 @@ Private mFontName As String
 Private mFont As Font
 ' The font's bold 1, italic 2, underline 4 and strikethrough 8, and the surface's number for it all; 0 = to be asked.
 Private mFontStyle As Long
+Private mLocked As Boolean
+Private mBackStyle As Long
+Private mTextAlign As Long
+Private mMaskChar As String
+Private mPointer As Long ' the public MousePointer; mMousePointer is the one its default stands for
+Private mTakeFocusOnClick As Boolean
+' The control used the key that it was just given: it does no navigation or activation as well.
+Private mTookKey As Boolean
 Private mFontId As Long
 Private mFontOutOfSync As Boolean
 Private mTag As String
@@ -135,6 +143,13 @@ Public Sub Init(ByVal Kind As OxControlKind)
     mFontName = "Tahoma"
     mFontStyle = 0
     mFontId = 1
+    mLocked = False
+    mBackStyle = 1
+    mTextAlign = 1
+    mMaskChar = ""
+    mPointer = 0
+    mTakeFocusOnClick = True
+    mTookKey = False
     Set mFont = Nothing
     mFontOutOfSync = False
     mTag = ""
@@ -500,7 +515,98 @@ End Property
 
 Public Property Get MousePointer() As Long
     MousePointer = mMousePointer
+    If mPointer <> 0 Then MousePointer = mPointer
 End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mPointer = Value
+    MarkInteractionDirty
+End Property
+
+Public Property Get PointerValue() As Long
+    PointerValue = mPointer
+End Property
+
+' The person cannot change a locked control's value; code can.
+Public Property Get Locked() As Boolean
+    Locked = mLocked
+End Property
+Public Property Let Locked(ByVal Value As Boolean)
+    mLocked = Value
+End Property
+
+' 0 is transparent: what lies behind the control shows through.
+Public Property Get BackStyle() As Long
+    BackStyle = mBackStyle
+End Property
+Public Property Let BackStyle(ByVal Value As Long)
+    If Value <> 0 And Value <> 1 Then Err.Raise 380, "CalcForms", "Could not set the BackStyle property. Invalid property value."
+    If mBackStyle = Value Then Exit Property
+    mBackStyle = Value
+    MarkDirty
+End Property
+
+' 1 left, 2 center, 3 right.
+Public Property Get TextAlign() As Long
+    TextAlign = mTextAlign
+End Property
+Public Property Let TextAlign(ByVal Value As Long)
+    If Value < 1 Or Value > 3 Then Err.Raise 380, "CalcForms", "Could not set the TextAlign property. Invalid property value."
+    If mTextAlign = Value Then Exit Property
+    mTextAlign = Value
+    MarkDirty
+End Property
+
+Friend Property Get AlignName() As String
+    AlignName = Choose(mTextAlign, "left", "center", "right")
+End Property
+
+' The part of the free room that lies left of the text.
+Friend Property Get AlignShare() As Single
+    AlignShare = (mTextAlign - 1) / 2
+End Property
+
+' What stands in for each letter of a password box; "" shows the text.
+Public Property Get MaskChar() As String
+    MaskChar = mMaskChar
+End Property
+Public Property Let MaskChar(ByVal Value As String)
+    Value = Mid$(Value, 1, 1)
+    If mMaskChar = Value Then Exit Property
+    mMaskChar = Value
+    MarkDirty
+End Property
+
+' The text as it is drawn and as assistive technology hears it.
+Friend Property Get ShownText() As String
+    ShownText = mDisplayText
+    If Len(mMaskChar) > 0 Then ShownText = String$(Len(mDisplayText), mMaskChar)
+End Property
+
+Public Property Get TakeFocusOnClick() As Boolean
+    TakeFocusOnClick = mTakeFocusOnClick
+End Property
+Public Property Let TakeFocusOnClick(ByVal Value As Boolean)
+    mTakeFocusOnClick = Value
+End Property
+
+Friend Property Let TookKey(ByVal Value As Boolean)
+    mTookKey = Value
+End Property
+Friend Function TakeTookKey() As Boolean
+    TakeTookKey = mTookKey
+    mTookKey = False
+End Function
+
+' The Frame, page or form that holds the control.
+Friend Property Get Container() As Object
+    Set Container = mHost
+End Property
+
+' The ZOrder method: before every other control, or behind them.
+Friend Sub SendTo(ByVal Position As Variant)
+    If IsMissing(Position) Then Position = 0
+    ZOrder = OxNextZOrder(CLng(Position) = 0)
+End Sub
 
 Public Function CapabilityDescriptor() As String
     CapabilityDescriptor = _
@@ -738,6 +844,11 @@ Friend Sub SetTextParts(ByVal Parts As Collection)
     ReDim mPartHeights(0 To Count - 1)
 End Sub
 
+' The text is measured whole again.
+Friend Sub DropTextParts()
+    Set mTextParts = Nothing
+End Sub
+
 Friend Property Get MeasureTextCount() As Long
     If Not mTextParts Is Nothing Then
         MeasureTextCount = mTextParts.Count
@@ -748,7 +859,7 @@ End Property
 
 Friend Function MeasureText(ByVal Index As Long) As String
     If mTextParts Is Nothing Then
-        MeasureText = mDisplayText
+        MeasureText = ShownText
     Else
         MeasureText = CStr(mTextParts.Item(Index + 1))
     End If

@@ -1523,7 +1523,14 @@ fn textbox_multiline_enter_home_end_and_crlf_delete_are_vba_owned() {
     set_t1_multiline(&mut session, &form, true);
     set_t1_text(&mut session, &form, "ab");
 
-    let enter = dispatch_key(&mut session, &form, "keydown", KEY_ENTER_TEXTBOX);
+    // Without EnterKeyBehavior, Enter alone is the form's.
+    let enter = dispatch_key_shift(
+        &mut session,
+        &form,
+        "keydown",
+        KEY_ENTER_TEXTBOX,
+        SHIFT_CTRL,
+    );
     assert_eq!(enter, "keydown:T1|repaint");
     assert_eq!(string_get(&mut session, &form, "T1Text"), "ab\r\n");
     assert_eq!(i32_get(&mut session, &form, "T1SelStart"), 4);
@@ -2412,8 +2419,8 @@ fn combobox_object_model_dropdown_keyboard_and_paste_are_live() {
     );
     assert!(bool_get(&mut session, &form, "ComboDropDownOpen"));
     assert!(
-        string_get(&mut session, &form, "HandlerLog").contains("DropButtonClick|Click"),
-        "drop button should raise DropButtonClick and the normal click path"
+        string_get(&mut session, &form, "HandlerLog").ends_with("DropButtonClick"),
+        "the drop button raises DropButtonClick; Click comes with picking a row"
     );
 
     let down = dispatch_key(&mut session, &form, "keydown", KEY_DOWN);
@@ -2425,14 +2432,15 @@ fn combobox_object_model_dropdown_keyboard_and_paste_are_live() {
     assert_eq!(close, "keydown:Choice|repaint");
     assert!(!bool_get(&mut session, &form, "ComboDropDownOpen"));
 
+    // The text of the picked row is selected, so what comes next replaces it.
     let paste = dispatch_drop(&mut session, &form, "!");
     assert_eq!(paste, "drop:Choice|repaint");
-    assert_eq!(string_get(&mut session, &form, "ComboValue"), "Green!");
+    assert_eq!(string_get(&mut session, &form, "ComboValue"), "!");
     assert_eq!(i32_get(&mut session, &form, "ComboListIndex"), -1);
 
     let accessibility = string_get(&mut session, &form, "AccessibilitySnapshot");
     assert!(
-        accessibility.contains("role=combobox;name=Choice;value=Green!")
+        accessibility.contains("role=combobox;name=Choice;value=!")
             && accessibility.contains(";patterns=textbox/list/value,expand-collapse,selection;row_count=3;column_count=1"),
         "ComboBox accessibility should expose editable value, popup/list affordance, and row count:\n{accessibility}"
     );

@@ -303,6 +303,7 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
 
     Dim Hit As IOxControl
     Set Hit = HitTest(X, Y)
+    CloseListUnlessHit Hit
     If Hit Is Nothing Then
         ResolvePointerTarget Nothing
         If Second Then
@@ -321,7 +322,7 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     ' BeforeUpdate -> AfterUpdate -> Exit -> Enter -> MouseDown when the losing control is dirty)
     ' with no fold-back. If validation vetoes, the click is absorbed: focus stays and no MouseDown
     ' fires (oracle "veto absorbs the deferred press").
-    If Hit.Core.Focusable And Hit.Core.Name <> mFocusName Then
+    If Hit.Core.Focusable And Hit.Core.TakeFocusOnClick And Hit.Core.Name <> mFocusName Then
         If Not TransferFocusTo(Hit.Core.Name) Then
             Repaint
             Exit Sub
@@ -352,6 +353,14 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
     ElseIf Hit.Core.Dirty Then
         Repaint
     End If
+End Sub
+
+' A press beside an open list closes it.
+Private Sub CloseListUnlessHit(ByVal Hit As IOxControl)
+    Dim Name As String
+    If mForm.OpenList Is Nothing Then Exit Sub
+    If Not Hit Is Nothing Then Name = Hit.Core.Name
+    If mForm.OpenList.Name <> Name Then mForm.OpenList.CloseDropDown
 End Sub
 
 Private Sub ReduceMouseMove(ByVal X As Long, ByVal Y As Long, ByVal Button As Integer, ByVal Shift As Integer)
@@ -477,6 +486,11 @@ Private Sub ReduceKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer)
     Emit "keydown:" & mFocusName
     UpdateAtOnce Focused
     OxProfileMark "vba_after_keydown"
+    If Focused.Core.TakeTookKey() Then
+        mSwallowNextChar = False
+        If Focused.Core.Dirty Then Repaint
+        Exit Sub
+    End If
 
     ' Swallow linkage: a KeyDown handler that zeroed the key code suppresses the character that
     ' would otherwise follow (consumed by the next DispatchChar). A swallowed key also performs
@@ -1203,7 +1217,21 @@ Private Sub MoveTabFocus(ByVal Token As String)
         SetFocusPart Client
     ElseIf TransferFocusTo(Name) Then
         SetFocusPart Client
+        EnterField mForm.ControlByName(Name)
     End If
+End Sub
+
+' The Tab key selects the text of the box that it enters (EnterFieldBehavior).
+Private Sub EnterField(ByVal Entered As IOxControl)
+    Dim Box As TextBox, Combo As ComboBox
+    Select Case Entered.Core.Kind
+        Case oxControlTextBox
+            Set Box = Entered
+            Box.EnteredByTab
+        Case oxControlComboBox
+            Set Combo = Entered
+            Combo.EnteredByTab
+    End Select
 End Sub
 
 Private Sub SetFocusPart(ByVal Client As Boolean)
@@ -1383,6 +1411,12 @@ End Sub
 ' the visible+enabled control whose half-open bounds contain the point, highest z-order then
 ' last-added winning. Returns Nothing on a miss.
 Private Function HitTest(ByVal X As Long, ByVal Y As Long) As IOxControl
+    If Not mForm.OpenList Is Nothing Then
+        If mForm.OpenList.ListHolds(X, Y) Then
+            Set HitTest = mForm.OpenList
+            Exit Function
+        End If
+    End If
     Set HitTest = HitTestControls(mForm.Controls, X, Y)
 End Function
 

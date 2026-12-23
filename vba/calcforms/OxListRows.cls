@@ -5,6 +5,7 @@ Option Explicit
 
 Private mRows() As Variant ' each a String array of its cells
 Private mCount As Long
+Private mWidths As String
 
 Private Sub Class_Initialize()
     mCount = 0
@@ -172,3 +173,73 @@ End Function
 Private Sub RaiseBadIndex()
     Err.Raise 381, "CalcForms", "Could not set the List property. Invalid property array index."
 End Sub
+
+' ColumnWidths: a width for each column, with a unit or in points, separated by semicolons. A column
+' that is left out, blank or -1 shares the room that is left, with at least an inch.
+Public Property Get ColumnWidths() As String
+    ColumnWidths = mWidths
+End Property
+Public Property Let ColumnWidths(ByVal Value As String)
+    Dim Part() As String, At As Long, Width As Double
+    mWidths = ""
+    If Len(Trim$(Value)) = 0 Then Exit Property
+    Part = Split(Value, ";")
+    For At = 0 To UBound(Part)
+        If At > 0 Then mWidths = mWidths & ";"
+        Width = PointsOf(Trim$(Part(At)))
+        If Width >= 0 Then mWidths = mWidths & CStr(Width) & " pt"
+    Next At
+End Property
+
+Private Function PointsOf(ByVal Text As String) As Double
+    Dim Number As Double
+    PointsOf = -1
+    If Len(Text) = 0 Then Exit Function
+    Number = Val(Replace(Text, ",", "."))
+    Select Case LCase$(Right$(Text, 2))
+        Case "in": Number = Number * 72
+        Case "cm": Number = Number * 72 / 2.54
+    End Select
+    If Number >= 0 Then PointsOf = Int(Number * 20 + 0.5) / 20
+End Function
+
+' Where each column starts, from 0, and after the last one where it ends.
+Public Function ColumnEdges(ByVal Columns As Long, ByVal Room As Single) As Single()
+    Dim Edges() As Single, Part() As String, Width() As Single, At As Long, Open_ As Long, Share As Single
+    If Columns < 1 Then Columns = 1
+    ReDim Edges(0 To Columns)
+    ReDim Width(0 To Columns - 1)
+    Part = Split(mWidths, ";")
+    For At = 0 To Columns - 1
+        Width(At) = -1
+        If At <= UBound(Part) Then Width(At) = PointsOf(Part(At))
+        If Width(At) < 0 Then
+            Open_ = Open_ + 1
+        Else
+            Share = Share + Width(At)
+        End If
+    Next At
+    If Open_ > 0 Then
+        Share = (Room - Share) / Open_
+        If Columns > 1 And Share < 72 Then Share = 72
+    End If
+    For At = 0 To Columns - 1
+        If Width(At) < 0 Then Width(At) = Share
+        Edges(At + 1) = Edges(At) + Width(At)
+    Next At
+    ColumnEdges = Edges
+End Function
+
+' The first row from Row on whose text in the column starts with these letters, in any case; the
+' search goes on from the top. -1 for none.
+Public Function FindStart(ByVal Letters As String, ByVal Column As Long, ByVal Row As Long) As Long
+    Dim Step_ As Long, At As Long
+    FindStart = -1
+    For Step_ = 0 To mCount - 1
+        At = (Row + Step_) Mod mCount
+        If StrComp(Mid$(Text(At, Column), 1, Len(Letters)), Letters, vbTextCompare) = 0 Then
+            FindStart = At
+            Exit Function
+        End If
+    Next Step_
+End Function

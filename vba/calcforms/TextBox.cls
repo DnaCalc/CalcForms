@@ -67,6 +67,11 @@ Private Const OX_KEY_END As Integer = 35
 Private Const OX_KEY_LEFT As Integer = 37
 Private Const OX_KEY_RIGHT As Integer = 39
 Private Const OX_KEY_DELETE As Integer = 46
+Private Const OX_KEY_TAB As Integer = 9
+Private Const OX_KEY_PAGE_UP As Integer = 33
+Private Const OX_KEY_PAGE_DOWN As Integer = 34
+Private Const OX_KEY_UP As Integer = 38
+Private Const OX_KEY_DOWN As Integer = 40
 Private Const OX_KEY_A As Integer = 65
 Private Const OX_KEY_Y As Integer = 89
 Private Const OX_KEY_Z As Integer = 90
@@ -76,6 +81,41 @@ Private Const OX_BUTTON_LEFT As Integer = 1
 Private Const OX_TEXT_INSET_LEFT As Single = 9
 Private Const OX_TEXT_INSET_RIGHT As Single = 3
 Private Const OX_TEXT_INSET_Y As Single = 3
+
+' Kept for code that reads them back; they change nothing yet.
+Private mIMEMode As Long
+Private mAutoTab As Boolean
+Private mAutoWordSelect As Boolean
+Private mSelectionMargin As Boolean
+Private mDragBehavior As Long
+Private mScrollBars As Long
+Private mIntegralHeight As Boolean
+
+Private mWordWrap As Boolean
+Private mMaxLength As Long
+Private mEnterKeyBehavior As Boolean
+Private mTabKeyBehavior As Boolean
+Private mEnterFieldBehavior As Long
+' The lines of a MultiLine box, as they were last laid out: where each one starts, and where its text
+' ends (before a line break). mTopLine is the first line in view.
+Private mLineStart() As Long
+Private mLineEnd() As Long
+Private mLines As Long
+Private mTopLine As Long
+Private mGoalX As Single ' where Up and Down keep the caret, or -1
+' The pieces of text in view: the core's text part 1 + n holds the text of piece n.
+Private mPieceLine() As Long
+Private mPieceX() As Single
+Private mPieceSelected() As Boolean
+Private mPieces As Long
+
+' Where PaintUnderText placed the text and the selection.
+Private mTextLeft As Single
+Private mTextTop As Single
+Private mTextX As Single
+Private mTextHeight As Single
+Private mSelLeft As Single
+Private mSelWidth As Single
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
@@ -101,6 +141,22 @@ Private Sub Class_Initialize()
     mCompositionText = ""
     mCompositionStart = 0
     mCompositionLength = 0
+    mIMEMode = 0
+    mAutoTab = False
+    mAutoWordSelect = True
+    mSelectionMargin = True
+    mDragBehavior = 0
+    mScrollBars = 0
+    mIntegralHeight = True
+    mWordWrap = True
+    mMaxLength = 0
+    mEnterKeyBehavior = False
+    mTabKeyBehavior = False
+    mEnterFieldBehavior = 0
+    mLines = 0
+    mTopLine = 0
+    mGoalX = -1
+    mPieces = 0
 End Sub
 
 ' --- IOxControl ---
@@ -118,81 +174,283 @@ End Property
 ' selection, hit-test, and horizontal-scroll geometry are driven through OxTextService
 ' from the shaped text-run caret stops returned by the Surface text service.
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    EnsureCaretVisible False
-
+    If mMultiLine Then
+        RenderLines Surface
+        Exit Sub
+    End If
     Surface.OpenNode mCore.NodeId, True, mCore.PaintParentId, mCore.ZOrder, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible
+    OxThemePaintControlFrame mCore, Surface
+    PaintUnderText Surface
+    Surface.CloseNode
+    PaintText Surface
+End Sub
+
+' Inside the box's own node: what lies under the text, and the nodes that PaintText then makes.
+Public Sub PaintUnderText(ByVal Surface As OxSceneBuilder)
+    Dim SelLeft As Single, SelRight As Single, Cx As Single
+    EnsureCaretVisible False
     Surface.AddChild TextNodeId()
     Surface.AddChild SelectionOverlayNodeId()
-
-    OxThemePaintControlFrame mCore, Surface
-
-    Dim Tx As Single, Ty As Single, Tw As Single, Th As Single
-    Tx = mCore.PaintLeft + OX_TEXT_INSET_LEFT
-    Ty = mCore.PaintTop + OX_TEXT_INSET_Y
-    Tw = TextViewportWidth()
-    If Tw < 1 Then Tw = 1
+    mTextLeft = mCore.PaintLeft + OX_TEXT_INSET_LEFT
+    mTextTop = mCore.PaintTop + OX_TEXT_INSET_Y
     ' A single text line starts at the inset; it is not centered in a tall field.
-    Th = mCore.MeasuredHeight
-    If Th > mCore.Height - (OX_TEXT_INSET_Y * 2) Then Th = mCore.Height - (OX_TEXT_INSET_Y * 2)
-    If Th < 1 Then Th = 1
+    mTextHeight = mCore.MeasuredHeight
+    If mTextHeight > mCore.Height - (OX_TEXT_INSET_Y * 2) Then mTextHeight = mCore.Height - (OX_TEXT_INSET_Y * 2)
+    If mTextHeight < 1 Then mTextHeight = 1
+    ' Text that is shorter than the box stands where TextAlign puts it.
+    mTextX = mTextLeft - mScrollX + AlignOffset()
 
-    Dim SelectionVisible As Boolean
-    Dim Sx As Single, Sw As Single, RawSx As Single, RawEx As Single
-    Sx = Tx
-    Sw = 0
-    SelectionVisible = (SelectionLength() > 0 And ((mFocused And mCore.FocusShown) Or Not mHideSelection))
-    If SelectionVisible Then
-        RawSx = Tx + SelectionX() - mScrollX
-        RawEx = RawSx + SelectionWidth()
-        Sx = RawSx
-        If Sx < Tx Then Sx = Tx
-        If RawEx > Tx + Tw Then RawEx = Tx + Tw
-        Sw = RawEx - Sx
-        If Sw > 0 Then
-            If Sw < 1 Then Sw = 1
-            Surface.FillRect Sx, Ty, Sw, Th, OxThemeSelectionBackColor(), 255
+    mSelLeft = mTextLeft
+    mSelWidth = 0
+    If SelectionLength() > 0 And ((mFocused And mCore.FocusShown) Or Not mHideSelection) Then
+        SelLeft = mTextX + SelectionX()
+        SelRight = SelLeft + SelectionWidth()
+        If SelLeft < mTextLeft Then SelLeft = mTextLeft
+        If SelRight > mTextLeft + TextViewportWidth() Then SelRight = mTextLeft + TextViewportWidth()
+        mSelLeft = SelLeft
+        mSelWidth = SelRight - SelLeft
+        If mSelWidth > 0 Then
+            If mSelWidth < 1 Then mSelWidth = 1
+            Surface.FillRect mSelLeft, mTextTop, mSelWidth, mTextHeight, OxThemeSelectionBackColor(), 255
         End If
     End If
 
-    If (mFocused And mCore.FocusShown) And mCore.Enabled And SelectionLength() = 0 Then
-        Dim Cx As Single
-        Cx = Tx + CaretX(mCaret) - mScrollX
-        If Cx >= Tx And Cx <= Tx + Tw Then
-            Surface.FillRect Cx, Ty + 1, 1, Th - 2, OxThemeCaretColor(), 255
+    If mFocused And mCore.FocusShown And mCore.Enabled And SelectionLength() = 0 Then
+        Cx = mTextX + CaretX(mCaret)
+        If Cx >= mTextLeft And Cx <= mTextLeft + TextViewportWidth() Then
+            Surface.FillRect Cx, mTextTop + 1, 1, mTextHeight - 2, OxThemeCaretColor(), 255
         End If
     End If
+End Sub
 
-    Surface.CloseNode
-
-    Dim TextW As Single
+Public Sub PaintText(ByVal Surface As OxSceneBuilder)
+    Dim TextW As Single, RunId As String, Shown As Boolean
     TextW = mTextService.TextWidth(mCore, TextLength())
-    If TextW < Tw Then TextW = Tw
+    If TextW < TextViewportWidth() Then TextW = TextViewportWidth()
+    RunId = mCore.RunId
+    If Len(RunId) = 0 Then RunId = "0"
+    Shown = Len(mCore.DisplayText) > 0
 
     Surface.OpenNodeClipped TextNodeId(), True, mCore.NodeId, 0, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, _
-        Len(mCore.DisplayText) > 0, Tx, Ty, Tw, Th
-    If Len(mCore.DisplayText) > 0 Then
-        Dim RunId As String
-        RunId = mCore.RunId
-        If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun mCore, Surface, _
-            Tx - mScrollX, Ty, TextW, Th, RunId, "left", False, False, False
+        Shown, mTextLeft, mTextTop, TextViewportWidth(), mTextHeight
+    If Shown Then
+        OxThemePaintTextRun mCore, Surface, mTextX, mTextTop, TextW, mTextHeight, RunId, "left", False, False, False
     End If
     Surface.CloseNode
 
+    Shown = Shown And mSelWidth > 0
     Surface.OpenNodeClipped SelectionOverlayNodeId(), True, mCore.NodeId, 1, _
-        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, SelectionVisible And Sw > 0, _
-        Sx, Ty, Sw, Th
-    If SelectionVisible And Sw > 0 And Len(mCore.DisplayText) > 0 Then
-        Dim OverlayRunId As String
-        OverlayRunId = mCore.RunId
-        If Len(OverlayRunId) = 0 Then OverlayRunId = "0"
-        Surface.DrawText Tx - mScrollX, Ty, TextW, Th, OverlayRunId, "left", False, False, _
+        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, Shown, _
+        mSelLeft, mTextTop, mSelWidth, mTextHeight
+    If Shown Then
+        Surface.DrawText mTextX, mTextTop, TextW, mTextHeight, RunId, "left", False, False, _
             OxThemeSelectionTextColor(), 255, False, Not mCore.Enabled
     End If
     Surface.CloseNode
 End Sub
+
+' A MultiLine box: only the lines in view, each as the pieces that LayOutPieces made.
+Private Sub RenderLines(ByVal Surface As OxSceneBuilder)
+    Dim I As Long, Y As Single, High As Single, Color As Long, Ty As Single, Tx As Single
+    High = LineHeight()
+    Tx = mCore.PaintLeft + OX_TEXT_INSET_LEFT
+    Ty = mCore.PaintTop + OX_TEXT_INSET_Y
+    Surface.OpenNode mCore.NodeId, True, mCore.PaintParentId, mCore.ZOrder, _
+        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible
+    Surface.AddChild TextNodeId()
+    Surface.AddChild SelectionOverlayNodeId()
+    OxThemePaintControlFrame mCore, Surface
+    Surface.CloseNode
+
+    Surface.OpenNodeClipped TextNodeId(), True, mCore.NodeId, 0, _
+        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, True, _
+        Tx, Ty, TextViewportWidth(), mCore.Height - 2 * OX_TEXT_INSET_Y
+    For I = 0 To mPieces - 1
+        Y = Ty + (mPieceLine(I) - mTopLine) * High
+        Color = OxThemeResolveText(mCore)
+        If mPieceSelected(I) Then
+            Surface.FillRect Tx + mPieceX(I), Y, mCore.TextPartWidth(I + 1), High, OxThemeSelectionBackColor(), 255
+            Color = OxThemeSelectionTextColor()
+        End If
+        Surface.DrawText Tx + mPieceX(I), Y, mCore.TextPartWidth(I + 1), High, mCore.TextPartRunId(I + 1), _
+            "left", False, False, Color, 255, False, Not mCore.Enabled
+    Next I
+    If mFocused And mCore.FocusShown And mCore.Enabled And SelectionLength() = 0 And mLines > 0 Then
+        I = LineOf(mCaret)
+        Surface.FillRect Tx + LineX(I, mCaret), Ty + (I - mTopLine) * High + 1, 1, High - 2, OxThemeCaretColor(), 255
+    End If
+    Surface.CloseNode
+
+    ' The part that a one-line box shows its selection with.
+    Surface.OpenNodeClipped SelectionOverlayNodeId(), True, mCore.NodeId, 1, _
+        mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, False, Tx, Ty, 0, 0
+    Surface.CloseNode
+End Sub
+
+' The form measured the whole text. Lay its lines out and give the pieces in view as text parts, which
+' the form then measures too. False when the box has one line.
+Public Function LayOutPieces() As Boolean
+    Dim Parts As Collection, Line As Long, Last As Long, SelBegin As Long, SelEnd As Long, Text As String
+    If Not mMultiLine Then Exit Function
+    LayOutLines
+    ScrollToCaret
+    mPieces = 0
+    ReDim mPieceLine(0 To 3 * VisibleLines() + 5)
+    ReDim mPieceX(0 To UBound(mPieceLine))
+    ReDim mPieceSelected(0 To UBound(mPieceLine))
+    Text = mCore.ShownText
+    Set Parts = New Collection
+    Parts.Add Text
+    SelBegin = -1
+    If SelectionLength() > 0 And ((mFocused And mCore.FocusShown) Or Not mHideSelection) Then
+        SelBegin = SelectionStart()
+        SelEnd = SelBegin + SelectionLength()
+    End If
+    Last = mTopLine + VisibleLines()
+    If Last > mLines - 1 Then Last = mLines - 1
+    For Line = mTopLine To Last
+        If SelBegin < 0 Then
+            AddPiece Parts, Text, Line, mLineStart(Line), mLineEnd(Line), False
+        Else
+            AddPiece Parts, Text, Line, mLineStart(Line), SelBegin, False
+            AddPiece Parts, Text, Line, SelBegin, SelEnd, True
+            AddPiece Parts, Text, Line, SelEnd, mLineEnd(Line), False
+        End If
+    Next Line
+    mCore.SetTextParts Parts
+    LayOutPieces = True
+End Function
+
+' The letters from First up to Last that lie on the line.
+Private Sub AddPiece(ByVal Parts As Collection, ByVal Text As String, ByVal Line As Long, ByVal First As Long, ByVal Last As Long, ByVal Selected As Boolean)
+    If First < mLineStart(Line) Then First = mLineStart(Line)
+    If Last > mLineEnd(Line) Then Last = mLineEnd(Line)
+    If Last <= First Then Exit Sub
+    mPieceLine(mPieces) = Line
+    mPieceX(mPieces) = LineX(Line, First)
+    mPieceSelected(mPieces) = Selected
+    mPieces = mPieces + 1
+    Parts.Add Mid$(Text, First + 1, Last - First)
+End Sub
+
+' A line ends at a line break and, with WordWrap, before the word that does not fit.
+Private Sub LayOutLines()
+    Dim Text As String, Letter As String, Stops() As String, Wide As Long, At As Long, Start As Long, Space As Long
+    Text = mCore.ShownText
+    mLines = 0
+    ReDim mLineStart(0 To 15)
+    ReDim mLineEnd(0 To 15)
+    Stops = Split(mCore.CaretStopsMilliPtCsv, ",")
+    If mWordWrap And UBound(Stops) >= Len(Text) Then Wide = CLng(TextViewportWidth() * 1000)
+    Space = -1
+    At = 1
+    Do While At <= Len(Text)
+        Letter = Mid$(Text, At, 1)
+        If Letter = vbCr Or Letter = vbLf Then
+            AddLine Start, At - 1
+            If Letter = vbCr And Mid$(Text, At + 1, 1) = vbLf Then At = At + 1
+            Start = At
+            Space = -1
+        Else
+            If Wide > 0 And Letter <> " " And At - 1 > Start Then
+                If CLng(Stops(At)) - CLng(Stops(Start)) > Wide Then
+                    If Space <= Start Then Space = At - 1
+                    AddLine Start, Space
+                    Start = Space
+                    Space = -1
+                End If
+            End If
+            If Letter = " " Or Letter = vbTab Then Space = At
+        End If
+        At = At + 1
+    Loop
+    AddLine Start, Len(Text)
+End Sub
+
+Private Sub AddLine(ByVal Start As Long, ByVal Finish As Long)
+    If mLines > UBound(mLineStart) Then
+        ReDim Preserve mLineStart(0 To mLines * 2)
+        ReDim Preserve mLineEnd(0 To mLines * 2)
+    End If
+    mLineStart(mLines) = Start
+    mLineEnd(mLines) = Finish
+    mLines = mLines + 1
+End Sub
+
+Private Function LineOf(ByVal Index As Long) As Long
+    LineOf = mLines - 1
+    Do While LineOf > 0
+        If mLineStart(LineOf) <= Index Then Exit Do
+        LineOf = LineOf - 1
+    Loop
+End Function
+
+' Where a letter of the line starts, from the left of the text's area.
+Private Function LineX(ByVal Line As Long, ByVal Index As Long) As Single
+    Dim Start As Single, Room As Single
+    Start = CaretX(mLineStart(Line))
+    LineX = CaretX(Index) - Start
+    If mCore.AlignShare > 0 Then
+        Room = TextViewportWidth() - (CaretX(mLineEnd(Line)) - Start)
+        If Room > 0 Then LineX = LineX + Room * mCore.AlignShare
+    End If
+End Function
+
+Private Function LineIndexFromX(ByVal Line As Long, ByVal X As Single) As Long
+    Dim At As Long, Finish As Long
+    Finish = mLineEnd(Line)
+    ' The place after the space that a line was broken at belongs to the next line.
+    If Line < mLines - 1 Then
+        If mLineStart(Line + 1) = Finish And Finish > mLineStart(Line) Then Finish = Finish - 1
+    End If
+    For At = mLineStart(Line) To Finish - 1
+        If X < (LineX(Line, At) + LineX(Line, At + 1)) / 2 Then Exit For
+    Next At
+    LineIndexFromX = At
+End Function
+
+Private Function LineHeight() As Single
+    LineHeight = mCore.MeasuredHeight
+    If LineHeight < 1 Then LineHeight = mCore.FontSize * 1.2
+End Function
+
+' Whole lines in the box, at least one.
+Private Function VisibleLines() As Long
+    VisibleLines = Int((mCore.Height - 2 * OX_TEXT_INSET_Y) / LineHeight() + 0.05)
+    If VisibleLines < 1 Then VisibleLines = 1
+End Function
+
+Private Sub ScrollToCaret()
+    Dim Line As Long
+    Line = LineOf(mCaret)
+    If mTopLine > Line Then mTopLine = Line
+    If mTopLine < Line - VisibleLines() + 1 Then mTopLine = Line - VisibleLines() + 1
+    If mTopLine > mLines - 1 Then mTopLine = mLines - 1
+    If mTopLine < 0 Then mTopLine = 0
+End Sub
+
+Private Sub MoveCaretLines(ByVal Delta As Long, ByVal ExtendSelection As Boolean)
+    Dim Line As Long, Goal As Single
+    If Not mMultiLine Then Exit Sub
+    If mLines = 0 Then LayOutLines
+    Line = LineOf(mCaret)
+    Goal = mGoalX
+    If Goal < 0 Then Goal = LineX(Line, mCaret)
+    Line = Line + Delta
+    If Line < 0 Then Line = 0
+    If Line > mLines - 1 Then Line = mLines - 1
+    MoveCaretTo LineIndexFromX(Line, Goal), ExtendSelection
+    mGoalX = Goal
+End Sub
+
+' How far text that is narrower than a one-line box moves for TextAlign.
+Private Function AlignOffset() As Single
+    If mCore.AlignShare = 0 Then Exit Function
+    AlignOffset = (TextViewportWidth() - mTextService.TextWidth(mCore, TextLength())) * mCore.AlignShare
+    If AlignOffset < 0 Then AlignOffset = 0
+End Function
 
 Private Property Get IOxControl_HasChildren() As Boolean
     IOxControl_HasChildren = False
@@ -398,13 +656,15 @@ End Sub
 ' Insert typed text at the current selection/caret and raise Change; marks the value dirty
 ' for two-stage focus-out validation.
 Public Sub InsertText(ByVal NewText As String)
+    Dim Room As Long
+    If mMaxLength > 0 Then
+        Room = mMaxLength - (TextLength() - SelectionLength())
+        If Room < 0 Then Room = 0
+        NewText = Mid$(NewText, 1, Room)
+    End If
     If Len(NewText) = 0 Then Exit Sub
     ReplaceSelection NewText, True
 End Sub
-
-Private Function TextLength() As Long
-    TextLength = Len(mCore.DisplayText)
-End Function
 
 Private Function ClampIndex(ByVal Value As Long) As Long
     If Value < 0 Then
@@ -475,6 +735,7 @@ End Sub
 Private Sub ReplaceSelection(ByVal NewText As String, ByVal IsUserEdit As Boolean)
     Dim Start As Long, Length As Long
     Dim OldText As String, NextText As String
+    If IsUserEdit And mCore.Locked Then Exit Sub
     Start = SelectionStart()
     Length = SelectionLength()
     OldText = mCore.DisplayText
@@ -525,8 +786,17 @@ Private Sub SelectAll()
     SetSelection 0, TextLength()
 End Sub
 
-Private Function IndexFromPoint(ByVal X As Single) As Long
-    IndexFromPoint = mTextService.IndexFromX(mCore, X - OX_TEXT_INSET_LEFT + mScrollX, TextLength())
+Private Function IndexFromPoint(ByVal X As Single, ByVal Y As Single) As Long
+    Dim Line As Long
+    If mMultiLine Then
+        If mLines = 0 Then LayOutLines
+        Line = mTopLine + Int((Y - OX_TEXT_INSET_Y) / LineHeight())
+        If Line < 0 Then Line = 0
+        If Line > mLines - 1 Then Line = mLines - 1
+        IndexFromPoint = LineIndexFromX(Line, X - OX_TEXT_INSET_LEFT)
+        Exit Function
+    End If
+    IndexFromPoint = mTextService.IndexFromX(mCore, X - OX_TEXT_INSET_LEFT - AlignOffset() + mScrollX, TextLength())
 End Function
 
 Private Function TextViewportWidth() As Single
@@ -556,6 +826,7 @@ End Function
 
 Private Sub EnsureCaretVisible(Optional ByVal MarkDirty As Boolean = True)
     Dim NewScroll As Single
+    If mMultiLine Then Exit Sub
     NewScroll = mTextService.ScrollForCaret( _
         mCore, mScrollX, TextViewportWidth(), mCaret, TextLength())
     If Abs(NewScroll - mScrollX) > 0.01 Then
@@ -649,29 +920,15 @@ Private Function NextTextBoundary(ByVal Index As Long) As Long
 End Function
 
 Private Function LineStartFor(ByVal Index As Long) As Long
-    Dim Pos As Long
-    Pos = ClampIndex(Index)
-    Do While Pos > 0
-        If Mid$(mCore.DisplayText, Pos, 2) = vbCrLf Then
-            LineStartFor = Pos + 1
-            Exit Function
-        End If
-        Pos = Pos - 1
-    Loop
-    LineStartFor = 0
+    LayOutLines
+    LineStartFor = mLineStart(LineOf(Index))
 End Function
 
 Private Function LineEndFor(ByVal Index As Long) As Long
-    Dim Pos As Long
-    Pos = ClampIndex(Index)
-    Do While Pos < TextLength()
-        If Mid$(mCore.DisplayText, Pos + 1, 2) = vbCrLf Then
-            LineEndFor = Pos
-            Exit Function
-        End If
-        Pos = Pos + 1
-    Loop
-    LineEndFor = TextLength()
+    Dim Line As Long
+    LayOutLines
+    Line = LineOf(Index)
+    LineEndFor = LineIndexFromX(Line, 1000000)
 End Function
 
 Private Function CodeUnitAt(ByVal Text As String, ByVal OneBasedIndex As Long) As Long
@@ -778,10 +1035,11 @@ End Function
 ' --- IOxControl reducer input surface (delegates to the concrete Perform*) ---
 Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If (Shift And OX_SHIFT_MASK) <> 0 Then
-        MoveCaretTo IndexFromPoint(X), True
+        MoveCaretTo IndexFromPoint(X, Y), True
     Else
-        CollapseSelection IndexFromPoint(X)
+        CollapseSelection IndexFromPoint(X, Y)
     End If
+    mGoalX = -1
     PerformMouseDown Button, Shift, X, Y
 End Sub
 
@@ -791,7 +1049,7 @@ End Sub
 
 Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If (Button And OX_BUTTON_LEFT) <> 0 Then
-        MoveCaretTo IndexFromPoint(X), True
+        MoveCaretTo IndexFromPoint(X, Y), True
     End If
     PerformMouseMove Button, Shift, X, Y
 End Sub
@@ -818,8 +1076,22 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
 
     Dim ExtendSelection As Boolean
     ExtendSelection = ((Shift And OX_SHIFT_MASK) <> 0)
+    If Post <> OX_KEY_UP And Post <> OX_KEY_DOWN And Post <> OX_KEY_PAGE_UP And Post <> OX_KEY_PAGE_DOWN Then mGoalX = -1
 
     Select Case Post
+        Case OX_KEY_UP
+            MoveCaretLines -1, ExtendSelection
+        Case OX_KEY_DOWN
+            MoveCaretLines 1, ExtendSelection
+        Case OX_KEY_PAGE_UP
+            MoveCaretLines -VisibleLines(), ExtendSelection
+        Case OX_KEY_PAGE_DOWN
+            MoveCaretLines VisibleLines(), ExtendSelection
+        Case OX_KEY_TAB
+            If mMultiLine And mTabKeyBehavior And (Shift And Not OX_CTRL_MASK) = 0 Then
+                InsertText vbTab
+                mCore.TookKey = True
+            End If
         Case OX_KEY_BACKSPACE
             DeleteBack
         Case OX_KEY_DELETE
@@ -837,19 +1109,23 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
                 MoveCaretTo NextTextBoundary(mCaret), ExtendSelection
             End If
         Case OX_KEY_HOME
-            If mMultiLine Then
+            If mMultiLine And (Shift And OX_CTRL_MASK) = 0 Then
                 MoveCaretTo LineStartFor(mCaret), ExtendSelection
             Else
                 MoveCaretTo 0, ExtendSelection
             End If
         Case OX_KEY_END
-            If mMultiLine Then
+            If mMultiLine And (Shift And OX_CTRL_MASK) = 0 Then
                 MoveCaretTo LineEndFor(mCaret), ExtendSelection
             Else
                 MoveCaretTo TextLength(), ExtendSelection
             End If
         Case OX_KEY_ENTER
-            If mMultiLine Then InsertText vbCrLf
+            ' Without EnterKeyBehavior the key is the form's, and Ctrl+Enter makes the new line.
+            If mMultiLine And (mEnterKeyBehavior Or (Shift And OX_CTRL_MASK) <> 0) Then
+                InsertText vbCrLf
+                mCore.TookKey = True
+            End If
         Case OX_KEY_ESCAPE
             CancelPendingEdit
         Case OX_KEY_A
@@ -954,10 +1230,11 @@ Private Function IOxControl_OnPaste(ByVal Text As String, ByVal Action As Intege
 End Function
 
 Private Function IOxControl_OnCopy() As String
-    IOxControl_OnCopy = SelText
+    If Len(mCore.MaskChar) = 0 Then IOxControl_OnCopy = SelText
 End Function
 
 Private Function IOxControl_OnCut() As String
+    If Len(mCore.MaskChar) > 0 Or mCore.Locked Then Exit Function
     IOxControl_OnCut = SelText
     If Len(IOxControl_OnCut) > 0 Then ReplaceSelection "", True
 End Function
@@ -980,7 +1257,7 @@ Private Property Get IOxControl_AccessibilityName() As String
 End Property
 
 Private Property Get IOxControl_AccessibilityValue() As String
-    IOxControl_AccessibilityValue = mCore.DisplayText
+    IOxControl_AccessibilityValue = mCore.ShownText
 End Property
 
 Private Property Get IOxControl_AccessibilitySelected() As Boolean
@@ -996,7 +1273,7 @@ Private Property Get IOxControl_AccessibilitySelectionLength() As Long
 End Property
 
 Private Property Get IOxControl_AccessibilitySelectionText() As String
-    IOxControl_AccessibilitySelectionText = SelText
+    IOxControl_AccessibilitySelectionText = Mid$(mCore.ShownText, SelectionStart() + 1, SelectionLength())
 End Property
 
 Private Property Get IOxControl_AccessibilityPatterns() As String
@@ -1118,4 +1395,226 @@ End Function
 
 Private Sub IOxCellBound_RaiseChange()
     RaiseEvent Change
+End Sub
+
+' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
+
+Public Sub ZOrder(Optional ByVal zPosition As Variant)
+    mCore.SendTo zPosition
+End Sub
+
+Public Property Get Parent() As Object
+    Set Parent = mCore.Container
+End Property
+
+Public Property Get Object() As Object
+    Set Object = Me
+End Property
+
+Public Property Get FontName() As String
+    FontName = mCore.FontObject().Name
+End Property
+Public Property Let FontName(ByVal Value As String)
+    mCore.FontObject().Name = Value
+End Property
+
+Public Property Get FontSize() As Currency
+    FontSize = mCore.FontObject().Size
+End Property
+Public Property Let FontSize(ByVal Value As Currency)
+    mCore.FontObject().Size = Value
+End Property
+
+Public Property Get FontBold() As Boolean
+    FontBold = mCore.FontObject().Bold
+End Property
+Public Property Let FontBold(ByVal Value As Boolean)
+    mCore.FontObject().Bold = Value
+End Property
+
+Public Property Get FontItalic() As Boolean
+    FontItalic = mCore.FontObject().Italic
+End Property
+Public Property Let FontItalic(ByVal Value As Boolean)
+    mCore.FontObject().Italic = Value
+End Property
+
+Public Property Get FontUnderline() As Boolean
+    FontUnderline = mCore.FontObject().Underline
+End Property
+Public Property Let FontUnderline(ByVal Value As Boolean)
+    mCore.FontObject().Underline = Value
+End Property
+
+Public Property Get FontStrikethru() As Boolean
+    FontStrikethru = mCore.FontObject().Strikethrough
+End Property
+Public Property Let FontStrikethru(ByVal Value As Boolean)
+    mCore.FontObject().Strikethrough = Value
+End Property
+
+Public Property Get FontWeight() As Integer
+    FontWeight = mCore.FontObject().Weight
+End Property
+Public Property Let FontWeight(ByVal Value As Integer)
+    mCore.FontObject().Weight = Value
+End Property
+
+Public Property Get AutoSize() As Boolean
+    AutoSize = mCore.AutoSize
+End Property
+Public Property Let AutoSize(ByVal Value As Boolean)
+    mCore.AutoSize = Value
+End Property
+
+Public Property Get BackStyle() As Long
+    BackStyle = mCore.BackStyle
+End Property
+Public Property Let BackStyle(ByVal Value As Long)
+    mCore.BackStyle = Value
+End Property
+
+Public Property Get Locked() As Boolean
+    Locked = mCore.Locked
+End Property
+Public Property Let Locked(ByVal Value As Boolean)
+    mCore.Locked = Value
+End Property
+
+Public Property Get TextAlign() As Long
+    TextAlign = mCore.TextAlign
+End Property
+Public Property Let TextAlign(ByVal Value As Long)
+    mCore.TextAlign = Value
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mCore.PointerValue
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mCore.MousePointer = Value
+End Property
+
+' --- Kept, without an effect yet ---
+Public Property Get IMEMode() As Long
+    IMEMode = mIMEMode
+End Property
+Public Property Let IMEMode(ByVal Value As Long)
+    mIMEMode = Value
+End Property
+
+Public Property Get AutoTab() As Boolean
+    AutoTab = mAutoTab
+End Property
+Public Property Let AutoTab(ByVal Value As Boolean)
+    mAutoTab = Value
+End Property
+
+Public Property Get AutoWordSelect() As Boolean
+    AutoWordSelect = mAutoWordSelect
+End Property
+Public Property Let AutoWordSelect(ByVal Value As Boolean)
+    mAutoWordSelect = Value
+End Property
+
+Public Property Get SelectionMargin() As Boolean
+    SelectionMargin = mSelectionMargin
+End Property
+Public Property Let SelectionMargin(ByVal Value As Boolean)
+    mSelectionMargin = Value
+End Property
+
+Public Property Get DragBehavior() As Long
+    DragBehavior = mDragBehavior
+End Property
+Public Property Let DragBehavior(ByVal Value As Long)
+    mDragBehavior = Value
+End Property
+
+Public Property Get ScrollBars() As Long
+    ScrollBars = mScrollBars
+End Property
+Public Property Let ScrollBars(ByVal Value As Long)
+    mScrollBars = Value
+End Property
+
+Public Property Get IntegralHeight() As Boolean
+    IntegralHeight = mIntegralHeight
+End Property
+Public Property Let IntegralHeight(ByVal Value As Boolean)
+    mIntegralHeight = Value
+End Property
+
+Public Property Get WordWrap() As Boolean
+    WordWrap = mWordWrap
+End Property
+Public Property Let WordWrap(ByVal Value As Boolean)
+    mWordWrap = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get MaxLength() As Long
+    MaxLength = mMaxLength
+End Property
+Public Property Let MaxLength(ByVal Value As Long)
+    mMaxLength = Value
+End Property
+
+Public Property Get PasswordChar() As String
+    PasswordChar = mCore.MaskChar
+End Property
+Public Property Let PasswordChar(ByVal Value As String)
+    mCore.MaskChar = Value
+End Property
+
+Public Property Get EnterKeyBehavior() As Boolean
+    EnterKeyBehavior = mEnterKeyBehavior
+End Property
+Public Property Let EnterKeyBehavior(ByVal Value As Boolean)
+    mEnterKeyBehavior = Value
+End Property
+
+Public Property Get TabKeyBehavior() As Boolean
+    TabKeyBehavior = mTabKeyBehavior
+End Property
+Public Property Let TabKeyBehavior(ByVal Value As Boolean)
+    mTabKeyBehavior = Value
+End Property
+
+Public Property Get EnterFieldBehavior() As Long
+    EnterFieldBehavior = mEnterFieldBehavior
+End Property
+Public Property Let EnterFieldBehavior(ByVal Value As Long)
+    mEnterFieldBehavior = Value
+End Property
+
+Public Property Get TextLength() As Long
+    TextLength = Len(mCore.DisplayText)
+End Property
+
+Public Property Get LineCount() As Long
+    LayOutLines
+    LineCount = mLines
+    If Not mMultiLine Then LineCount = 1
+End Property
+
+Public Property Get CurLine() As Long
+    LayOutLines
+    If mMultiLine Then CurLine = LineOf(mCaret)
+End Property
+Public Property Let CurLine(ByVal Value As Long)
+    LayOutLines
+    If Not mMultiLine Or Value < 0 Or Value >= mLines Then Err.Raise 380, "CalcForms", "Could not set the CurLine property. Invalid property value."
+    CollapseSelection mLineStart(Value)
+End Property
+
+' The Tab key entered the box.
+Public Sub EnteredByTab()
+    If mEnterFieldBehavior = 0 Then SelectAll
 End Sub

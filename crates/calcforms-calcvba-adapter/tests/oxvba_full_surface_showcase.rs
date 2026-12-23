@@ -451,8 +451,8 @@ fn showcase_catalog_lists_current_live_surface_and_empty_pending_rows() {
     rt.render().expect("render showcase");
     let snap = surface.snapshot().expect("surface snapshot");
     assert_eq!(
-        snap.node_count, 31,
-        "root plus controls, Frame client, ListBox rows, container children and TextBox text/selection nodes"
+        snap.node_count, 33,
+        "root plus controls, Frame client, ListBox rows, container children and text/selection nodes of TextBox and ComboBox"
     );
     assert!(
         snap.scene
@@ -647,12 +647,11 @@ fn showcase_selftest_drives_current_methods_and_events() {
         "ComboBox.MouseDown",
         "ComboBox.DropButtonClick",
         "ComboBox.MouseUp",
-        "ComboBox.Click:Small",
         "ComboBox.KeyDown:40",
         "ComboBox.Change:Medium",
         "ComboBox.KeyUp:40",
         "ComboBox.KeyPress:120",
-        "ComboBox.Change:Mediumx",
+        "ComboBox.Change:x",
         "ComboBox.BeforeUpdate",
         "ComboBox.AfterUpdate",
         "ComboBox.Exit",

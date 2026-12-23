@@ -31,6 +31,9 @@ Private mDefault As Boolean
 Private mCancel As Boolean
 Private mFocused As Boolean
 
+' Kept for code that reads them back; they change nothing yet.
+Private mWordWrap As Boolean
+
 Private Sub Class_Initialize()
     Set mCore = Nothing
     Set mCore = New OxControlCore
@@ -38,6 +41,7 @@ Private Sub Class_Initialize()
     mDefault = False
     mCancel = False
     mFocused = False
+    mWordWrap = False
 End Sub
 
 ' --- IOxControl ---
@@ -419,4 +423,116 @@ Public Property Get ForeColor() As Long
 End Property
 Public Property Let ForeColor(ByVal Value As Long)
     mCore.ForeColor = Value
+End Property
+
+' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
+
+Public Sub ZOrder(Optional ByVal zPosition As Variant)
+    mCore.SendTo zPosition
+End Sub
+
+Public Property Get Parent() As Object
+    Set Parent = mCore.Container
+End Property
+
+Public Property Get Object() As Object
+    Set Object = Me
+End Property
+
+Public Property Get FontName() As String
+    FontName = mCore.FontObject().Name
+End Property
+Public Property Let FontName(ByVal Value As String)
+    mCore.FontObject().Name = Value
+End Property
+
+Public Property Get FontSize() As Currency
+    FontSize = mCore.FontObject().Size
+End Property
+Public Property Let FontSize(ByVal Value As Currency)
+    mCore.FontObject().Size = Value
+End Property
+
+Public Property Get FontBold() As Boolean
+    FontBold = mCore.FontObject().Bold
+End Property
+Public Property Let FontBold(ByVal Value As Boolean)
+    mCore.FontObject().Bold = Value
+End Property
+
+Public Property Get FontItalic() As Boolean
+    FontItalic = mCore.FontObject().Italic
+End Property
+Public Property Let FontItalic(ByVal Value As Boolean)
+    mCore.FontObject().Italic = Value
+End Property
+
+Public Property Get FontUnderline() As Boolean
+    FontUnderline = mCore.FontObject().Underline
+End Property
+Public Property Let FontUnderline(ByVal Value As Boolean)
+    mCore.FontObject().Underline = Value
+End Property
+
+Public Property Get FontStrikethru() As Boolean
+    FontStrikethru = mCore.FontObject().Strikethrough
+End Property
+Public Property Let FontStrikethru(ByVal Value As Boolean)
+    mCore.FontObject().Strikethrough = Value
+End Property
+
+Public Property Get FontWeight() As Integer
+    FontWeight = mCore.FontObject().Weight
+End Property
+Public Property Let FontWeight(ByVal Value As Integer)
+    mCore.FontObject().Weight = Value
+End Property
+
+Public Property Get AutoSize() As Boolean
+    AutoSize = mCore.AutoSize
+End Property
+Public Property Let AutoSize(ByVal Value As Boolean)
+    mCore.AutoSize = Value
+End Property
+
+Public Property Get BackStyle() As Long
+    BackStyle = mCore.BackStyle
+End Property
+Public Property Let BackStyle(ByVal Value As Long)
+    mCore.BackStyle = Value
+End Property
+
+Public Property Get Locked() As Boolean
+    Locked = mCore.Locked
+End Property
+Public Property Let Locked(ByVal Value As Boolean)
+    mCore.Locked = Value
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mCore.PointerValue
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mCore.MousePointer = Value
+End Property
+
+Public Property Get TakeFocusOnClick() As Boolean
+    TakeFocusOnClick = mCore.TakeFocusOnClick
+End Property
+Public Property Let TakeFocusOnClick(ByVal Value As Boolean)
+    mCore.TakeFocusOnClick = Value
+End Property
+
+' --- Kept, without an effect yet ---
+Public Property Get WordWrap() As Boolean
+    WordWrap = mWordWrap
+End Property
+Public Property Let WordWrap(ByVal Value As Boolean)
+    mWordWrap = Value
 End Property

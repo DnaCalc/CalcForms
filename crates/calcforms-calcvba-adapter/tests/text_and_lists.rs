@@ -1,0 +1,188 @@
+//! Text boxes with several lines, password boxes, and the open list and editing of a combo box.
+mod common;
+use common::run_class;
+
+const FORM: &str = r#"Option Explicit
+Private F As UserForm
+Private R As OxReducer
+Private WithEvents Memo As TextBox
+Private WithEvents Pick As ComboBox
+Private Log As String
+
+Private Sub CalcFormsHostBuild()
+    Set F = New UserForm
+    F.Width = 300
+    F.Height = 200
+    Set Memo = F.Controls.Add("Forms.TextBox.1", "Memo")
+    Memo.Move 10, 10, 72, 40
+    Set Pick = F.Controls.Add("Forms.ComboBox.1", "Pick")
+    Pick.Move 100, 10, 90, 18
+    Pick.AddItem "Small"
+    Pick.AddItem "Medium"
+    Pick.AddItem "Large"
+    Set R = New OxReducer
+    R.Init F
+    Log = R.Dispatch("show", 0, 0, 0, 0)
+    Log = ""
+End Sub
+Private Sub CalcFormsHostPerformInitialize()
+End Sub
+Private Sub CalcFormsHostRender()
+    F.Render 96, 96
+End Sub
+
+Private Sub Pick_Change()
+    Log = Log & "Change(" & Pick.Text & ") "
+End Sub
+Private Sub Pick_Click()
+    Log = Log & "Click(" & Pick.ListIndex & ") "
+End Sub
+
+Private Sub Press(ByVal Code As Integer, Optional ByVal Shift As Integer)
+    Dim Ignored As String
+    Ignored = R.DispatchKey("keydown", Code, Shift)
+    F.Render 96, 96
+End Sub
+Private Sub TypeText(ByVal Text As String)
+    Dim I As Long, Ignored As String
+    For I = 1 To Len(Text)
+        Ignored = R.DispatchChar(Mid$(Text, I, 1))
+    Next I
+    F.Render 96, 96
+End Sub
+Private Sub Mouse(ByVal Kind As String, ByVal X As Long, ByVal Y As Long)
+    Dim Ignored As String
+    Ignored = R.Dispatch(Kind, X, Y, 1, 0)
+    F.Render 96, 96
+End Sub
+
+Public Function Lines() As String
+    Memo.MultiLine = True
+    Memo.SetFocus
+    ' The box is 60 points wide inside, and a letter is 4: 15 letters.
+    Memo.Text = "one two three four" & vbCrLf & "five"
+    Memo.SelStart = 0
+    F.Render 96, 96
+    Lines = "lines=" & Memo.LineCount
+    Press 40
+    Press 40
+    Lines = Lines & " down2=" & Memo.SelStart & " line=" & Memo.CurLine
+    Press 35
+    Lines = Lines & " end=" & Memo.SelStart
+    Press 38
+    Lines = Lines & " up=" & Memo.SelStart
+    Press 13
+    Lines = Lines & " enter=" & Len(Memo.Text)
+    Memo.EnterKeyBehavior = True
+    Press 13
+    Lines = Lines & " behavior=" & Len(Memo.Text)
+    Mouse "mousedown", 20, 14
+    Lines = Lines & " click=" & Memo.SelStart
+    Memo.Locked = True
+    TypeText "x"
+    Lines = Lines & " locked=" & Len(Memo.Text)
+End Function
+
+Public Function Password() As String
+    Memo.SetFocus
+    Memo.PasswordChar = "*"
+    Memo.MaxLength = 4
+    TypeText "secret"
+    Password = Memo.Text & " " & Memo.TextLength & " " & InStr(R.AccessibilitySnapshot, "secr") & _
+        " " & (InStr(R.AccessibilitySnapshot, "value=****") > 0)
+    Press 65, 2
+    Press 67, 2
+    Password = Password & " [" & R.TakeCopied & "]"
+End Function
+
+Public Function Picks() As String
+    ' The drop button, then the second row of the list under the box.
+    Mouse "mousedown", 185, 18
+    Mouse "mouseup", 185, 18
+    Picks = "open=" & Pick.DropDownOpen
+    Mouse "mousedown", 120, 45
+    Mouse "mouseup", 120, 45
+    Picks = Picks & " " & Log & "open=" & Pick.DropDownOpen
+    Log = ""
+    ' A press beside the list closes it.
+    Mouse "mousedown", 185, 18
+    Mouse "mouseup", 185, 18
+    Mouse "mousedown", 250, 150
+    Picks = Picks & " beside=" & Pick.DropDownOpen & " " & Log
+End Function
+
+Public Function Edits() As String
+    Pick.SetFocus
+    TypeText "l"
+    Edits = Pick.Text & "/" & Pick.SelText
+    Press 8
+    Edits = Edits & " back=" & Pick.Text
+    Press 36
+    TypeText "X"
+    Edits = Edits & " home=" & Pick.Text & " found=" & Pick.MatchFound
+    Pick.Style = 2
+    TypeText "m"
+    Edits = Edits & " list=" & Pick.Text
+    On Error Resume Next
+    Pick.Text = "None"
+    Edits = Edits & " wrong=" & Err.Number
+End Function
+
+Public Function Members() As String
+    Pick.ColumnCount = 3
+    Pick.ColumnWidths = "50;0 pt;1 in"
+    Pick.FontBold = True
+    Members = Pick.ColumnWidths & " " & Pick.Font.Weight & " " & (Pick.Parent Is F) & " " & Pick.Object.Name
+    Pick.Clear
+    Members = Members & " " & Pick.ColumnWidths
+    Memo.ZOrder 0
+    Pick.Move 10, 10
+    Mouse "mousedown", 20, 18
+    Members = Members & " front=" & R.FocusName
+    Pick.ZOrder
+    Mouse "mousedown", 20, 18
+    Members = Members & " front=" & R.FocusName
+End Function
+"#;
+
+fn run(member: &str) -> String {
+    run_class(FORM.to_owned(), "TextAndLists", member)
+}
+
+#[test]
+fn a_text_box_with_several_lines_wraps_moves_and_edits_by_line() {
+    // Lines: "one two three " (0), "four" (14), "five" (20).
+    assert_eq!(
+        run("Lines"),
+        "lines=3 down2=20 line=2 end=24 up=18 enter=24 behavior=26 click=0 locked=26"
+    );
+}
+
+#[test]
+fn a_password_box_shows_and_copies_no_letters() {
+    assert_eq!(run("Password"), "secr 4 0 True []");
+}
+
+#[test]
+fn the_mouse_picks_a_row_of_the_open_list() {
+    assert_eq!(
+        run("Picks"),
+        "open=True Change(Medium) Click(1) open=False beside=False "
+    );
+}
+
+#[test]
+fn a_combo_box_edits_its_text_and_completes_it_from_the_rows() {
+    assert_eq!(
+        run("Edits"),
+        "Large/arge back=L home=XL found=False list=Medium wrong=380"
+    );
+}
+
+#[test]
+fn members_of_every_control() {
+    assert_eq!(
+        run("Members"),
+        "50 pt;0 pt;72 pt 700 True Pick 50 pt;0 pt;72 pt front=Memo front=Pick"
+    );
+}

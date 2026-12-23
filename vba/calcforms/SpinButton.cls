@@ -30,6 +30,9 @@ Private mOrientation As fmOrientation
 Private mFocused As Boolean
 Private mEditDirty As Boolean
 
+' Kept for code that reads them back; they change nothing yet.
+Private mDelay As Long
+
 Private Sub Class_Initialize()
     Set mCore = Nothing
     Set mCore = New OxControlCore
@@ -42,6 +45,7 @@ Private Sub Class_Initialize()
     mOrientation = fmOrientationAuto
     mFocused = False
     mEditDirty = False
+    mDelay = 50
 End Sub
 
 ' --- IOxControl ---
@@ -524,3 +528,38 @@ End Function
 Private Sub IOxCellBound_RaiseChange()
     RaiseEvent Change
 End Sub
+
+' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
+Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
+    If Not IsMissing(Left) Then Me.Left = Left
+    If Not IsMissing(Top) Then Me.Top = Top
+    If Not IsMissing(Width) Then Me.Width = Width
+    If Not IsMissing(Height) Then Me.Height = Height
+End Sub
+
+Public Sub ZOrder(Optional ByVal zPosition As Variant)
+    mCore.SendTo zPosition
+End Sub
+
+Public Property Get Parent() As Object
+    Set Parent = mCore.Container
+End Property
+
+Public Property Get Object() As Object
+    Set Object = Me
+End Property
+
+Public Property Get MousePointer() As Long
+    MousePointer = mCore.PointerValue
+End Property
+Public Property Let MousePointer(ByVal Value As Long)
+    mCore.MousePointer = Value
+End Property
+
+' --- Kept, without an effect yet ---
+Public Property Get Delay() As Long
+    Delay = mDelay
+End Property
+Public Property Let Delay(ByVal Value As Long)
+    mDelay = Value
+End Property

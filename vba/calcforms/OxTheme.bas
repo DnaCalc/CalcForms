@@ -137,7 +137,7 @@ End Function
 
 ' A saved form gives a CheckBox or OptionButton its BackColor: that is the ground, not the glyph.
 Private Sub PaintGlyphGround(ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder)
-    If Core.BackColor = oxColorAuto Then Exit Sub
+    If Core.BackColor = oxColorAuto Or Core.BackStyle = 0 Then Exit Sub
     Surface.FillRect Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, _
         OxThemeSceneColor(Core.BackColor), 255
 End Sub
@@ -185,8 +185,9 @@ End Function
 Public Sub OxThemePaintControlFrame( _
         ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, _
         Optional ByVal DefaultOutline As Boolean = False)
-    Surface.FillRect Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, _
-        OxThemeResolveFace(Core), 255
+    If Core.BackStyle <> 0 Then
+        Surface.FillRect Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, OxThemeResolveFace(Core), 255
+    End If
 
     Dim EdgeName As String
     EdgeName = OxThemeEdgeName(Core.SpecialEffect)
@@ -306,7 +307,8 @@ Public Sub OxThemePaintListBox( _
         ByVal ListIndex As Long, _
         ByVal Focused As Boolean, _
         ByVal SelectedRowsCsv As String, _
-        ByVal RowCount As Long, ByVal RowHeight As Single, ByVal TopIndex As Long, ByVal ViewportHeight As Single)
+        ByVal RowCount As Long, ByVal RowHeight As Single, ByVal TopIndex As Long, ByVal ViewportHeight As Single, _
+        ByVal Columns As Long, ByVal Edges As Variant)
     Const Inset As Single = 1.5
 
     Surface.OpenNode Core.NodeId, True, Core.PaintParentId, Core.ZOrder, _
@@ -345,12 +347,16 @@ Public Sub OxThemePaintListBox( _
                 OxThemeSelectionBackColor(), 255
             TextColor = OxThemeSelectionTextColor()
         End If
-        Dim RunId As String
-        RunId = Core.TextPartRunId(I)
-        If Len(RunId) > 0 And TextW > 0 Then
-            Surface.DrawText Core.PaintLeft + 8.25, SelY, TextW, _
-                RowHeight, RunId, "left", False, True, TextColor, 255, False, Not Core.Enabled
-        End If
+        Dim RunId As String, Column As Long, CellW As Single
+        For Column = 0 To Columns - 1
+            RunId = Core.TextPartRunId(I * Columns + Column)
+            CellW = Edges(Column + 1) - Edges(Column)
+            If Column = Columns - 1 Or Edges(Column) + CellW > TextW Then CellW = TextW - Edges(Column)
+            If Len(RunId) > 0 And CellW > 0 Then
+                Surface.DrawText Core.PaintLeft + 8.25 + Edges(Column), SelY, CellW, _
+                    RowHeight, RunId, Core.AlignName, False, True, TextColor, 255, False, Not Core.Enabled
+            End If
+        Next Column
     Next I
     If Focused And Core.Enabled And ListIndex >= TopIndex Then
         Surface.StrokeRect Core.PaintLeft + Inset, Core.PaintTop + Inset + (ListIndex - TopIndex) * RowHeight, SelW, RowHeight, _
@@ -360,24 +366,15 @@ Public Sub OxThemePaintListBox( _
     Surface.CloseNode
 End Sub
 
+' The box of a ComboBox with its drop button. The text comes from the box's own editor.
 Public Sub OxThemePaintComboBox( _
         ByVal Core As OxControlCore, _
         ByVal Surface As OxSceneBuilder, _
-        ByVal ListIndex As Long, _
+        ByVal Editor As TextBox, _
         ByVal Focused As Boolean, _
-        ByVal DropDownOpen As Boolean, _
-        ByVal RowCount As Long, _
         ByVal ButtonWidth As Single)
-    Const Inset As Single = 3
-    Const TextInsetX As Single = 9
-    Const RowHeight As Single = 14
-
-    Dim PopupHeight As Single
-    PopupHeight = 0
-    If DropDownOpen Then PopupHeight = RowHeight * RowCount
-
     Surface.OpenNode Core.NodeId, True, Core.PaintParentId, Core.ZOrder, _
-        Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height + PopupHeight, Core.Visible
+        Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, Core.Visible
 
     OxThemePaintControlFrame Core, Surface
 
@@ -400,39 +397,44 @@ Public Sub OxThemePaintComboBox( _
         Surface.StrokeRect Core.PaintLeft, Core.PaintTop, Core.Width, Core.Height, _
             OxThemeFocusAdornerColor(), 255, 1
     End If
+    Editor.PaintUnderText Surface
+    Surface.CloseNode
+    Editor.PaintText Surface
+End Sub
 
-    If Len(Core.DisplayText) > 0 Then
-        Dim RunId As String
-        RunId = Core.RunId
-        If Len(RunId) = 0 Then RunId = "0"
-        Dim TextW As Single, TextH As Single
-        TextW = Core.Width - ButtonWidth - TextInsetX - Inset
-        If TextW < 1 Then TextW = 1
-        TextH = Core.MeasuredHeight
-        If TextH > Core.Height - Inset - 1.5 Then TextH = Core.Height - Inset - 1.5
-        If TextH < 1 Then TextH = 1
-        OxThemePaintTextRun Core, Surface, _
-            Core.PaintLeft + TextInsetX, Core.PaintTop + Inset, TextW, TextH, _
-            RunId, "left", False, True, False
-    End If
-
-    If DropDownOpen Then
-        Dim PopupTop As Single
-        PopupTop = Core.PaintTop + Core.Height
-        Surface.FillRect Core.PaintLeft, PopupTop, Core.Width, PopupHeight, OxThemeResolveFace(Core), 255
-        Surface.DrawEdge Core.PaintLeft, PopupTop, Core.Width, PopupHeight, "sunken", _
-            OxThemeEdgeLight(), OxThemeEdgeShadow()
-        If ListIndex >= 0 Then
-            Surface.FillRect Core.PaintLeft + Inset, PopupTop + Inset + (ListIndex * RowHeight), _
-                Core.Width - (Inset * 2), RowHeight, OxThemeSelectionBackColor(), 255
+' The open list, over all other controls. The core's text part 1 + n holds cell n of the rows in view.
+Public Sub OxThemePaintDropList( _
+        ByVal Core As OxControlCore, ByVal Surface As OxSceneBuilder, ByVal NodeId As Long, _
+        ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single, _
+        ByVal TopRow As Long, ByVal Rows As Long, ByVal RowCount As Long, ByVal HotRow As Long, _
+        ByVal RowHeight As Single, ByVal Columns As Long, ByVal Edges As Variant, ByVal BarWidth As Single)
+    Dim Row As Long, Column As Long, CellW As Single, TextW As Single, RowY As Single, Color As Long
+    Surface.OpenNode NodeId, True, 0, 2000000000, X, Y, W, H, True
+    Surface.FillRect X, Y, W, H, OxThemeResolveFace(Core), 255
+    TextW = W - BarWidth - 7
+    For Row = 0 To Rows - 1
+        If TopRow + Row >= RowCount Then Exit For
+        RowY = Y + 0.75 + Row * RowHeight
+        Color = OxThemeResolveText(Core)
+        If TopRow + Row = HotRow Then
+            Surface.FillRect X + 0.75, RowY, W - BarWidth - 1.5, RowHeight, OxThemeSelectionBackColor(), 255
+            Color = OxThemeSelectionTextColor()
         End If
-        Dim I As Long
-        For I = 1 To RowCount - 1
-            Surface.FillRect Core.PaintLeft + 1, PopupTop + (I * RowHeight), _
-                Core.Width - 2, 1, &HE8E8E8, 255
-        Next I
+        For Column = 0 To Columns - 1
+            CellW = Edges(Column + 1) - Edges(Column)
+            If Column = Columns - 1 Or Edges(Column) + CellW > TextW Then CellW = TextW - Edges(Column)
+            If CellW > 0 Then
+                Surface.DrawText X + 5 + Edges(Column), RowY, CellW, RowHeight, Core.TextPartRunId(1 + Row * Columns + Column), _
+                    Core.AlignName, False, True, Color, 255, False, False
+            End If
+        Next Column
+    Next Row
+    If BarWidth > 0 Then
+        Surface.FillRect X + W - BarWidth, Y, BarWidth, H, OxThemeEdgeLight(), 255
+        Surface.FillRect X + W - BarWidth + 1.5, Y + 0.75 + (H - 1.5) * TopRow / RowCount, BarWidth - 3, _
+            (H - 1.5) * Rows / RowCount, OxThemeEdgeShadow(), 255
     End If
-
+    Surface.StrokeRect X, Y, W, H, OxThemeBorderColor(), 255, 0.75
     Surface.CloseNode
 End Sub
 
@@ -486,7 +488,7 @@ Public Sub OxThemePaintCheckBox( _
         Dim RunId As String
         RunId = Core.RunId
         If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, "left", False, True, False
+        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, Core.AlignName, False, True, False
     End If
 
     If Focused And Core.Enabled Then
@@ -539,7 +541,7 @@ Public Sub OxThemePaintOptionButton( _
         Dim RunId As String
         RunId = Core.RunId
         If Len(RunId) = 0 Then RunId = "0"
-        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, "left", False, True, False
+        OxThemePaintTextRun Core, Surface, Tx, Ty, Tw, Th, RunId, Core.AlignName, False, True, False
     End If
 
     If Focused And Core.Enabled Then
