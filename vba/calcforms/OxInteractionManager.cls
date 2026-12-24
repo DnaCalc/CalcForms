@@ -132,6 +132,11 @@ Public Sub Init(ByVal Form As UserForm)
     mCursorPointer = 0
 End Sub
 
+Friend Sub Dissolve()
+    Set mFormEvents = Nothing
+    Set mForm = Nothing
+End Sub
+
 ' The host pushes the current clipboard text before dispatching a Ctrl+V (the live OS clipboard
 ' read is the host's job; the reducer treats it as already-resolved text). "" = empty clipboard.
 Public Sub SetClipboardText(ByVal Text As String)

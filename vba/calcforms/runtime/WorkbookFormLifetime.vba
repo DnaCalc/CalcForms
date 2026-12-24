@@ -592,4 +592,6 @@ Private Sub Class_Terminate()
         CalcFormsHostLoaded = False
         CalcFormsHostPerformTerminate
     End If
+    If Not CalcFormsHostReducer Is Nothing Then CalcFormsHostReducer.Dissolve
+    If Not CalcFormsHostForm Is Nothing Then CalcFormsHostForm.Dissolve
 End Sub

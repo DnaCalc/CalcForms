@@ -16,6 +16,12 @@ Public Sub Init(ByVal Form As UserForm)
     mInteraction.Init Form
 End Sub
 
+' The form is closed for good: this lets go of it.
+Public Sub Dissolve()
+    If Not mInteraction Is Nothing Then mInteraction.Dissolve
+    Set mInteraction = Nothing
+End Sub
+
 Public Sub SetClipboardText(ByVal Text As String)
     mInteraction.SetClipboardText Text
 End Sub

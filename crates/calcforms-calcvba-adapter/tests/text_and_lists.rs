@@ -89,6 +89,29 @@ Public Function LongList() As String
     LongList = Rows.ListCount & Rows.List(1999, 3) & " " & Rows.Core.MeasureTextCount
 End Function
 
+' A form that is closed for good lets go of its controls. Code can go on with the ones it holds.
+Public Function Dissolved() As String
+    Dim Form As UserForm, Inner As TextBox, Box As Frame, Book As MultiPage
+    Dim Strip As TabStrip, Keys As OxReducer
+    Set Form = New UserForm
+    Set Box = Form.Controls.Add("Forms.Frame.1", "Box")
+    Set Inner = Box.Controls.Add("Forms.TextBox.1", "Inner")
+    Set Book = Form.Controls.Add("Forms.MultiPage.1", "Book")
+    Set Strip = Form.Controls.Add("Forms.TabStrip.1", "Strip")
+    Inner.Text = "kept"
+    Set Keys = New OxReducer
+    Keys.Init Form
+    Keys.Dispatch "show", 0, 0, 0, 0
+    Form.Render 96, 96
+    Keys.Dissolve
+    Form.Dissolve
+    Dissolved = Form.Controls.Count & Box.Controls.Count & (Form.ControlByName("Inner") Is Nothing) & Inner.Text
+    Inner.Text = "changed"
+    Inner.Font.Size = 12
+    Inner.Left = 30
+    Dissolved = Dissolved & " " & Inner.Text & Inner.Font.Size & Inner.Left & Strip.Tabs.Count
+End Function
+
 ' What Excel 16.0 answered on 23 December 2026.
 Public Function RowClicks() As String
     Set Rows = F.Controls.Add("Forms.ListBox.1", "Rows")
@@ -352,4 +375,9 @@ fn a_long_list_fills_row_by_row() {
     assert_eq!(run("LongList"), "2000last 1999 8000");
     // Making every row's text at each AddItem took minutes.
     assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_closed_form_lets_go_of_its_controls() {
+    assert_eq!(run("Dissolved"), "00Truekept changed12302");
 }

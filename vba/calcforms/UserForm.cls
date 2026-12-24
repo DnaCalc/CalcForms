@@ -179,6 +179,18 @@ Public Sub UnregisterControl(ByVal Control As IOxControl)
     RecordInteractionInvalidated Control
 End Sub
 
+' The form is closed for good. It and its controls hold each other, so without this none of them would
+' ever be released. Controls that code still holds stay usable, on no form.
+Public Sub Dissolve()
+    mInitialized = False
+    Set mOpenList = Nothing
+    ClearInvalidations
+    Set mByName = New Collection
+    Set mListBoxes = Nothing
+    mControls.Dissolve
+    mStructureDirty = True
+End Sub
+
 ' The Forms 2.0 Controls collection: callers create controls with
 ' Controls.Add "Forms.Label.1", "Name".
 Public Property Get Controls() As Controls

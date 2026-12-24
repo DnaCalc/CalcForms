@@ -151,6 +151,25 @@ Public Sub Remove(ByVal IndexOrName As Variant)
     TakeAway Control
 End Sub
 
+' The form of these controls is closed for good: nothing here holds a container any more.
+Friend Sub Dissolve()
+    Dim Control As IOxControl, Book As MultiPage, Strip As TabStrip
+    For Each Control In mItems
+        If Control.HasChildren Then Control.Children.Dissolve
+        Select Case Control.Core.Kind
+            Case oxControlMultiPage
+                Set Book = Control
+                Book.Pages.Dissolve
+            Case oxControlTabStrip
+                Set Strip = Control
+                Strip.Tabs.Dissolve
+        End Select
+        Control.Core.Dissolve
+    Next Control
+    Set mItems = New Collection
+    Set mOwner = Nothing
+End Sub
+
 ' The owner detaches the control and rebuilds the retained root at the next render.
 Friend Function TakeAway(ByVal Leaving As IOxControl) As Boolean
     Dim I As Long

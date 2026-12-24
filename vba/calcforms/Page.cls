@@ -50,6 +50,10 @@ Public Sub Init(ByVal Owner As MultiPage, ByVal Index As Long, ByVal Caption As 
     mCore.DisplayText = Caption
 End Sub
 
+Friend Sub Dissolve()
+    Set mOwner = Nothing
+End Sub
+
 Private Property Get IOxControl_Core() As OxControlCore
     Set IOxControl_Core = mCore
 End Property

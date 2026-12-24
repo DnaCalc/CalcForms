@@ -25,6 +25,10 @@ Public Sub Init(ByVal Owner As TabStrip, ByVal Index As Long, ByVal Caption As S
     mName = "Tab" & CStr(Index + 1)
 End Sub
 
+Friend Sub Dissolve()
+    Set mOwner = Nothing
+End Sub
+
 Public Property Get Name() As String
     Name = mName
 End Property

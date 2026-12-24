@@ -318,6 +318,13 @@ Public Sub Unbind()
     Set mPeerControls = Nothing
 End Sub
 
+' The control's form is closed for good.
+Friend Sub Dissolve()
+    Unbind
+    Set mTabPeers = Nothing
+    If Not mFont Is Nothing Then mFont.Attach Nothing
+End Sub
+
 Public Property Get PeerControls() As Controls
     Set PeerControls = mPeerControls
 End Property

@@ -15,6 +15,15 @@ Public Sub Init(ByVal Owner As TabStrip)
     Set mOwner = Owner
 End Sub
 
+' The form is closed for good.
+Friend Sub Dissolve()
+    Dim Item As Tab
+    For Each Item In mItems
+        Item.Dissolve
+    Next Item
+    Set mOwner = Nothing
+End Sub
+
 ' As in MSForms: the name, the caption and the place, all optional. Without a caption the name is shown.
 Public Function Add(Optional ByVal Name As Variant, Optional ByVal Caption As Variant, Optional ByVal Index As Variant) As Tab
     Dim At As Long, T As Tab
