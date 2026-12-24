@@ -310,6 +310,11 @@ pub fn extra_project() -> SymbolProjectManifest {
         ),
         ("MenuList", include_str!("../../../vba/extra/MenuList.cls")),
         ("Gallery", include_str!("../../../vba/extra/Gallery.cls")),
+        (
+            "SheetTabs",
+            include_str!("../../../vba/extra/SheetTabs.cls"),
+        ),
+        ("Slider", include_str!("../../../vba/extra/Slider.cls")),
         ("TreeList", include_str!("../../../vba/extra/TreeList.cls")),
         ("SpinEdit", include_str!("../../../vba/extra/SpinEdit.cls")),
         ("ExPaint", include_str!("../../../vba/extra/ExPaint.bas")),

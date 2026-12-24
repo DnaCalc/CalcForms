@@ -154,6 +154,17 @@ fn every_extra_control_draws_from_the_compiled_libraries() {
         Sheets.AddItem \"Sheet \" & I, (I + 1) Mod 2, \"A1\"
     Next I
     Styles.Current = 3
+    Dim Tabs As New CalcFormsExtra.SheetTabs, Zoom As New CalcFormsExtra.Slider
+    Tabs.AddTab \"a\", \"Sheet1\", &HFF
+    Tabs.AddTab \"b\", \"Sheet2\"
+    Tabs.AddMark 1, \"1\", &HFF00
+    Tabs.Active = 0
+    Tabs.InView = 1
+    F.Controls.AddControl Tabs, \"Tabs\"
+    Zoom.SetRange 10, 400
+    Zoom.Middle = 100
+    Zoom.Value = 120
+    F.Controls.AddControl Zoom, \"Zoom\"
     Sheets.CheckBoxes = True
     Sheets.Checked(2) = Null
     Sheets.Expanded(4) = False
@@ -200,5 +211,5 @@ End Function
     let run = session.procedures().find(|p| p.name == "Run").unwrap();
     let run = session.bind_procedure(run).unwrap();
     let value = session.call_bound(&run, &[], u64::MAX).unwrap();
-    assert_eq!(value, calcvba_runtime::Variant::from_i32(8));
+    assert_eq!(value, calcvba_runtime::Variant::from_i32(10));
 }
