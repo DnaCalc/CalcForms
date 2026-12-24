@@ -268,6 +268,7 @@ pub fn project() -> SymbolProjectManifest {
                     "UserForm"
                         | "OxReducer"
                         | "OxPicture"
+                        | "OxScroller"
                         | "OxControlCore"
                         | "ReturnInteger"
                         | "ReturnBoolean"
@@ -308,6 +309,8 @@ pub fn extra_project() -> SymbolProjectManifest {
             include_str!("../../../vba/extra/RibbonGroup.cls"),
         ),
         ("MenuList", include_str!("../../../vba/extra/MenuList.cls")),
+        ("Gallery", include_str!("../../../vba/extra/Gallery.cls")),
+        ("TreeList", include_str!("../../../vba/extra/TreeList.cls")),
         ("SpinEdit", include_str!("../../../vba/extra/SpinEdit.cls")),
         ("ExPaint", include_str!("../../../vba/extra/ExPaint.bas")),
     ]

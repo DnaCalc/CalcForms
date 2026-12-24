@@ -110,13 +110,15 @@ Public Property Get Core() As OxControlCore
 End Property
 
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
-    Dim FocusRow As Long, First As Long, High As Single
+    Dim FocusRow As Long, First As Long, High As Single, Current As Long
     High = EffectiveViewportHeight()
     PlaceView
     FocusRow = -1
     If mFocused And mCore.FocusShown And mCore.Enabled Then FocusRow = IIf(mListIndex < 0, 0, mListIndex)
     If mTopIndex > 0 Then First = mTopIndex
-    OxThemePaintListBox mCore, Surface, mView, High, mTopIndex, mSelectedCsv, mListIndex, FocusRow, _
+    ' Only where one row is chosen is the current row the chosen one.
+    Current = IIf(mMultiSelect = fmMultiSelectSingle, mListIndex, -1)
+    OxThemePaintListBox mCore, Surface, mView, High, mTopIndex, mSelectedCsv, Current, FocusRow, _
         First * mColumnCount, mRows.Count * mColumnCount
 End Sub
 
@@ -839,7 +841,13 @@ Private Sub SelectRowAt(ByVal X As Single, ByVal Y As Single, ByVal Shift As Int
     Dim Row As Long
     If Y >= EffectiveViewportHeight() - ROW_INSET Then Exit Sub
     Row = mView.RowAt(X - ROW_INSET, Y - ROW_INSET, mTopIndex)
-    If Row >= 0 Then SelectIndexFromUser Row, Shift
+    If Row < 0 Then Exit Sub
+    If mMultiSelect = fmMultiSelectExtended And (Shift And (SHIFT_MASK Or CTRL_MASK)) = CTRL_MASK Then
+        ' Ctrl with an arrow key only moves the focus, Ctrl with a click also chooses the row or gives it up.
+        If Not mCore.Locked Then ToggleSelected Row, True
+    Else
+        SelectIndexFromUser Row, Shift
+    End If
 End Sub
 
 ' Full rows determine keyboard travel; a partially visible last row still limits

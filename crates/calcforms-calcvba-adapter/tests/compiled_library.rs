@@ -146,6 +146,23 @@ fn every_extra_control_draws_from_the_compiled_libraries() {
     F.Controls.AddControl Rows, \"Rows\"
     Rows.Width = 100
     Rows.Height = 60
+    Dim Styles As New CalcFormsExtra.Gallery, Sheets As New CalcFormsExtra.TreeList
+    Styles.AddHeading \"Light\"
+    Styles.Captions = exCaptionBelow
+    For I = 1 To 30
+        Styles.AddItem \"style\" & I, \"Style \" & I
+        Sheets.AddItem \"Sheet \" & I, (I + 1) Mod 2, \"A1\"
+    Next I
+    Styles.Current = 3
+    Sheets.CheckBoxes = True
+    Sheets.Checked(2) = Null
+    Sheets.Expanded(4) = False
+    F.Controls.AddControl Styles, \"Styles\"
+    Styles.Width = Styles.BestWidth + Styles.BarWidth
+    Styles.Height = 90
+    F.Controls.AddControl Sheets, \"Sheets\"
+    Sheets.Width = 120
+    Sheets.Height = 90
     F.Render 96, 96
     Rows.Height = Rows.BestHeight
     F.Render 96, 96
@@ -183,5 +200,5 @@ End Function
     let run = session.procedures().find(|p| p.name == "Run").unwrap();
     let run = session.bind_procedure(run).unwrap();
     let value = session.call_bound(&run, &[], u64::MAX).unwrap();
-    assert_eq!(value, calcvba_runtime::Variant::from_i32(6));
+    assert_eq!(value, calcvba_runtime::Variant::from_i32(8));
 }
