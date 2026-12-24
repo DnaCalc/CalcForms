@@ -108,7 +108,8 @@ impl SheetPlace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SheetState {
     pub name: String,
-    /// Its value, and the other properties that changed since it was made.
+    /// Its value, and the other properties that changed since it was made. [`write_control`] takes them all;
+    /// where the control is ([`Self::place`]) and whether it is shown stands outside its own state.
     pub properties: Vec<(String, String)>,
 }
 
@@ -128,6 +129,26 @@ impl SheetState {
             Some(Self { name, properties })
         };
         first.lines().zip(now.lines()).map(control).collect()
+    }
+}
+
+impl SheetState {
+    fn property(&self, name: &str) -> Option<&str> {
+        let own = self.properties.iter().find(|(own, _)| own == name);
+        own.map(|(_, value)| value.as_str())
+    }
+    /// Where it is now, if it moved: left, top, width and height, in points from the sheet's corner.
+    pub fn place(&self) -> Option<[f64; 4]> {
+        let place: Vec<f64> = self
+            .property("Place")?
+            .split(' ')
+            .flat_map(str::parse)
+            .collect();
+        place.try_into().ok()
+    }
+    /// Whether it is shown, if that changed.
+    pub fn visible(&self) -> Option<bool> {
+        self.property("Visible").map(|visible| visible == "1")
     }
 }
 

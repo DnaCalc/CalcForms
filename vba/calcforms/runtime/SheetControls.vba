@@ -76,12 +76,16 @@ Public Function CalcFormsHostStates() As String
     CalcFormsHostStates = CalcFormsHostFirstStates & vbFormFeed & CalcFormsHostStatesNow()
 End Function
 Private Function CalcFormsHostStatesNow() As String
-    Dim I As Long, Lines() As String, Control As Object, Line As String, Member As Variant
+    Dim I As Long, Lines() As String, Control As Object, Own As MSForms.IOxControl, Line As String, Member As Variant
     If CalcFormsHostForm.Controls.Count = 0 Then Exit Function
     ReDim Lines(0 To CalcFormsHostForm.Controls.Count - 1)
     For I = 0 To UBound(Lines)
         Set Control = CalcFormsHostForm.Controls.Item(I)
-        Line = Control.Name
+        Set Own = Control
+        With Own.Core
+            Line = .Name & vbTab & "Place=" & Join(Array(Trim$(Str$(.Left)), Trim$(Str$(.Top)), Trim$(Str$(.Width)), Trim$(Str$(.Height))), " ")
+            Line = Line & vbTab & "Visible=" & IIf(.Visible, "1", "0") & CalcFormsHostFont(Control)
+        End With
         ' The value comes last: it must lie between Min and Max.
         For Each Member In Array("Caption", "Enabled", "Locked", "BackColor", "ForeColor", "Min", "Max", "SmallChange", "LargeChange", "Value")
             Line = Line & CalcFormsHostMember(Control, CStr(Member))
@@ -89,6 +93,14 @@ Private Function CalcFormsHostStatesNow() As String
         Lines(I) = Line
     Next I
     CalcFormsHostStatesNow = Join(Lines, vbLf)
+End Function
+' The size, the effects (1 bold, 2 italic, 4 underline, 8 strikethrough), the weight and the name of its font.
+Private Function CalcFormsHostFont(ByVal Control As Object) As String
+    Dim Font As MSForms.Font
+    On Error GoTo Without
+    Set Font = Control.Font
+    CalcFormsHostFont = vbTab & "Font=" & Trim$(Str$(Font.Size)) & Str$(-(Font.Bold + 2 * Font.Italic + 4 * Font.Underline + 8 * Font.Strikethrough)) & Str$(Font.Weight) & " " & Font.Name
+Without:
 End Function
 ' A property as the file has it: 0 or 1 for a Boolean, 2 for a check that is neither. Nothing for one that
 ' the control doesn't have or keep.

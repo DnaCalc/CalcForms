@@ -1603,6 +1603,7 @@ pub(crate) fn rewritten(
     let default_bits = if morph { 0x2c80_081b } else { 0x0080_001b };
     let is_bar = matches!(kind, K::ScrollBar | K::SpinButton);
     let mut changed = false;
+    let mut font = None;
     for (property, value) in properties {
         let number = || {
             let number = value.parse::<i32>();
@@ -1621,6 +1622,22 @@ pub(crate) fn rewritten(
                     record.set_number(various, now);
                     changed = true;
                 }
+                continue;
+            }
+            "Place" => {
+                let place: Vec<f64> = value.split(' ').flat_map(str::parse).collect();
+                let [.., width, height] = place[..] else {
+                    return Err(format!("{property} is {value:?}"));
+                };
+                let size = (himetric(width), himetric(height));
+                if record.pairs.get(&size_bit(kind)) != Some(&size) {
+                    record.set_pair(size_bit(kind), size);
+                    changed = true;
+                }
+                continue;
+            }
+            "Font" if kind.has_font() => {
+                font = Some(value);
                 continue;
             }
             "Caption" | "Value" if morph || property == "Caption" => {
@@ -1659,12 +1676,81 @@ pub(crate) fn rewritten(
             changed = true;
         }
     }
-    if !changed {
+    // The font follows the pictures.
+    let start = bytes.at;
+    let mut own_font = None;
+    if let Some(font) = font {
+        let pictures = match kind {
+            K::Label => 1 << 10 | 1 << 12,
+            K::CommandButton => 1 << 7 | 1 << 10,
+            K::TabStrip => 1 << 24,
+            _ => 1 << 27 | 1 << 28,
+        };
+        for _ in 0..(record.mask & pictures).count_ones() {
+            bytes.picture()?;
+        }
+        let pictures = bytes.at;
+        let mut saved = bytes.record(0x0200, false, TEXT_PROPS)?;
+        if set_font(&mut saved, font)? {
+            let font = saved.write(0x0200, false, TEXT_PROPS)?;
+            own_font = Some([&data[start..pictures], &font].concat());
+        }
+    }
+    if !changed && own_font.is_none() {
         return Ok(None);
     }
     let mut own = record.write(0x0200, wide, layout)?;
+    match own_font {
+        Some(font) => own.extend(font),
+        None => bytes.at = start,
+    }
     own.extend(&data[bytes.at..]);
     Ok(Some(own))
+}
+
+/// Give a `TextProps` the font `font`: its size, its effects (1 bold, 2 italic, 4 underline, 8
+/// strikethrough), its weight and its name. Whether that changes the record.
+fn set_font(record: &mut Record, font: &str) -> Result<bool> {
+    let bad = || format!("Font is {font:?}");
+    let mut parts = font.splitn(4, ' ');
+    let mut part = || parts.next().ok_or_else(bad);
+    let size: f64 = part()?.parse().map_err(|_| bad())?;
+    let effects: u32 = part()?.parse().map_err(|_| bad())?;
+    let weight: u32 = part()?.parse().map_err(|_| bad())?;
+    let name = part()?;
+    let mut changed = false;
+    let mut number = |record: &mut Record, bit, value, default| {
+        if record.number(bit).unwrap_or(default) != value {
+            record.set_number(bit, value);
+            changed = true;
+        }
+    };
+    let saved = record.number(1).unwrap_or(0);
+    number(record, 1, saved & !15 | effects, 0);
+    number(record, 2, (size * 20.0).round() as u32, 160);
+    let regular = if saved & 1 != 0 { 700 } else { 400 };
+    number(record, 7, weight, regular);
+    if !(record.has(0) && record.text(0) == name) {
+        record.set_text(0, name)?;
+        changed = true;
+    }
+    Ok(changed)
+}
+
+fn himetric(points: f64) -> i32 {
+    (points * 2540.0 / 72.0).round() as i32
+}
+
+/// The mask bit of a control's size.
+fn size_bit(kind: ControlKind) -> u8 {
+    use ControlKind as K;
+    match kind {
+        K::Label | K::CommandButton => 5,
+        K::SpinButton | K::ScrollBar => 3,
+        K::TabStrip => 4,
+        K::Image => 9,
+        _ => 8,
+    }
 }
 
 /// The record of a control of `kind` with the format's defaults, `size` in points, and the font of a
@@ -1673,15 +1759,7 @@ pub(crate) fn new_record(kind: ControlKind, size: (f64, f64)) -> Result<Vec<u8>>
     use ControlKind as K;
     let (wide, layout) = layout(kind)?;
     let mut record = Record::default();
-    let himetric = |points: f64| (points * 2540.0 / 72.0).round() as i32;
-    let size_bit = match kind {
-        K::Label | K::CommandButton => 5,
-        K::SpinButton | K::ScrollBar => 3,
-        K::TabStrip => 4,
-        K::Image => 9,
-        _ => 8,
-    };
-    record.set_pair(size_bit, (himetric(size.0), himetric(size.1)));
+    record.set_pair(size_bit(kind), (himetric(size.0), himetric(size.1)));
     let style = match kind {
         K::ListBox => 2,
         K::ComboBox => 3,
@@ -1877,6 +1955,32 @@ mod tests {
                 }
                 assert_eq!(now, expected, "{kind:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_font_and_a_size_are_written_between_what_stays() {
+        for (kind, data) in saved_records() {
+            let before = read(kind, &data);
+            let changes = set(&[("Font", "12.5 7 700 Segoe UI"), ("Place", "5 6.25 144 36")]);
+            let after = rewritten(&data, kind, &changes).unwrap().unwrap();
+            assert_eq!(rewritten(&after, kind, &changes).unwrap(), None);
+            let mut expected = before.clone();
+            (expected.width, expected.height) = (144.0, 36.0);
+            if kind.has_font() {
+                expected.font_name = "Segoe UI".into();
+                expected.font_size = 12.5;
+                expected.bold = true;
+                expected.italic = true;
+                expected.underline = true;
+            }
+            assert_eq!(read(kind, &after), expected, "{kind:?}");
+            let (width, height) = (before.width, before.height);
+            let size = format!("0 0 {width} {height}");
+            assert_eq!(
+                rewritten(&data, kind, &set(&[("Place", &size)])).unwrap(),
+                None
+            );
         }
     }
 
