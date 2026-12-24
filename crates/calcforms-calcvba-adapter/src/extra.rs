@@ -8,7 +8,7 @@ pub use crate::library::extra_project as project;
 /// The library compiled when this crate was built. It goes after
 /// [`library_image`](crate::office::library_image), which it needs.
 pub fn image() -> &'static [u8] {
-    include_bytes!(concat!(env!("OUT_DIR"), "/extra.oxi"))
+    include_bytes!(concat!(env!("OUT_DIR"), "/extra.image"))
 }
 
 /// What a project compiled against [`image`] needs to see of it.

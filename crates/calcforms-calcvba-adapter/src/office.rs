@@ -684,7 +684,7 @@ pub use crate::library::as_reference as library_as_reference;
 /// `calcvba_host::Module::load_project_with_compiled_references`. A project that uses it refers to
 /// [`library_declarations`].
 pub fn library_image() -> &'static [u8] {
-    include_bytes!(concat!(env!("OUT_DIR"), "/library.oxi"))
+    include_bytes!(concat!(env!("OUT_DIR"), "/library.image"))
 }
 
 /// What a project compiled against [`library_image`] needs to see of the library: its public

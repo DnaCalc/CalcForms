@@ -999,7 +999,7 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
             properties.push((property, value.to_string()));
         }
     }
-    // Class table entries describe controls from outside MSForms; their sites are refused below.
+    // Class table entries describe controls from outside MSForms, which the form opens without.
     if flags & 1 << 15 == 0 {
         for _ in 0..bytes.packed(2)? {
             bytes.take(2)?;

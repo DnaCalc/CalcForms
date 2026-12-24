@@ -16,7 +16,7 @@ fn main() {
     compile("extra", &library::extra_project());
 }
 
-/// Writes `<name>.oxi`, the compiled project, and `<name>.txt`, its declarations.
+/// Writes `<name>.image`, the compiled project, and `<name>.txt`, its declarations.
 fn compile(name: &str, project: &SymbolProjectManifest) {
     let image = Module::load_project_with_portability(
         project,
@@ -27,7 +27,7 @@ fn compile(name: &str, project: &SymbolProjectManifest) {
     .unwrap_or_else(|error| panic!("{} does not compile: {error}", project.project_name));
     let out = env::var_os("OUT_DIR").expect("cargo sets OUT_DIR");
     let out = Path::new(&out);
-    fs::write(out.join(format!("{name}.oxi")), image).expect("write the compiled library");
+    fs::write(out.join(format!("{name}.image")), image).expect("write the compiled library");
     let declarations: Vec<String> = project
         .modules
         .iter()
