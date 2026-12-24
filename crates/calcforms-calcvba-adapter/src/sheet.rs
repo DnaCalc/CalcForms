@@ -2,10 +2,13 @@
 //! `Public WithEvents` variable, so `Sheet1.CheckBox1`, `Me.CheckBox1` and `CheckBox1_Click` are
 //! ordinary VBA. One `MSForms.UserForm` for each sheet, which no window shows, is their container.
 
-use crate::designer::{embedded, stream, ControlKind, PersistedControl};
+use crate::designer::{embedded, new_record, rewritten, stream, ControlKind, PersistedControl};
 use crate::office::{literal, valid_name, WorkbookForm};
 use calcvba_symbol::manifest::{ModuleAttributes, ModuleKind, ModuleUnit};
-use std::{io::Cursor, path::Path};
+use std::{
+    io::{Cursor, Write},
+    path::Path,
+};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -21,6 +24,8 @@ pub const FIND_SHEET_CONTROL: &str = "CalcFormsHostSheetControl";
 pub const TURN_SHEET_CONTROLS: &str = "CalcFormsHostSheetTurn";
 /// Where the controls of the sheet whose module is `Sheet` are: [`SheetPlace::read`].
 pub const PLACE_SHEET_CONTROLS: &str = "CalcFormsHostSheetPlaces";
+/// What the controls of the sheet whose module is `Sheet` have for the file: [`SheetState::read`].
+pub const SHEET_CONTROL_STATES: &str = "CalcFormsHostSheetStates";
 
 /// What a sheet's controls are besides their drawing.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -97,6 +102,52 @@ impl SheetPlace {
         };
         answer.lines().map(line).collect()
     }
+}
+
+/// What a control on a sheet has for the file ([`write_control`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetState {
+    pub name: String,
+    /// Its value, and the other properties that changed since it was made.
+    pub properties: Vec<(String, String)>,
+}
+
+impl SheetState {
+    /// The controls in the answer of [`SHEET_CONTROL_STATES`]: how they were at first, and how they are.
+    pub fn read(answer: &str) -> Option<Vec<Self>> {
+        let (first, now) = answer.split_once('\u{c}')?;
+        let control = |(first, now): (&str, &str)| {
+            let first: Vec<_> = first.split('\t').collect();
+            let mut now = now.split('\t');
+            let name = now.next()?.to_owned();
+            let properties = now
+                .filter(|property| property.starts_with("Value=") || !first.contains(property))
+                .filter_map(|property| property.split_once('='))
+                .map(|(property, value)| (property.to_owned(), unescape(value)))
+                .collect();
+            Some(Self { name, properties })
+        };
+        first.lines().zip(now.lines()).map(control).collect()
+    }
+}
+
+/// A text as it was before `CalcFormsHostMember`.
+fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut letters = text.chars();
+    while let Some(letter) = letters.next() {
+        out.push(match letter {
+            '\\' => match letters.next() {
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some('n') => '\n',
+                Some('f') => '\u{c}',
+                _ => '\\',
+            },
+            _ => letter,
+        });
+    }
+    out
 }
 
 /// The classes that a sheet can hold, by the start of their class ID.
@@ -178,6 +229,56 @@ pub fn read_control(
     Some(read().map_err(|error: String| format!("{name}: {error}")))
 }
 
+/// The state `data` of the control that the file saved with the class ID `class`, as [`read_control`]
+/// takes it, with the `properties` that the running control has now. All that they don't name stays byte
+/// for byte. A control without a saved record gets one of this `size` in points. `None` where nothing
+/// changes, or where [`read_control`] has no control.
+pub fn write_control(
+    class: &str,
+    data: &[u8],
+    size: (f64, f64),
+    properties: &[(String, String)],
+) -> Result<Option<Vec<u8>>> {
+    let class = class.trim_matches(['{', '}']);
+    let Some((id, kind)) = CLASSES
+        .into_iter()
+        .find(|(id, _)| id.eq_ignore_ascii_case(class))
+    else {
+        return Ok(None);
+    };
+    let write = |data: &[u8]| {
+        let class = class_bytes(id);
+        let (start, record) = match data.strip_prefix(&class[..]) {
+            Some(record) => (&class[..], record),
+            None => (&[][..], data),
+        };
+        let new;
+        let record = if record.is_empty() {
+            new = new_record(kind, size)?;
+            &new
+        } else {
+            record
+        };
+        let changed = rewritten(record, kind, properties)?;
+        Ok::<_, String>(changed.map(|record| [start, &record].concat()))
+    };
+    if !data.starts_with(&[0xd0, 0xcf, 0x11, 0xe0]) {
+        return write(data);
+    }
+    let path = Path::new("/contents");
+    let mut storage =
+        cfb::CompoundFile::open(Cursor::new(data.to_vec())).map_err(|error| error.to_string())?;
+    let Some(record) = write(&stream(&mut storage, path)?)? else {
+        return Ok(None);
+    };
+    let mut put = || {
+        storage.create_stream(path)?.write_all(&record)?;
+        storage.flush()
+    };
+    put().map_err(|error: std::io::Error| error.to_string())?;
+    Ok(Some(storage.into_inner().into_inner()))
+}
+
 /// A class ID as a file has it: three little-endian numbers, then eight bytes.
 fn class_bytes(id: &str) -> [u8; 16] {
     let digits: Vec<_> = id.bytes().filter(|byte| *byte != b'-').collect();
@@ -226,6 +327,7 @@ impl SheetControls {
         }
         declarations.push_str("Private WithEvents CalcFormsHostForm As MSForms.UserForm\n");
         declarations.push_str("Private CalcFormsHostKeys As MSForms.OxReducer\n");
+        declarations.push_str("Private CalcFormsHostFirstStates As String\n");
         let procedures = include_str!("../../../vba/calcforms/runtime/SheetControls.vba")
             .replace("%NAME%", &literal(&self.module))
             .replace("%BUILD%\n", &build);
@@ -237,6 +339,7 @@ impl SheetControls {
 pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
     let mut build = String::new();
     let (mut find, mut turn, mut place) = (String::new(), String::new(), String::new());
+    let mut states = String::new();
     for sheet in sheets {
         let module = &sheet.module;
         let name = literal(module);
@@ -250,6 +353,9 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
         place.push_str(&format!(
             "    Case LCase$({name}): {PLACE_SHEET_CONTROLS} = {module}.CalcFormsHostPlaces()\n"
         ));
+        states.push_str(&format!(
+            "    Case LCase$({name}): {SHEET_CONTROL_STATES} = {module}.CalcFormsHostStates()\n"
+        ));
     }
     ModuleUnit {
         module_name: SHEET_CONTROLS_MODULE.into(),
@@ -262,7 +368,9 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
              Public Function {TURN_SHEET_CONTROLS}(ByVal Sheet As String, ByVal Turn As String) As String\n    \
              Select Case LCase$(Sheet)\n{turn}    End Select\nEnd Function\n\
              Public Function {PLACE_SHEET_CONTROLS}(ByVal Sheet As String) As String\n    \
-             Select Case LCase$(Sheet)\n{place}    End Select\nEnd Function\n"
+             Select Case LCase$(Sheet)\n{place}    End Select\nEnd Function\n\
+             Public Function {SHEET_CONTROL_STATES}(ByVal Sheet As String) As String\n    \
+             Select Case LCase$(Sheet)\n{states}    End Select\nEnd Function\n"
         ),
     }
 }
@@ -292,5 +400,48 @@ mod tests {
         assert!(read_control("Flag", id, Some(&[1, 2, 3])).unwrap().is_err());
         // Another library's class is not CalcForms' to make.
         assert!(read_control("Picker", "{20DD1B9E-87C4-11D1-8BE3-0000F8754DA1}", None).is_none());
+    }
+
+    #[test]
+    fn a_changed_control_is_written_where_its_record_is() {
+        let id = "{8BD21D40-EC42-11CE-9E0D-00AA006002F3}";
+        let class = class_bytes(&id[1..37]);
+        let states = SheetState::read(
+            "Flag\tCaption=Off\tLocked=0\tValue=0\u{c}Flag\tCaption=On\\\\t\\r\\n\tLocked=0\tValue=1",
+        )
+        .unwrap();
+        assert_eq!(states[0].name, "Flag");
+        let properties = &states[0].properties;
+        let expected = [("Caption", "On\\t\r\n"), ("Value", "1")];
+        assert_eq!(
+            *properties,
+            expected.map(|(name, value)| (name.to_owned(), value.to_owned()))
+        );
+        // Without a record, and in a compound file beside another stream.
+        let bare = write_control(id, &class, (108.0, 24.0), properties)
+            .unwrap()
+            .unwrap();
+        assert!(bare.starts_with(&class));
+        let mut storage = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+        for (name, data) in [("/contents", &[][..]), ("/other", b"kept")] {
+            storage
+                .create_stream(name)
+                .unwrap()
+                .write_all(data)
+                .unwrap();
+        }
+        let compound = storage.into_inner().into_inner();
+        let compound = write_control(id, &compound, (108.0, 24.0), properties)
+            .unwrap()
+            .unwrap();
+        for data in [&bare, &compound] {
+            let control = read_control("Flag", id, Some(data)).unwrap().unwrap();
+            let debug = format!("{control:?}");
+            assert!(debug.contains("On\\\\t\\r\\n"), "{debug}");
+            let again = write_control(id, data, (108.0, 24.0), properties).unwrap();
+            assert_eq!(again, None, "nothing changes twice");
+        }
+        let mut storage = cfb::CompoundFile::open(Cursor::new(compound)).unwrap();
+        assert_eq!(stream(&mut storage, Path::new("/other")).unwrap(), b"kept");
     }
 }

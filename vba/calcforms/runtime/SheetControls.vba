@@ -13,6 +13,7 @@ Public Sub CalcFormsHostBuildControls()
     CalcFormsHostKeys.Init CalcFormsHostForm
     CalcFormsHostForm.PrepareShown
     CalcFormsHostForm.MarkInitialized
+    CalcFormsHostFirstStates = CalcFormsHostStatesNow()
 End Sub
 ' One input to the controls: its kind and arguments, separated by tabs, as for a UserForm, with places
 ' in points from the sheet's corner. Without an input the controls draw themselves (all of them again
@@ -66,6 +67,49 @@ Public Function CalcFormsHostPlaces() As String
         End With
     Next I
     CalcFormsHostPlaces = Join(Lines, vbLf)
+End Function
+' How the controls were when they were made, a form feed, and how they are now, or nothing before they
+' are made. Each is a line for each control: its name, and its properties as Name=Value.
+Public Function CalcFormsHostStates() As String
+    If CalcFormsHostForm Is Nothing Then Exit Function
+    CalcFormsHostForm.FollowCells
+    CalcFormsHostStates = CalcFormsHostFirstStates & vbFormFeed & CalcFormsHostStatesNow()
+End Function
+Private Function CalcFormsHostStatesNow() As String
+    Dim I As Long, Lines() As String, Control As Object, Line As String, Member As Variant
+    If CalcFormsHostForm.Controls.Count = 0 Then Exit Function
+    ReDim Lines(0 To CalcFormsHostForm.Controls.Count - 1)
+    For I = 0 To UBound(Lines)
+        Set Control = CalcFormsHostForm.Controls.Item(I)
+        Line = Control.Name
+        ' The value comes last: it must lie between Min and Max.
+        For Each Member In Array("Caption", "Enabled", "Locked", "BackColor", "ForeColor", "Min", "Max", "SmallChange", "LargeChange", "Value")
+            Line = Line & CalcFormsHostMember(Control, CStr(Member))
+        Next Member
+        Lines(I) = Line
+    Next I
+    CalcFormsHostStatesNow = Join(Lines, vbLf)
+End Function
+' A property as the file has it: 0 or 1 for a Boolean, 2 for a check that is neither. Nothing for one that
+' the control doesn't have or keep.
+Private Function CalcFormsHostMember(ByVal Control As Object, ByVal Member As String) As String
+    Dim Value As Variant, Text As String
+    If Member = "Value" And TypeOf Control Is MSForms.CommandButton Then Exit Function
+    On Error GoTo Without
+    If Member = "Value" And TypeOf Control Is MSForms.ListBox Then
+        If Control.MultiSelect <> 0 Then Exit Function
+    End If
+    Value = VBA.CallByName(Control, Member, VBA.vbGet)
+    If IsNull(Value) Then
+        If Not (TypeOf Control Is MSForms.ListBox Or TypeOf Control Is MSForms.ComboBox) Then Text = "2"
+    ElseIf VarType(Value) = vbBoolean Then
+        Text = IIf(Value, "1", "0")
+    Else
+        Text = CStr(Value)
+    End If
+    Text = Replace(Replace(Replace(Text, "\", "\\"), vbTab, "\t"), vbFormFeed, "\f")
+    CalcFormsHostMember = vbTab & Member & "=" & Replace(Replace(Text, vbCr, "\r"), vbLf, "\n")
+Without:
 End Function
 Public Function CalcFormsHostControl(ByVal Name As String) As Object
     CalcFormsHostBuildControls

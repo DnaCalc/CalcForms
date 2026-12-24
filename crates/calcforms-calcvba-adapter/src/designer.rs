@@ -6,7 +6,7 @@
 //! Record layouts: MS-OFORMS 2.2 and `ms_oforms_persistence_facts.v1.json` (oxforms-jbjp.3).
 
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, String>;
@@ -743,6 +743,7 @@ impl<'a> Bytes<'a> {
         data.align(4)?;
         for (bit, field) in present() {
             let count = record.numbers.get(&bit).copied().unwrap_or(0);
+            let start = data.at;
             match field {
                 Pair => {
                     let pair = (data.number(4)? as i32, data.number(4)? as i32);
@@ -763,6 +764,9 @@ impl<'a> Bytes<'a> {
                 }
                 _ => {}
             }
+            record
+                .extra
+                .insert(bit, data.bytes[start..data.at].to_vec());
         }
         if data.left() != 0 {
             return Err("unaccounted data in an MS-OFORMS record".into());
@@ -786,9 +790,58 @@ struct Record {
     numbers: BTreeMap<u8, u32>,
     pairs: BTreeMap<u8, (i32, i32)>,
     texts: BTreeMap<u8, Vec<String>>,
+    /// What the extra data block has for each property that is there.
+    extra: BTreeMap<u8, Vec<u8>>,
 }
 
 impl Record {
+    fn set_number(&mut self, bit: u8, value: u32) {
+        self.mask |= 1 << bit;
+        self.numbers.insert(bit, value);
+    }
+    fn set_pair(&mut self, bit: u8, pair: (i32, i32)) {
+        self.mask |= 1 << bit;
+        let bytes = [pair.0.to_le_bytes(), pair.1.to_le_bytes()].concat();
+        self.extra.insert(bit, bytes);
+    }
+    fn set_text(&mut self, bit: u8, text: &str) -> Result<()> {
+        let narrow = text.chars().all(|letter| u32::from(letter) <= 0xff);
+        let mut bytes: Vec<u8> = if narrow {
+            text.chars().map(|letter| letter as u8).collect()
+        } else {
+            text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+        };
+        let count = u32::try_from(bytes.len()).map_err(|error| error.to_string())?;
+        self.set_number(bit, count | if narrow { 0x8000_0000 } else { 0 });
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        self.extra.insert(bit, bytes);
+        Ok(())
+    }
+    /// The bytes that [`Bytes::record`] reads.
+    fn write(&self, version: u16, wide: bool, layout: &[(u8, Field)]) -> Result<Vec<u8>> {
+        let mut data = self.mask.to_le_bytes()[..if wide { 8 } else { 4 }].to_vec();
+        for (bit, field) in layout {
+            let width = match field {
+                U8 => 1,
+                U16 => 2,
+                U32 | Text | Texts => 4,
+                Flag | Pair => continue,
+            };
+            if let Some(value) = self.numbers.get(bit) {
+                data.resize(data.len().next_multiple_of(width), 0);
+                data.extend(&value.to_le_bytes()[..width]);
+            }
+        }
+        data.resize(data.len().next_multiple_of(4), 0);
+        for (bit, _) in layout {
+            data.extend(self.extra.get(bit).into_iter().flatten());
+        }
+        let size = u16::try_from(data.len())
+            .map_err(|_| "a control's record holds no more than 64 KB".to_string())?;
+        let mut bytes = [version.to_le_bytes(), size.to_le_bytes()].concat();
+        bytes.append(&mut data);
+        Ok(bytes)
+    }
     fn has(&self, bit: u8) -> bool {
         self.mask & 1 << bit != 0
     }
@@ -1072,7 +1125,10 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
     ))
 }
 
-pub(crate) fn stream(storage: &mut Storage<'_>, path: &Path) -> Result<Vec<u8>> {
+pub(crate) fn stream<F: Read + Seek>(
+    storage: &mut cfb::CompoundFile<F>,
+    path: &Path,
+) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     storage
         .open_stream(path)
@@ -1523,6 +1579,145 @@ pub(crate) fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()
     Ok(())
 }
 
+/// `data`, the record of a control of `kind` and what follows it, with these `properties` as running
+/// controls give them ([`crate::sheet::SheetState`]). Everything else stays as it is. `None` where the
+/// record has them already.
+pub(crate) fn rewritten(
+    data: &[u8],
+    kind: ControlKind,
+    properties: &[(String, String)],
+) -> Result<Option<Vec<u8>>> {
+    use ControlKind as K;
+    let (wide, layout) = layout(kind)?;
+    let mut bytes = Bytes::new(data);
+    let mut record = bytes.record(0x0200, wide, layout)?;
+    let morph = kind.is_morph();
+    // The mask bits of VariousPropertyBits, ForeColor and BackColor, and the bits that are set in a
+    // record without the first.
+    let (various, fore, back) = match kind {
+        K::TabStrip => (18, Some(2), 1),
+        K::Image => (13, None, 4),
+        _ if morph => (0, Some(2), 1),
+        _ => (2, Some(0), 1),
+    };
+    let default_bits = if morph { 0x2c80_081b } else { 0x0080_001b };
+    let is_bar = matches!(kind, K::ScrollBar | K::SpinButton);
+    let mut changed = false;
+    for (property, value) in properties {
+        let number = || {
+            let number = value.parse::<i32>();
+            number.map_err(|_| format!("{property} is {value:?}"))
+        };
+        let bit = match property.as_str() {
+            "Enabled" | "Locked" => {
+                let flag = 1 << if property == "Enabled" { 1 } else { 2 };
+                let bits = record.number(various).unwrap_or(default_bits);
+                let now = if value == "1" {
+                    bits | flag
+                } else {
+                    bits & !flag
+                };
+                if now != bits {
+                    record.set_number(various, now);
+                    changed = true;
+                }
+                continue;
+            }
+            "Caption" | "Value" if morph || property == "Caption" => {
+                let bit = match property.as_str() {
+                    "Value" => 22,
+                    _ if morph => 23,
+                    _ if matches!(kind, K::Label | K::CommandButton) => 3,
+                    _ => continue,
+                };
+                let saved = record.text(bit);
+                let same = saved == *value || kind.is_check() && saved.is_empty() && value == "0";
+                if !same {
+                    record.set_text(bit, value)?;
+                    changed = true;
+                }
+                continue;
+            }
+            "Value" if is_bar => 7,
+            "Value" if kind == K::TabStrip => 0,
+            "ForeColor" => match fore {
+                Some(bit) => bit,
+                None => continue,
+            },
+            "BackColor" => back,
+            "Min" if is_bar => 5,
+            "Max" if is_bar => 6,
+            "SmallChange" if kind == K::ScrollBar => 11,
+            "SmallChange" if is_bar => 10,
+            "LargeChange" if kind == K::ScrollBar => 12,
+            _ => continue,
+        };
+        let value = number()? as u32;
+        let saved = record.number(bit);
+        if saved != Some(value) && !(property == "Value" && saved.is_none() && value == 0) {
+            record.set_number(bit, value);
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    let mut own = record.write(0x0200, wide, layout)?;
+    own.extend(&data[bytes.at..]);
+    Ok(Some(own))
+}
+
+/// The record of a control of `kind` with the format's defaults, `size` in points, and the font of a
+/// new control.
+pub(crate) fn new_record(kind: ControlKind, size: (f64, f64)) -> Result<Vec<u8>> {
+    use ControlKind as K;
+    let (wide, layout) = layout(kind)?;
+    let mut record = Record::default();
+    let himetric = |points: f64| (points * 2540.0 / 72.0).round() as i32;
+    let size_bit = match kind {
+        K::Label | K::CommandButton => 5,
+        K::SpinButton | K::ScrollBar => 3,
+        K::TabStrip => 4,
+        K::Image => 9,
+        _ => 8,
+    };
+    record.set_pair(size_bit, (himetric(size.0), himetric(size.1)));
+    let style = match kind {
+        K::ListBox => 2,
+        K::ComboBox => 3,
+        K::CheckBox => 4,
+        K::OptionButton => 5,
+        K::ToggleButton => 6,
+        _ => 0,
+    };
+    if style != 0 {
+        record.set_number(6, style);
+    }
+    let mut bytes = record.write(0x0200, wide, layout)?;
+    if kind.has_font() {
+        let mut font = Record::default();
+        font.set_text(0, "Tahoma")?;
+        font.set_number(2, 165);
+        bytes.extend(font.write(0x0200, false, TEXT_PROPS)?);
+    }
+    Ok(bytes)
+}
+
+/// Whether the mask of the record of a control of `kind` has 64 bits, and its properties.
+fn layout(kind: ControlKind) -> Result<(bool, &'static [(u8, Field)])> {
+    use ControlKind as K;
+    Ok(match kind {
+        K::Label => (false, LABEL),
+        K::CommandButton => (false, COMMAND_BUTTON),
+        K::SpinButton => (false, SPIN_BUTTON),
+        K::ScrollBar => (false, SCROLL_BAR),
+        K::TabStrip => (false, TAB_STRIP),
+        K::Image => (false, IMAGE),
+        K::Frame | K::MultiPage => return Err("container has no data of its own".into()),
+        _ => (true, MORPH),
+    })
+}
+
 /// The properties of a `MorphDataControl` (MS-OFORMS 2.2.5).
 fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
     let style = record.number(6).unwrap_or(1);
@@ -1571,4 +1766,150 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
             .push(("ListStyle", number(17).to_string()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calcvba_office::{OfficeFile, ReadLimits};
+
+    /// The records of the controls that Excel saved in a form, with their kinds.
+    fn saved_records() -> Vec<(ControlKind, Vec<u8>)> {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/workbooks/designer/all-controls.xlsm");
+        let file = std::fs::read(file).unwrap();
+        let office = OfficeFile::read(&file, &ReadLimits::default()).unwrap();
+        // The designer file has a header before its compound file.
+        let designer = office.project.form_files("Ev").unwrap().1;
+        let start = designer
+            .windows(4)
+            .position(|bytes| bytes == [0xd0, 0xcf, 0x11, 0xe0])
+            .unwrap();
+        let mut storage = cfb::CompoundFile::open(Cursor::new(&designer[start..])).unwrap();
+        let mut records = Vec::new();
+        let mut storages = vec![Path::new("/").to_path_buf()];
+        while let Some(path) = storages.pop() {
+            let sites = form_control(&stream(&mut storage, &path.join("f")).unwrap())
+                .unwrap()
+                .1;
+            let objects = stream(&mut storage, &path.join("o")).unwrap_or_default();
+            let mut objects = Bytes::new(&objects);
+            for site in sites {
+                if site.flags & 1 << 4 == 0 {
+                    storages.push(child(&storage, &path, &site).unwrap());
+                    continue;
+                }
+                let data = objects.take(site.size).unwrap().to_vec();
+                let kind = ControlKind::cached(site.class).unwrap_or(ControlKind::TextBox);
+                let mut control = PersistedControl::new(site.name, kind);
+                embedded(&data, &mut control).unwrap();
+                records.push((control.kind, data));
+            }
+        }
+        records
+    }
+
+    fn read(kind: ControlKind, data: &[u8]) -> PersistedControl {
+        let mut control = PersistedControl::new("C".into(), kind);
+        embedded(data, &mut control).unwrap();
+        control
+    }
+
+    fn set(properties: &[(&str, &str)]) -> Vec<(String, String)> {
+        let own = |(name, value): &(&str, &str)| (name.to_string(), value.to_string());
+        properties.iter().map(own).collect()
+    }
+
+    #[test]
+    fn excels_records_are_written_as_they_were_and_with_changes() {
+        let records = saved_records();
+        assert!(records.len() > 10, "{}", records.len());
+        for (kind, data) in records {
+            let (wide, layout) = layout(kind).unwrap();
+            let mut bytes = Bytes::new(&data);
+            let record = bytes.record(0x0200, wide, layout).unwrap();
+            assert_eq!(
+                record.write(0x0200, wide, layout).unwrap(),
+                data[..bytes.at],
+                "{kind:?}"
+            );
+            let before = read(kind, &data);
+            let mut same = vec![("Caption", before.caption.as_str())];
+            if !before.value.is_empty() {
+                same.push(("Value", &before.value));
+            }
+            assert_eq!(
+                rewritten(&data, kind, &set(&same)).unwrap(),
+                None,
+                "{kind:?}"
+            );
+
+            for value in ["1", "A longer Größe", "日本\r\nline", ""] {
+                let text = matches!(kind, ControlKind::TextBox | ControlKind::ComboBox);
+                if !text && value != "1" {
+                    continue;
+                }
+                let changes = set(&[
+                    ("Enabled", "0"),
+                    ("BackColor", "255"),
+                    ("Caption", "New €"),
+                    ("Value", value),
+                ]);
+                let after = rewritten(&data, kind, &changes).unwrap().unwrap();
+                let mut expected = before.clone();
+                expected.enabled = false;
+                expected.back_color = Some(255);
+                if kind.is_check()
+                    || matches!(kind, ControlKind::Label | ControlKind::CommandButton)
+                {
+                    expected.caption = "New €".into();
+                }
+                if !matches!(
+                    kind,
+                    ControlKind::Label | ControlKind::CommandButton | ControlKind::Image
+                ) {
+                    expected.value = value.into();
+                }
+                let mut now = read(kind, &after);
+                if kind.is_morph() && !kind.is_check() {
+                    // The record has room for a caption that these do not show.
+                    now.caption.clone_from(&expected.caption);
+                }
+                assert_eq!(now, expected, "{kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_control_without_a_record_gets_one() {
+        use ControlKind as K;
+        for kind in [
+            K::Label,
+            K::TextBox,
+            K::ListBox,
+            K::ComboBox,
+            K::CheckBox,
+            K::OptionButton,
+        ]
+        .into_iter()
+        .chain([
+            K::ToggleButton,
+            K::CommandButton,
+            K::SpinButton,
+            K::ScrollBar,
+            K::Image,
+            K::TabStrip,
+        ]) {
+            let data = new_record(kind, (72.0, 18.0)).unwrap();
+            let changes = set(&[("ForeColor", "7"), ("Value", "1")]);
+            let data = rewritten(&data, kind, &changes).unwrap().unwrap_or(data);
+            let control = read(kind, &data);
+            assert_eq!(
+                (control.kind, control.width, control.height),
+                (kind, 72.0, 18.0)
+            );
+            let has_value = !matches!(kind, K::Label | K::CommandButton | K::Image);
+            assert_eq!(control.value, if has_value { "1" } else { "" }, "{kind:?}");
+        }
+    }
 }
