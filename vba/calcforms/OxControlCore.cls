@@ -103,6 +103,7 @@ Private mFocusShown As Boolean
 Private mActiveChild As String
 Private mRowSource As String
 Private mControlSource As String
+Private mCellAtOnce As Boolean
 Private mCellSeen As Boolean
 Private mCellText As String
 Private mFollowing As Boolean
@@ -1336,6 +1337,20 @@ Friend Sub UpdateCell()
     mCellSeen = True
     mCellText = Value & ""
     If Not mHost Is Nothing Then mHost.WriteCells mControlSource, Value
+End Sub
+
+' A control on a worksheet: its cell takes every new value at once, also one that code sets.
+Public Property Let CellAtOnce(ByVal Value As Boolean)
+    mCellAtOnce = Value
+End Property
+
+' The control has a new value, and its Change event comes next.
+Friend Sub KeepCell()
+    Dim Bound As IOxCellBound
+    If mFollowing Or Not mCellAtOnce Or Len(mControlSource) = 0 Then Exit Sub
+    Set Bound = mOwner
+    If mCellSeen And mCellText = Bound.CellValue & "" Then Exit Sub
+    UpdateCell
 End Sub
 
 Friend Function ReadCells(ByVal Address As String, ByRef Value As Variant) As Boolean

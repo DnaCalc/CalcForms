@@ -11,7 +11,8 @@ type Result<T> = std::result::Result<T, String>;
 
 /// The module with the procedures that the host calls.
 pub const SHEET_CONTROLS_MODULE: &str = "CalcFormsSheetControls";
-/// Makes every sheet's controls that are not there yet: before the first macro, and after a reset.
+/// Makes every sheet's controls that are not there yet, and brings the others up to date with their
+/// cells: the host calls it before each macro.
 pub const BUILD_SHEET_CONTROLS: &str = "CalcFormsHostBuildSheets";
 /// The control `Name` on the sheet whose module is `Sheet`, or Nothing.
 pub const FIND_SHEET_CONTROL: &str = "CalcFormsHostSheetControl";
@@ -133,6 +134,14 @@ impl SheetControls {
         }
         let (mut declarations, mut build) = (String::new(), String::new());
         form.build_controls(&mut declarations, &mut build)?;
+        // A linked cell takes a value that code sets at once; a form's takes only the person's.
+        for control in form
+            .controls
+            .iter()
+            .filter(|control| !control.control_source.is_empty())
+        {
+            build.push_str(&format!("    {}.Core.CellAtOnce = True\n", control.name));
+        }
         declarations.push_str("Private WithEvents CalcFormsHostForm As MSForms.UserForm\n");
         let procedures = include_str!("../../../vba/calcforms/runtime/SheetControls.vba")
             .replace("%NAME%", &literal(&self.module))

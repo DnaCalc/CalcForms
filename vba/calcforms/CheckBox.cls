@@ -147,6 +147,7 @@ Public Property Let Value(ByVal NewValue As Variant)
     If Changed Then
         mValue = Coerced
         mCore.MarkDirty
+        mCore.KeepCell
         RaiseEvent Change
         If Not IsNull(Coerced) Then RaiseEvent Click
     End If
@@ -394,6 +395,7 @@ Private Sub Toggle()
     End If
     mEditDirty = True
     mCore.MarkDirty
+    mCore.KeepCell
     RaiseEvent Change
     If Not IsNull(mValue) Then RaiseEvent Click
 End Sub

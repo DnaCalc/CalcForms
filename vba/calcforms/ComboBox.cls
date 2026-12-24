@@ -191,6 +191,7 @@ Public Property Let Text(ByVal Value As String)
     If mCore.DisplayText = Value Then Exit Property
     mCore.DisplayText = Value
     mCore.MarkDirty
+    mCore.KeepCell
     RaiseEvent Change
     If Row >= 0 Then RaiseEvent Click
 End Property
@@ -344,6 +345,7 @@ Public Sub Clear()
     mListIndex = -1
     mCore.DisplayText = ""
     mCore.MarkDirty
+    If Changed Then mCore.KeepCell
     If Changed Then RaiseEvent Change
 End Sub
 
@@ -842,6 +844,7 @@ Private Sub ApplyUserText(ByVal NewText As String)
     mListIndex = FindItem(NewText)
     mEditDirty = True
     mCore.MarkDirty
+    mCore.KeepCell
     RaiseEvent Change
 End Sub
 
@@ -873,6 +876,7 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
         mEditDirty = True
     End If
     ShowRow mListIndex
+    mCore.KeepCell
     RaiseEvent Change
     mCore.MarkDirty
     If NewIndex >= 0 Then RaiseEvent Click

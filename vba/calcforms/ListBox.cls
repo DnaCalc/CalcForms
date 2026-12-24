@@ -479,6 +479,7 @@ Public Sub Clear()
     mSelectedCsv = ""
     mAnchorIndex = -1
     RowsChanged
+    If Changed Then mCore.KeepCell
     If Changed Then RaiseEvent Change
 End Sub
 
@@ -974,6 +975,7 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
         mEditDirty = True
         mRowPicked = True
     End If
+    mCore.KeepCell
     RaiseEvent Change
     If Not FromUser And NewIndex >= 0 Then RaiseEvent Click
     mCore.MarkDirty
@@ -1030,6 +1032,7 @@ Private Sub SelectOnlyFromUser(ByVal Index As Long)
     SelectOnly Index
     mEditDirty = True
     mCore.MarkDirty
+    mCore.KeepCell
     RaiseEvent Change
 End Sub
 
@@ -1040,6 +1043,7 @@ Private Sub ToggleSelected(ByVal Index As Long, ByVal FromUser As Boolean)
     mAnchorIndex = Index
     If FromUser Then
         mEditDirty = True
+        mCore.KeepCell
         RaiseEvent Change
     End If
     mCore.MarkDirty
@@ -1065,6 +1069,7 @@ Private Sub SelectRange(ByVal Index As Long, ByVal FromUser As Boolean)
     mListIndex = Index
     If FromUser Then
         mEditDirty = True
+        mCore.KeepCell
         RaiseEvent Change
     End If
     mCore.MarkDirty

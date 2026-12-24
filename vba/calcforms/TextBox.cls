@@ -572,6 +572,7 @@ Public Property Let Text(ByVal Value As String)
     mCore.DisplayText = Value
     ClampSelectionToText
     EnsureCaretVisible
+    mCore.KeepCell
     RaiseEvent Change
 End Property
 
@@ -751,6 +752,7 @@ Public Sub ApplyUserText(ByVal NewText As String)
     mCore.DisplayText = NewText
     CollapseSelection Len(NewText)
     mEditDirty = True
+    mCore.KeepCell
     RaiseEvent Change
 End Sub
 
@@ -848,6 +850,7 @@ Private Sub ReplaceSelection(ByVal NewText As String, ByVal IsUserEdit As Boolea
     If IsUserEdit Then
         mEditDirty = True
     End If
+    If NextText <> OldText Then mCore.KeepCell
     If NextText <> OldText Then RaiseEvent Change
 End Sub
 
@@ -964,6 +967,7 @@ Private Sub ApplyHistoryState(ByVal TargetText As String, ByVal OppositeStack As
     mCompositionText = ""
     mCompositionLength = 0
     mHistoryApplying = False
+    mCore.KeepCell
     RaiseEvent Change
 End Sub
 
@@ -1281,6 +1285,7 @@ Private Sub CancelPendingEdit()
     mCore.DisplayText = mEditOriginalText
     ClampSelectionToText
     EnsureCaretVisible
+    If Changed Then mCore.KeepCell
     If Changed Then RaiseEvent Change
 End Sub
 

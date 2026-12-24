@@ -1,8 +1,12 @@
 Public Sub CalcFormsHostBuildControls()
-    If Not CalcFormsHostForm Is Nothing Then Exit Sub
+    If Not CalcFormsHostForm Is Nothing Then
+        CalcFormsHostForm.FollowCells
+        Exit Sub
+    End If
     Set CalcFormsHostForm = New MSForms.UserForm
     CalcFormsHostForm.Name = %NAME%
 %BUILD%
+    CalcFormsHostForm.MarkInitialized
 End Sub
 Public Function CalcFormsHostControl(ByVal Name As String) As Object
     CalcFormsHostBuildControls

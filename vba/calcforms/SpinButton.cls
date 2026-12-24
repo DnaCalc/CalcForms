@@ -440,6 +440,7 @@ Private Sub SetValue(ByVal NewValue As Long, ByVal FromUser As Boolean, ByVal Di
         End If
         mEditDirty = True
     End If
+    mCore.KeepCell
     RaiseEvent Change
     mCore.MarkDirty
 End Sub

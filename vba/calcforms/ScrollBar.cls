@@ -438,6 +438,7 @@ Private Sub SetValue(ByVal NewValue As Long, ByVal FromUser As Boolean)
         RaiseEvent Scroll
         mEditDirty = True
     End If
+    mCore.KeepCell
     RaiseEvent Change
     mCore.MarkDirty
 End Sub

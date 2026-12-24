@@ -80,6 +80,7 @@ Public Property Let Value(ByVal NewValue As Variant)
         If Not IsNull(mValue) Then
             mValue = Null
             mCore.MarkDirty
+            mCore.KeepCell
             RaiseEvent Change
         End If
     Else
@@ -397,6 +398,7 @@ Private Sub SetValue(ByVal NewValue As Boolean, ByVal UserEdit As Boolean, ByVal
         If UserEdit Then mEditDirty = True
         mCore.MarkDirty
         If RaiseChange Then
+            mCore.KeepCell
             RaiseEvent Change
             If NewValue And Not UserEdit Then RaiseEvent Click
         End If
