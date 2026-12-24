@@ -365,8 +365,7 @@ fn showcase_catalog_lists_current_live_surface_and_empty_pending_rows() {
                 .contains("role=scrollbar;name=AmountScroll;value=40;enabled=True;visible=True")
             && accessibility.contains("role=tabstrip;name=ModeTabs;value=One")
             && accessibility.contains("role=multipage;name=ModePages;value=First")
-            && accessibility
-                .contains("role=page;name=First;value=First;enabled=True;visible=True")
+            && accessibility.contains("role=page;name=First;value=First;enabled=True;visible=True")
             && accessibility.contains(";patterns=selection,value;row_count=3;column_count=1"),
         "showcase should expose representative accessibility rows: {accessibility}"
     );

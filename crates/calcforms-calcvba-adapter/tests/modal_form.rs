@@ -263,8 +263,8 @@ fn the_host_learns_which_pointer_to_show() {
         session
             .input(FormInput::Mouse {
                 kind: "mousemove",
-                x: node.place[0] as i32 + 4,
-                y: node.place[1] as i32 + 4,
+                x: node.place[0] + 4,
+                y: node.place[1] + 4,
                 button: 0,
                 shift: 0,
             })
