@@ -124,6 +124,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
 End Sub
 
 Public Property Get Pages() As Pages
+Attribute Pages.VB_UserMemId = 0
     Set Pages = mPages
 End Property
 

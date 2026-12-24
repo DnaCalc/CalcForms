@@ -18,6 +18,7 @@ pub mod office;
 #[cfg(feature = "engine")]
 pub mod runtime;
 pub mod session;
+pub mod sheet;
 pub mod surface;
 
 /// A text measure without a font, for hosts that draw nothing.

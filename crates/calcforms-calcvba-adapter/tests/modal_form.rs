@@ -651,6 +651,22 @@ fn common_form_code_works() {
              End With",
             "0False-10False",
         ),
+        (
+            "Dim Book As Object, Name As String\n\
+             Set Book = OrderEntryForm.Controls(\"Sections\")\n\
+             Name = Book.Pages(1).Name\n\
+             Ask = (Book(Name).Name = Name) & (Book(1).Name = Name) & Book.Pages(0)(\"Notes\").Name",
+            "TrueTrueNotes",
+        ),
+        // An operator over a control in a Variant is an ordinary one, as over any object of a library.
+        (
+            "Dim C As Variant, T As Variant\n\
+             OrderEntryForm.NameInput.Text = \"4\"\n\
+             Set C = OrderEntryForm.NameInput\n\
+             T = \"x\"\n\
+             Ask = T & C & \"|\" & (C & T) & \"|\" & (C + 1) & \"|\" & (1 + C)",
+            "x4|4x|5|5",
+        ),
     ] {
         let form = order_entry(&format!(
             "Public Function Ask() As String\n{body}\nEnd Function\n"

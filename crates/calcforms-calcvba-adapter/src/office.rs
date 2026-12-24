@@ -424,7 +424,7 @@ impl WorkbookForm {
 
     /// Declares each control and writes the statements that make it. A control gets its saved state
     /// before its variable is set, so that its handlers do not run: loading a form raises no events.
-    fn build_controls(&self, members: &mut String, build: &mut String) -> Result<()> {
+    pub(crate) fn build_controls(&self, members: &mut String, build: &mut String) -> Result<()> {
         let mut kinds: Vec<ControlKind> = Vec::new();
         let own_font = self.properties.iter().any(|(property, value)| {
             property.starts_with("Font.") && *property != "Font.Size" && *value != literal(FACES[0])

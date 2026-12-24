@@ -1,11 +1,16 @@
 //! The library that the build compiled is the one that its sources give.
 
-use calcforms_calcvba_adapter::extra;
 use calcforms_calcvba_adapter::office::{
     library_as_reference, library_declarations, library_image, library_project, library_reference,
 };
+use calcforms_calcvba_adapter::surface::{register_surface, SurfaceFactory};
+use calcforms_calcvba_adapter::{extra, StubShaper};
+use calcvba_com::PortableComProjection;
+use calcvba_hal::adapters::builder::HostBuilder;
+use calcvba_hal::model::{HalProfileId, HostPolicy};
 use calcvba_host::{portability::Mode, Module};
 use calcvba_symbol::{manifest, CatalogTypeLibResolver};
+use std::sync::Arc;
 
 #[test]
 fn a_project_compiles_the_same_against_the_compiled_library() {
@@ -108,4 +113,75 @@ End Function
     let run = session.bind_procedure(run).unwrap();
     let value = session.call_bound(&run, &[], u64::MAX).unwrap();
     assert_eq!(value, calcvba_runtime::Variant::from_i32(-29));
+}
+
+/// An application takes both libraries compiled, so each of the extra controls draws from there.
+#[test]
+fn every_extra_control_draws_from_the_compiled_libraries() {
+    let mut project = library_project();
+    project.project_name = "Dialogs".into();
+    project.modules = vec![manifest::ModuleUnit {
+        module_name: "Start".into(),
+        module_kind: manifest::ModuleKind::Procedural,
+        attributes: manifest::ModuleAttributes::named("Start"),
+        source: "Public Function Run() As Long
+    Dim F As MSForms.UserForm
+    Dim Fill As New CalcFormsExtra.ColorPalette, Bold As New CalcFormsExtra.RibbonButton
+    Dim Font As New CalcFormsExtra.RibbonGroup, Size As New CalcFormsExtra.SpinEdit
+    Dim Rows As New CalcFormsExtra.MenuList, I As Long
+    Set F = New MSForms.UserForm
+    F.Width = 300
+    F.Height = 300
+    F.Controls.AddControl Fill, \"Fill\"
+    F.Controls.AddControl Font, \"Font\"
+    F.Controls.AddControl Bold, \"Bold\"
+    Size.Join F.Controls.Add(\"Forms.TextBox.1\", \"Box\"), F.Controls.Add(\"Forms.SpinButton.1\", \"Spin\")
+    Size.SetRange 0, 22, 0.5
+    For I = 1 To 12
+        Rows.AddRow \"row\" & I, \"Row &\" & I, \"Ctrl+\" & I
+    Next I
+    Rows.AddLine
+    Rows.RowChecked(1) = True
+    Rows.HasSubmenu(2) = True
+    F.Controls.AddControl Rows, \"Rows\"
+    Rows.Width = 100
+    Rows.Height = 60
+    F.Render 96, 96
+    Rows.Height = Rows.BestHeight
+    F.Render 96, 96
+    Run = F.Controls.Count
+End Function
+"
+        .into(),
+    }];
+    project.references = vec![library_reference(), extra::reference()];
+    project.reference_projects = vec![library_declarations(), extra::declarations()];
+    let objects = Arc::new(PortableComProjection::new());
+    register_surface(
+        &objects,
+        Arc::new(SurfaceFactory::with_shaper(Arc::new(StubShaper))),
+    );
+    let host = HostBuilder::new()
+        .profile(if cfg!(windows) {
+            HalProfileId::Windows
+        } else {
+            HalProfileId::Linux
+        })
+        .policy(HostPolicy::native())
+        .portable_objects(objects)
+        .build();
+    let session = Module::load_project_with_compiled_references(
+        &project,
+        &[library_image(), extra::image()],
+        &CatalogTypeLibResolver,
+        Mode::WindowsFaithful,
+    )
+    .unwrap()
+    .with_host(host)
+    .into_session(calcvba_host::Backend::Interpreter)
+    .unwrap();
+    let run = session.procedures().find(|p| p.name == "Run").unwrap();
+    let run = session.bind_procedure(run).unwrap();
+    let value = session.call_bound(&run, &[], u64::MAX).unwrap();
+    assert_eq!(value, calcvba_runtime::Variant::from_i32(6));
 }

@@ -1036,7 +1036,7 @@ fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
     ))
 }
 
-fn stream(storage: &mut Storage<'_>, path: &Path) -> Result<Vec<u8>> {
+pub(crate) fn stream(storage: &mut Storage<'_>, path: &Path) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     storage
         .open_stream(path)
@@ -1229,7 +1229,7 @@ fn page_ids(stream: &[u8]) -> Result<Vec<u32>> {
 }
 
 /// Reads the properties in a control's own part of the `o` stream (MS-OFORMS 2.2.1 to 2.2.9).
-fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
+pub(crate) fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
     use ControlKind as K;
     let mut bytes = Bytes::new(data);
     // The mask bits of: size, VariousPropertyBits, ForeColor, BackColor, BorderColor,

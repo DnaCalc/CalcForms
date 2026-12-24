@@ -260,6 +260,9 @@ pub fn project() -> SymbolProjectManifest {
             // form source provider. W010 still owns narrowing its public API.
             if module.module_kind == ModuleKind::Class {
                 module.attributes.vb_exposed = true;
+                // Excel meets a control as a COM object, so `"x" & C` over a control in a
+                // Variant reads its value; over a VBA class it would drop the operation.
+                module.attributes.com_class = true;
                 module.attributes.vb_creatable = matches!(
                     module.module_name.as_str(),
                     "UserForm"
@@ -313,6 +316,7 @@ pub fn extra_project() -> SymbolProjectManifest {
         let mut attributes = ModuleAttributes::named(name);
         attributes.vb_exposed = true;
         attributes.vb_creatable = true;
+        attributes.com_class = name != "ExPaint";
         ModuleUnit {
             module_name: name.into(),
             module_kind: if name == "ExPaint" {
