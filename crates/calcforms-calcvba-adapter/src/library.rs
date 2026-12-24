@@ -304,6 +304,7 @@ pub fn extra_project() -> SymbolProjectManifest {
             "RibbonGroup",
             include_str!("../../../vba/extra/RibbonGroup.cls"),
         ),
+        ("MenuList", include_str!("../../../vba/extra/MenuList.cls")),
         ("SpinEdit", include_str!("../../../vba/extra/SpinEdit.cls")),
         ("ExPaint", include_str!("../../../vba/extra/ExPaint.bas")),
     ]

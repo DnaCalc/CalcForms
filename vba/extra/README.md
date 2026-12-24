@@ -10,6 +10,7 @@ A control here implements `MSForms.IOxControl` and is put on a form with
 | Control | What it is |
 | --- | --- |
 | `ColorPalette` | Colors to choose from, on the form or, with `DropDown = True`, in a list that a colored box opens |
+| `MenuList` | The rows of a menu, with pictures, check marks, access keys, shortcuts, submenus, lines and headings |
 | `RibbonButton` | A picture and a caption, large or small, that can be on or off and can have an arrow for a menu |
 | `RibbonGroup` | The caption and the edge line of a group of a ribbon, with a corner button |
 
