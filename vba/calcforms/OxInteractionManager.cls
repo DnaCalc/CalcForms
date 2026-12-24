@@ -733,7 +733,7 @@ End Sub
 Private Sub CollectInteractionControls(ByVal List As Controls)
     Dim I As Long
     Dim Ctl As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Ctl = List.Members.Item(I)
         If Len(mDefaultButtonName) = 0 _
             And Ctl.Core.Visible And Ctl.Core.Enabled And Ctl.IsDefault Then
@@ -762,7 +762,7 @@ Private Sub CollectTabControls( _
         Optional ByVal LabelName As String = "")
     Dim Sorted As New Collection
     Dim I As Long, Ctl As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Ctl = List.Members.Item(I)
         If Ctl.Core.Visible And Ctl.Core.Enabled Then
             If Participates(Ctl) Or Ctl.HasChildren Or Ctl.Core.Name = LabelName Then
@@ -864,7 +864,7 @@ Private Function EffectiveControlStateIn( _
         ByRef EffectiveEnabled As Boolean) As Boolean
     Dim I As Long
     Dim Control As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         Dim ChildVisible As Boolean
         Dim ChildEnabled As Boolean
@@ -1266,7 +1266,7 @@ Private Function FirstShowTargetIn(ByVal List As Controls) As String
     Dim I As Long, BestKey As Long, Key As Long
     Dim Control As IOxControl, Candidate As String
     BestKey = 2147483647
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         If Control.Core.Visible And Control.Core.Enabled Then
             Candidate = ""
@@ -1427,7 +1427,7 @@ End Sub
 
 Private Sub ExitActiveChildren(ByVal List As Controls)
     Dim I As Long, Control As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         If Control.HasChildren Then
             ExitActiveChild Control, Control
@@ -1448,7 +1448,7 @@ End Function
 
 Private Function FindFocusPath(ByVal List As Controls, ByVal Name As String, ByVal Path As Collection) As Boolean
     Dim I As Long, Control As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         FindFocusPath = (Control.Core.Name = Name)
         If Not FindFocusPath And Control.HasChildren Then
@@ -1525,7 +1525,7 @@ Private Function HitTestControls(ByVal List As Controls, ByVal X As Long, ByVal 
     Dim Best As IOxControl
     Dim BestZ As Long
     Dim I As Long, Control As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         If ContainsPoint(Control, X, Y) Then
             Dim ChildHit As IOxControl

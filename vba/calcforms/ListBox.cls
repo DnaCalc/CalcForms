@@ -995,6 +995,8 @@ Private Sub RowsChanged()
     End If
     mCore.SetTextParts Parts
     If mListIndex >= mRows.Count Then mListIndex = -1
+    ' Where several rows can be selected, ListIndex is the row with the focus, and there is always one.
+    If mMultiSelect <> fmMultiSelectSingle And mListIndex < 0 And mRows.Count > 0 Then mListIndex = 0
     TrimSelectedToCount
     ClampTopIndex
     mCore.MarkDirty

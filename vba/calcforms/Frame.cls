@@ -102,12 +102,12 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Surface.OpenNodeClipped ClientNodeId(), True, mCore.NodeId, 0, _
         ClientPaintLeft(), ClientPaintTop(), ClientWidth(), ClientHeight(), mCore.Visible, _
         ClientPaintLeft(), ClientPaintTop(), ClientWidth(), ClientHeight()
-    For I = 1 To mControls.Count
+    For I = 1 To mControls.Members.Count
         Set Child = mControls.Members.Item(I)
         Surface.AddChild Child.Core.NodeId
     Next I
     Surface.CloseNode
-    For I = 1 To mControls.Count
+    For I = 1 To mControls.Members.Count
         Set Child = mControls.Members.Item(I)
         Child.Core.SetRenderOffset ClientPaintLeft() - mScroller.Left, ClientPaintTop() - mScroller.Top
         Child.Core.SetRenderParentId ClientNodeId()
@@ -161,6 +161,7 @@ End Function
 
 ' --- User-facing properties ---
 Public Property Get Controls() As Controls
+Attribute Controls.VB_UserMemId = 0
     Set Controls = mControls
 End Property
 
@@ -546,6 +547,10 @@ End Function
 
 Private Function IOxControlHost_RaisesEvents() As Boolean
     IOxControlHost_RaisesEvents = mCore.PassRaisesEvents()
+End Function
+
+Private Function IOxControlHost_FormControls() As Controls
+    Set IOxControlHost_FormControls = mCore.PassFormControls()
 End Function
 
 ' --- Members of IControl and of the control's own interface that need nothing of the class itself ---

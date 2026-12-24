@@ -97,7 +97,7 @@ Public Sub ClearLog()
 End Sub
 
 Public Property Get RootControlCount() As Long
-    RootControlCount = mForm.Controls.Count
+    RootControlCount = mForm.Controls.Members.Count
 End Property
 
 Public Property Get FrameChildCount() As Long

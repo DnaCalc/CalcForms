@@ -323,28 +323,28 @@ fn common_form_code_works() {
              For Each C In OrderEntryForm.Controls\n\
              Ask = Ask & C.Name & \" \"\n\
              Next",
-            "NameLabel NameInput StatusLabel SaveButton CancelButton TeamLabel TeamChoice ProductsLabel Products ShippingFrame PaymentFrame Sections ",
+            "NameLabel NameInput StatusLabel SaveButton CancelButton TeamLabel TeamChoice ProductsLabel Products ShippingFrame StandardShipping PriorityShipping PaymentFrame InvoicePayment PrepaidPayment Sections Notes ReviewPrompt ",
         ),
         (
             "Dim C As Control\n\
              For Each C In OrderEntryForm.Controls\n\
              Ask = Ask & C.Left & \" \"\n\
              Next",
-            "12 12 12 228 318 12 12 216 216 12 216 12 ",
+            "12 12 12 228 318 12 12 216 216 12 12 12 216 12 12 12 12 12 ",
         ),
         (
             "Dim C As Object\n\
              For Each C In OrderEntryForm.Controls\n\
              If TypeOf C Is MSForms.TextBox Then Ask = Ask & C.Name\n\
              Next",
-            "NameInput",
+            "NameInputNotes",
         ),
         (
             "Dim C As Variant\n\
              For Each C In OrderEntryForm.Controls\n\
              Ask = Ask & TypeName(C) & C.Name\n\
              Next",
-            "LabelNameLabelTextBoxNameInputLabelStatusLabelCommandButtonSaveButtonCommandButtonCancelButtonLabelTeamLabelComboBoxTeamChoiceLabelProductsLabelListBoxProductsFrameShippingFrameFramePaymentFrameMultiPageSections",
+            "LabelNameLabelTextBoxNameInputLabelStatusLabelCommandButtonSaveButtonCommandButtonCancelButtonLabelTeamLabelComboBoxTeamChoiceLabelProductsLabelListBoxProductsFrameShippingFrameOptionButtonStandardShippingOptionButtonPriorityShippingFramePaymentFrameOptionButtonInvoicePaymentOptionButtonPrepaidPaymentMultiPageSectionsTextBoxNotesLabelReviewPrompt",
         ),
         (
             "With OrderEntryForm.Controls.Add(\"Forms.Label.1\", \"L\")\n\
@@ -465,7 +465,7 @@ fn common_form_code_works() {
              Ask = OrderEntryForm.Controls.Count\n\
              OrderEntryForm.Controls.Remove \"Bx\"\n\
              Ask = Ask & OrderEntryForm.Controls.Count",
-            "1312",
+            "1918",
         ),
         (
             "Dim F As OrderEntryForm\n\
@@ -506,7 +506,7 @@ fn common_form_code_works() {
              End Function\n\
              Function Named(F As MSForms.UserForm) As String\n\
              Named = F.Controls.Count",
-            "12",
+            "18",
         ),
         (
             "Dim C As Control\n\
@@ -577,6 +577,79 @@ fn common_form_code_works() {
         (
             "Ask = TypeName(OrderEntryForm.ActiveControl)",
             "Nothing",
+        ),
+        (
+            "Dim F As Object\n\
+             Set F = OrderEntryForm.Controls(\"ShippingFrame\")\n\
+             F.Controls.Add \"Forms.TextBox.1\", \"InFrame\"\n\
+             Ask = F(\"InFrame\").Name & F!InFrame.Name & OrderEntryForm!inframe.Name",
+            "InFrameInFrameInFrame",
+        ),
+        (
+            "Dim F As Object\n\
+             Set F = OrderEntryForm.Controls(\"ShippingFrame\")\n\
+             F.Controls.Add \"Forms.TextBox.1\", \"InFrame\"\n\
+             Dim C As Object, N As Long\n\
+             For Each C In OrderEntryForm.Controls\n\
+             N = N + 1\n\
+             If TypeName(C) = \"TextBox\" Then Ask = Ask & C.Name & \" \"\n\
+             Next\n\
+             Ask = Ask & (N = OrderEntryForm.Controls.Count) & (OrderEntryForm.Controls(N - 1) Is C)",
+            "NameInput Notes InFrame TrueFalse",
+        ),
+        (
+            "Dim F As Object\n\
+             Set F = OrderEntryForm.Controls(\"ShippingFrame\")\n\
+             F.Controls.Add \"Forms.TextBox.1\", \"InFrame\"\n\
+             Dim N As Long\n\
+             N = OrderEntryForm.Controls.Count\n\
+             OrderEntryForm.Controls.Remove \"InFrame\"\n\
+             Ask = N - OrderEntryForm.Controls.Count",
+            "1",
+        ),
+        (
+            "Dim X As Object, I As Variant\n\
+             On Error Resume Next\n\
+             For Each I In Array(99, -1)\n\
+             Set X = OrderEntryForm.Controls(I)\n\
+             Ask = Ask & Err.Number & Err.Description\n\
+             Err.Clear\n\
+             Next",
+            "-2147024809Invalid argument.-2147024809Invalid argument.",
+        ),
+        (
+            "Dim F As Object\n\
+             Set F = OrderEntryForm.Controls(\"ShippingFrame\")\n\
+             Ask = F.Controls.Add(\"Forms.TextBox.1\").Name & OrderEntryForm.Controls.Add(\"Forms.TextBox.1\").Name\n\
+             Dim N As Long\n\
+             N = OrderEntryForm.Controls.Count\n\
+             Ask = Ask & OrderEntryForm.Controls(N - 2).Name & OrderEntryForm.Controls(N - 1).Name",
+            "TextBox1TextBox2TextBox1TextBox2",
+        ),
+        (
+            "Dim X As Variant\n\
+             On Error Resume Next\n\
+             For Each X In Array(\"NameInput\", \"None\", 99)\n\
+             OrderEntryForm.Controls.Remove X\n\
+             Ask = Ask & Err.Number & Err.Description\n\
+             Err.Clear\n\
+             Next",
+            "444Could not delete the controls. This method can't be used in this context. -2147024809Invalid argument.-2147024809Invalid argument.",
+        ),
+        (
+            "With OrderEntryForm.Controls(\"Products\")\n\
+             .MultiSelect = fmMultiSelectMulti\n\
+             .List = Array(1, 2, 3)\n\
+             .Selected(2) = True\n\
+             .ListIndex = 2\n\
+             .List = Array(1, 2, 3)\n\
+             Ask = .ListIndex & .Selected(2)\n\
+             .Clear\n\
+             Ask = Ask & .ListIndex\n\
+             .AddItem 1\n\
+             Ask = Ask & .ListIndex & .Selected(0)\n\
+             End With",
+            "0False-10False",
         ),
     ] {
         let form = order_entry(&format!(

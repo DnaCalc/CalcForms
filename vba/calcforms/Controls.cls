@@ -72,12 +72,20 @@ Public Sub AddControl(ByVal Control As IOxControl, Optional ByVal Name As String
     End If
 End Sub
 
+' The controls of the whole form, or these where the container is on no form yet.
+Private Function Everywhere() As Controls
+    Dim Host As IOxControlHost
+    Set Host = mOwner
+    Set Everywhere = Host.FormControls()
+    If Everywhere Is Nothing Then Set Everywhere = Me
+End Function
+
 Private Function FreeName(ByVal Kind As String) As String
     Dim Number As Long
     Do
         Number = Number + 1
         FreeName = Kind & Number
-    Loop While Contains(FreeName)
+    Loop While Not Everywhere.ItemByName(FreeName) Is Nothing
 End Function
 
 ' Move Moving to position NewIndex among the tab-slot controls of this container and renumber all of
@@ -130,35 +138,81 @@ Public Sub AddExisting(ByVal Control As IOxControl, ByVal Name As String)
     If Len(Name) = 0 Then mItems.Add Control Else mItems.Add Control, Name
 End Sub
 
-' Forms 2.0 Controls.Remove by control name. The current representative slice removes by name;
-' index removal and exact Err.Raise behavior for missing keys land with broader object-model
-' parity. This method is deliberately structural: the owning UserForm detaches the control,
-' invalidates interaction caches, and forces the next render to rebuild the retained root.
-Public Sub Remove(ByVal Name As String)
+' Removes a control by its name or its index, also one inside a frame or a page.
+Public Sub Remove(ByVal IndexOrName As Variant)
+    Dim Control As IOxControl
+    On Error Resume Next
+    Set Control = Item(IndexOrName)
+    On Error GoTo 0
+    If Control Is Nothing Then Err.Raise -2147024809, "CalcForms", "Invalid argument."
+    If Control.Core.Designed Then
+        Err.Raise 444, "CalcForms", "Could not delete the controls. This method can't be used in this context. "
+    End If
+    TakeAway Control
+End Sub
+
+' The owner detaches the control and rebuilds the retained root at the next render.
+Friend Function TakeAway(ByVal Leaving As IOxControl) As Boolean
     Dim I As Long
     Dim Control As IOxControl
     For I = 1 To mItems.Count
         Set Control = mItems.Item(I)
-        If Control.Core.Name = Name Then
+        If Control Is Leaving Then
             mOwner.UnregisterControl Control
             mItems.Remove I
-            Exit Sub
+            TakeAway = True
+            Exit Function
         End If
     Next I
-End Sub
+    For Each Control In mItems
+        If Control.HasChildren Then
+            TakeAway = Control.Children.TakeAway(Leaving)
+            If TakeAway Then Exit Function
+        End If
+    Next Control
+End Function
 
+' Count, Item and For Each also reach the controls inside this container's frames and pages, all in
+' the order in which they were made.
 Public Property Get Count() As Long
-    Count = mItems.Count
+    Count = All().Count
 End Property
 
-' The controls in order, from 1: how this library walks them. Item is for people's code.
+' The container's own controls in order, from 1: how this library walks them.
 Public Property Get Members() As Collection
     Set Members = mItems
 End Property
 
+Private Function All() As Collection
+    Dim Control As IOxControl
+    Set All = mItems
+    For Each Control In mItems
+        If Control.HasChildren Then
+            Set All = New Collection
+            AddAllTo All
+            Exit Function
+        End If
+    Next Control
+End Function
+
+' Pages belong to the Pages of their MultiPage, not to Controls.
+Friend Sub AddAllTo(ByVal Target As Collection)
+    Dim Control As IOxControl, Before As IOxControl, Place As Long
+    For Each Control In mItems
+        If Control.Core.Kind <> oxControlPage Then
+            For Place = Target.Count To 1 Step -1
+                Set Before = Target.Item(Place)
+                If Before.Core.NodeId < Control.Core.NodeId Then Exit For
+            Next Place
+            If Place = Target.Count Then Target.Add Control Else Target.Add Control, , Place + 1
+        End If
+        If Control.HasChildren Then Control.Children.AddAllTo Target
+    Next Control
+End Sub
+
 Public Property Get NewEnum() As IUnknown
 Attribute NewEnum.VB_UserMemId = -4
-    Set NewEnum = mItems.[_NewEnum]
+    Set NewEnum = All().[_NewEnum]
 End Property
 
 ' Item by index, which counts from 0 in MSForms, or by control Name. Name lookup resolves against
@@ -166,7 +220,11 @@ End Property
 Public Function Item(ByVal IndexOrName As Variant) As Object
 Attribute Item.VB_UserMemId = 0
     If VarType(IndexOrName) <> vbString Then
-        Set Item = mItems.Item(CLng(IndexOrName) + 1)
+        Dim Controls As Collection, Index As Long
+        Set Controls = All()
+        Index = CLng(IndexOrName)
+        If Index < 0 Or Index >= Controls.Count Then Err.Raise -2147024809, "CalcForms", "Invalid argument."
+        Set Item = Controls.Item(Index + 1)
         Exit Function
     End If
     Set Item = ItemByName(CStr(IndexOrName))
@@ -183,15 +241,13 @@ End Function
 ' representative runtime name mutation updates lookup and removal policy through the same
 ' object-model truth.
 Public Function ItemByName(ByVal Name As String) As IOxControl
-    Dim I As Long
     Dim Control As IOxControl
-    For I = 1 To mItems.Count
-        Set Control = mItems.Item(I)
-        If Control.Core.Name = Name Then
+    For Each Control In All()
+        If StrComp(Control.Core.Name, Name, vbTextCompare) = 0 Then
             Set ItemByName = Control
             Exit Function
         End If
-    Next I
+    Next Control
 End Function
 
 Public Function Contains(ByVal Name As String) As Boolean

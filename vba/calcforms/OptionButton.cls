@@ -410,7 +410,7 @@ Private Sub ClearGroupPeers(ByVal RaiseChange As Boolean)
     If Peers Is Nothing Then Exit Sub
     Dim I As Long
     Dim Control As IOxControl
-    For I = 1 To Peers.Count
+    For I = 1 To Peers.Members.Count
         Set Control = Peers.Members.Item(I)
         If Control.Core.Kind = oxControlOptionButton Then
             If Control.Core.NodeId <> mCore.NodeId Then

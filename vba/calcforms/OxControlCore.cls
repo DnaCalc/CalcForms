@@ -74,6 +74,7 @@ Private mTag As String
 Private mControlTipText As String
 Private mHelpContextID As Long
 Private mTabPeers As Controls
+Public Designed As Boolean
 Private mAutoSize As Boolean
 Private mPicture As OxPicture
 Private mPicturePosition As Long
@@ -1358,6 +1359,10 @@ End Function
 
 Friend Function PassRaisesEvents() As Boolean
     If Not mHost Is Nothing Then PassRaisesEvents = mHost.RaisesEvents()
+End Function
+
+Friend Function PassFormControls() As Controls
+    If Not mHost Is Nothing Then Set PassFormControls = mHost.FormControls()
 End Function
 
 Friend Function AllocateNodeId() As Long

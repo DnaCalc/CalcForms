@@ -87,13 +87,13 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Surface.OpenNodeClipped ClientNodeId(), True, mCore.NodeId, 0, _
         mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight, mCore.Visible, _
         mCore.ChildClipLeft, mCore.ChildClipTop, mCore.ChildClipWidth, mCore.ChildClipHeight
-    For I = 1 To mControls.Count
+    For I = 1 To mControls.Members.Count
         Set Child = mControls.Members.Item(I)
         Surface.AddChild Child.Core.NodeId
     Next I
     Surface.CloseNode
 
-    For I = 1 To mControls.Count
+    For I = 1 To mControls.Members.Count
         Set Child = mControls.Members.Item(I)
         Child.Core.SetRenderOffset mCore.ChildClipLeft - mScroller.Left, mCore.ChildClipTop - mScroller.Top
         Child.Core.SetRenderParentId ClientNodeId()
@@ -112,6 +112,7 @@ Private Sub PlaceClient()
 End Sub
 
 Public Property Get Controls() As Controls
+Attribute Controls.VB_UserMemId = 0
     Set Controls = mControls
 End Property
 
@@ -429,6 +430,10 @@ End Function
 
 Private Function IOxControlHost_RaisesEvents() As Boolean
     IOxControlHost_RaisesEvents = mCore.PassRaisesEvents()
+End Function
+
+Private Function IOxControlHost_FormControls() As Controls
+    Set IOxControlHost_FormControls = mCore.PassFormControls()
 End Function
 
 Public Property Get Tag() As String

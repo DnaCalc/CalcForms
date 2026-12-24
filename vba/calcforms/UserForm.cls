@@ -177,6 +177,7 @@ End Sub
 ' The Forms 2.0 Controls collection: callers create controls with
 ' Controls.Add "Forms.Label.1", "Name".
 Public Property Get Controls() As Controls
+Attribute Controls.VB_UserMemId = 0
     Set Controls = mControls
 End Property
 
@@ -190,26 +191,21 @@ Public Function HasControl(ByVal Name As String) As Boolean
     HasControl = Not Found Is Nothing
 End Function
 
+' Pages have names too, which Controls does not know.
 Private Function ControlByNameIn(ByVal List As Controls, ByVal Name As String) As IOxControl
-    Dim Found As IOxControl
-    Set Found = List.ItemByName(Name)
-    If Not Found Is Nothing Then
-        Set ControlByNameIn = Found
-        Exit Function
-    End If
-
-    Dim I As Long
     Dim Control As IOxControl
-    For I = 1 To List.Count
-        Set Control = List.Members.Item(I)
-        If Control.HasChildren Then
-            Set Found = ControlByNameIn(Control.Children, Name)
-            If Not Found Is Nothing Then
-                Set ControlByNameIn = Found
-                Exit Function
-            End If
+    For Each Control In List.Members
+        If Control.Core.Name = Name Then
+            Set ControlByNameIn = Control
+            Exit Function
         End If
-    Next I
+    Next Control
+    For Each Control In List.Members
+        If Control.HasChildren Then
+            Set ControlByNameIn = ControlByNameIn(Control.Children, Name)
+            If Not ControlByNameIn Is Nothing Then Exit Function
+        End If
+    Next Control
 End Function
 
 Public Property Get Count() As Long
@@ -244,7 +240,7 @@ Public Sub ResumeLayout()
     If mSuspendDepth = 0 Then
         Dim I As Long
         Dim Control As IOxControl
-        For I = 1 To mControls.Count
+        For I = 1 To mControls.Members.Count
             Set Control = mControls.Members.Item(I)
             If Control.Core.Dirty Then RecordInvalidated Control
         Next I
@@ -289,7 +285,7 @@ Public Function BuildScenePatch( _
 
     ' Root/form node: client background plus the controls' paint-order children.
     Builder.OpenNode 0, False, 0, 0, 0, 0, mWidth, mHeight, True
-    For I = 1 To mControls.Count
+    For I = 1 To mControls.Members.Count
         Set Control = mControls.Members.Item(I)
         Builder.AddChild Control.Core.NodeId
     Next I
@@ -447,7 +443,7 @@ Private Function FontEmRoundingFor(ByVal Control As IOxControl) As Long
     Select Case Core.Kind
         Case oxControlTextBox
             Dim I As Long, Root As IOxControl
-            For I = 1 To mControls.Count
+            For I = 1 To mControls.Members.Count
                 Set Root = mControls.Members.Item(I)
                 If Root.Core.NodeId = Core.NodeId Then
                     FontEmRoundingFor = 1
@@ -499,7 +495,7 @@ End Sub
 
 Private Sub PrepareShownControls(ByVal List As Controls)
     Dim I As Long, Control As IOxControl, ListControl As ListBox
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         If Control.Core.Kind = oxControlListBox Then
             Set ListControl = Control
@@ -759,6 +755,18 @@ Private Function IOxControlHost_RaisesEvents() As Boolean
     IOxControlHost_RaisesEvents = mInitialized
 End Function
 
+Private Function IOxControlHost_FormControls() As Controls
+    Set IOxControlHost_FormControls = mControls
+End Function
+
+' The controls that are there now come from the designer: Controls.Remove refuses them.
+Public Sub MarkDesigned()
+    Dim Control As IOxControl
+    For Each Control In mControls
+        Control.Core.Designed = True
+    Next Control
+End Sub
+
 ' The host calls this when the form's Initialize has run.
 Public Sub MarkInitialized()
     mInitialized = True
@@ -771,7 +779,7 @@ End Sub
 
 Private Sub FollowCellsIn(ByVal List As Controls)
     Dim I As Long, Control As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         Control.Core.FollowCells
         If Control.HasChildren Then FollowCellsIn Control.Children

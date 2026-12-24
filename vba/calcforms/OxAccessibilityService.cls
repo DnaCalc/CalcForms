@@ -21,7 +21,7 @@ Private Sub AppendControlRows( _
         ByVal ParentEnabled As Boolean)
     Dim I As Long
     Dim Control As IOxControl
-    For I = 1 To List.Count
+    For I = 1 To List.Members.Count
         Set Control = List.Members.Item(I)
         Dim EffectiveVisible As Boolean
         Dim EffectiveEnabled As Boolean

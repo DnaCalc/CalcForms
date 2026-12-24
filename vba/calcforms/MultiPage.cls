@@ -754,6 +754,10 @@ Private Function IOxControlHost_RaisesEvents() As Boolean
     IOxControlHost_RaisesEvents = mCore.PassRaisesEvents()
 End Function
 
+Private Function IOxControlHost_FormControls() As Controls
+    Set IOxControlHost_FormControls = mCore.PassFormControls()
+End Function
+
 ' --- Members of IControl and of the control's own interface that need nothing of the class itself ---
 Public Sub Move(Optional ByVal Left As Variant, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant, Optional ByVal Layout As Variant)
     If Not IsMissing(Left) Then Me.Left = Left

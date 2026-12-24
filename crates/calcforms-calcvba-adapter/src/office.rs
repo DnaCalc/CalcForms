@@ -511,6 +511,7 @@ impl WorkbookForm {
                 build.push_str(&format!("    {new}.Value = {}\n", control.value));
             }
         }
+        build.push_str("    CalcFormsHostForm.MarkDesigned\n");
         Ok(())
     }
 }

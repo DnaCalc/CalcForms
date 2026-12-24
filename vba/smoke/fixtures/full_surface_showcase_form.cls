@@ -362,7 +362,7 @@ Public Property Get HandlerLog() As String
 End Property
 
 Public Property Get ControlCount() As Long
-    ControlCount = mForm.Controls.Count
+    ControlCount = mForm.Controls.Members.Count
 End Property
 
 Public Property Get StatusCaption() As String
@@ -653,9 +653,9 @@ Public Function RunSelfTest() As String
     PerformTerminate
 
     Append "SELFTEST.Pass"
-    mStatus.Caption = "Self-test pass: " & CStr(mForm.Controls.Count) & " live controls/pending rows"
+    mStatus.Caption = "Self-test pass: " & CStr(mForm.Controls.Members.Count) & " live controls/pending rows"
     mForm.Render 96, 96
-    RunSelfTest = "PASS controls=" & CStr(mForm.Controls.Count) & ";lines=" & CStr(LogLineCount())
+    RunSelfTest = "PASS controls=" & CStr(mForm.Controls.Members.Count) & ";lines=" & CStr(LogLineCount())
 End Function
 
 Private Sub DriveMouse(ByVal X As Long, ByVal Y As Long)

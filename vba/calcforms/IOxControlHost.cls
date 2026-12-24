@@ -39,3 +39,7 @@ End Function
 ' False until the form's Initialize has run: a changed cell raises no Change before that.
 Public Function RaisesEvents() As Boolean
 End Function
+
+' The controls of the whole form.
+Public Function FormControls() As Controls
+End Function
