@@ -35,6 +35,7 @@ Private Const ROW_INSET As Single = 1.5
 
 Private mCore As OxControlCore
 Private mRows As OxListRows
+Private mTextsStale As Boolean ' the rows changed since their texts were made
 Private mListIndex As Long
 Private mTopIndex As Long
 Private mViewportHeight As Single
@@ -990,6 +991,19 @@ Private Sub SetListIndex(ByVal NewIndex As Long, ByVal FromUser As Boolean)
 End Sub
 
 Private Sub RowsChanged()
+    mTextsStale = True
+    If mListIndex >= mRows.Count Then mListIndex = -1
+    ' Where several rows can be selected, ListIndex is the row with the focus, and there is always one.
+    If mMultiSelect <> fmMultiSelectSingle And mListIndex < 0 And mRows.Count > 0 Then mListIndex = 0
+    TrimSelectedToCount
+    ClampTopIndex
+    mCore.MarkDirty
+End Sub
+
+' The texts of the rows, made once before they are drawn: code may add the rows one by one.
+Friend Sub PrepareText()
+    If Not mTextsStale Then Exit Sub
+    mTextsStale = False
     mCore.DisplayText = JoinedDisplayText()
     Dim Parts As Collection, I As Long, Column As Long
     Set Parts = New Collection
@@ -1004,12 +1018,6 @@ Private Sub RowsChanged()
         Next Column
     End If
     mCore.SetTextParts Parts
-    If mListIndex >= mRows.Count Then mListIndex = -1
-    ' Where several rows can be selected, ListIndex is the row with the focus, and there is always one.
-    If mMultiSelect <> fmMultiSelectSingle And mListIndex < 0 And mRows.Count > 0 Then mListIndex = 0
-    TrimSelectedToCount
-    ClampTopIndex
-    mCore.MarkDirty
 End Sub
 
 Private Function JoinedDisplayText() As String
@@ -1163,6 +1171,7 @@ End Function
 
 Private Sub TrimSelectedToCount()
     Dim OldCsv As String
+    If Len(mSelectedCsv) = 0 Then Exit Sub
     OldCsv = mSelectedCsv
     mSelectedCsv = ""
     Dim I As Long

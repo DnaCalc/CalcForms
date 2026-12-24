@@ -54,6 +54,41 @@ Public Function Buttons() As String
     Buttons = Log & R.FocusName
 End Function
 
+' Microsoft's page on CommandButton's Click: the space bar and Enter press the button with the focus, and Enter the
+' Default button only where no other button has it.
+Public Function PressedByKeys() As String
+    Dim Other As CommandButton, Ignored As String
+    Set Go = F.Controls.Add("Forms.CommandButton.1", "Go")
+    Set Other = F.Controls.Add("Forms.CommandButton.1", "Other")
+    Other.Default = True
+    Go.SetFocus
+    Ignored = R.DispatchKey("keydown", 13, 0)
+    Log = Log & "| "
+    Ignored = R.DispatchKey("keydown", 32, 0)
+    Ignored = R.DispatchKey("keydown", 32, 0)
+    Log = Log & "held "
+    Ignored = R.DispatchKey("keyup", 32, 0)
+    Ignored = R.DispatchKey("keyup", 32, 0)
+    Log = Log & "| "
+    Ignored = R.DispatchKey("keydown", 32, 0)
+    Other.SetFocus
+    Ignored = R.DispatchKey("keyup", 32, 0)
+    PressedByKeys = Log & R.FocusName
+End Function
+
+' A long list filled row by row. The texts are made once, when it is drawn.
+Public Function LongList() As String
+    Dim I As Long
+    Set Rows = F.Controls.Add("Forms.ListBox.1", "Rows")
+    Rows.ColumnCount = 4
+    For I = 0 To 1999
+        Rows.AddItem "row " & I
+        Rows.List(I, 3) = "last " & I
+    Next I
+    CalcFormsHostRender
+    LongList = Rows.ListCount & Rows.List(1999, 3) & " " & Rows.Core.MeasureTextCount
+End Function
+
 ' What Excel 16.0 answered on 23 December 2026.
 Public Function RowClicks() As String
     Set Rows = F.Controls.Add("Forms.ListBox.1", "Rows")
@@ -304,4 +339,17 @@ fn members_of_every_control() {
 #[test]
 fn the_right_button_moves_the_focus_and_clicks_nothing() {
     assert_eq!(run("Buttons"), "move10 down2 up2 form2 Go");
+}
+
+#[test]
+fn enter_and_the_space_bar_press_the_button_with_the_focus() {
+    assert_eq!(run("PressedByKeys"), "click | held click | Other");
+}
+
+#[test]
+fn a_long_list_fills_row_by_row() {
+    let started = std::time::Instant::now();
+    assert_eq!(run("LongList"), "2000last 1999 8000");
+    // Making every row's text at each AddItem took minutes.
+    assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
 }

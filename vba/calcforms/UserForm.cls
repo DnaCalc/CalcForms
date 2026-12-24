@@ -345,10 +345,15 @@ Private Sub EmitControls( _
 End Sub
 
 Private Sub PrepareText(ByVal List As Collection)
-    Dim I As Long, Control As IOxControl, Drop As IOxDropDown
+    Dim I As Long, Control As IOxControl, Drop As IOxDropDown, Rows As ListBox
     For I = 1 To List.Count
         Set Control = List.Item(I)
-        If Control.Core.Kind = oxControlTextBox Then Control.Core.DropTextParts
+        If Control.Core.Kind = oxControlTextBox Then
+            Control.Core.DropTextParts
+        ElseIf Control.Core.Kind = oxControlListBox Then
+            Set Rows = Control
+            Rows.PrepareText
+        End If
         If TypeOf Control Is IOxDropDown Then
             Set Drop = Control
             Drop.PrepareText mHeight

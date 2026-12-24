@@ -19,6 +19,7 @@ Private Const OX_BUTTON_LEFT As Integer = 1
 ' Virtual key codes the reducer routes specially.
 Private Const OX_KEY_TAB As Integer = 9
 Private Const OX_KEY_ENTER As Integer = 13
+Private Const OX_KEY_SPACE As Integer = 32
 Private Const OX_KEY_ESCAPE As Integer = 27
 Private Const OX_KEY_C As Integer = 67
 Private Const OX_KEY_V As Integer = 86
@@ -42,6 +43,7 @@ Private mOtherName As String ' has the press of another button
 Private mFormPress As Integer      ' the press began on the form itself: 1, 2 for a second click, else 0
 Private mPressedName As String    ' control whose pressed visual is armed ("" = none)
 Private mFocusName As String      ' the focused control ("" = form / no control focused)
+Private mSpaceName As String      ' the button that the space bar holds down ("" = none)
 Private mSwallowNextChar As Boolean ' a swallowed KeyDown suppresses the following character
 Private mCopied As String         ' text copied or cut since the host last took it
 Private mClipboardText As String  ' the current clipboard text (the host pushes it; "" = empty)
@@ -564,6 +566,7 @@ Public Function DispatchKey(ByVal Kind As String, ByVal KeyCode As Integer, ByVa
                 Set RoutedControl = mForm.ControlByName(mFocusName)
                 RoutedControl.OnKeyUp KeyCode, Shift
                 Emit "keyup:" & mFocusName
+                If KeyCode = OX_KEY_SPACE Then ReleaseSpace
             Else
                 mForm.OnKeyUp KeyCode, Shift
             End If
@@ -624,6 +627,9 @@ Private Sub ReduceKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer)
         HandleClipboardShortcut Focused, KeyCode, Shift
     ElseIf (Shift And OX_SHIFT_ALT) <> 0 Then
         ActivateAccelerator KeyCode
+    ElseIf KeyCode = OX_KEY_SPACE And Shift = 0 And Focused.Core.Kind = oxControlCommandButton Then
+        mSpaceName = mFocusName
+        Focused.Core.Pressed = True
     ElseIf KeyCode = OX_KEY_ENTER And Shift = 0 Then
         ActivateDefaultButton
     ElseIf KeyCode = OX_KEY_ESCAPE And Shift = 0 Then
@@ -1164,11 +1170,30 @@ Private Function CancelButtonName() As String
     CancelButtonName = mCancelButtonName
 End Function
 
-' Enter on a control that did not consume it activates the default button: move focus to it
+' The space bar clicks the CommandButton with the focus when it is let go, as in Windows.
+Private Sub ReleaseSpace()
+    Dim Name As String, Held As IOxControl
+    Name = mSpaceName
+    mSpaceName = ""
+    If Len(Name) = 0 Or Name <> mFocusName Then Exit Sub
+    Set Held = mForm.ControlByName(Name)
+    Held.Core.Pressed = False
+    Repaint
+    Held.OnClick
+    Emit "click:" & Name
+End Sub
+
+' A CommandButton with the focus takes Enter itself (MSForms, CommandButton's Click event).
+' Enter on another control that did not consume it activates the default button: move focus to it
 ' (validation runs on the loser) then fire its Click. A validation veto absorbs the activation.
 Private Sub ActivateDefaultButton()
     Dim Name As String
     Name = DefaultButtonName()
+    Dim Focused As IOxControl
+    If Len(mFocusName) > 0 Then
+        Set Focused = mForm.ControlByName(mFocusName)
+        If Focused.Core.Kind = oxControlCommandButton Then Name = mFocusName
+    End If
     If Len(Name) = 0 Then Exit Sub
     If Name <> mFocusName Then
         If Not TransferFocusTo(Name) Then Exit Sub
@@ -1384,6 +1409,11 @@ Private Function TransferFocusTo(ByVal NewName As String, Optional ByVal Scrolls
         If Not Control Is Losing Then Losing.Core.FocusShown = False
     End If
 
+    If Len(mSpaceName) > 0 Then
+        Set Control = mForm.ControlByName(mSpaceName)
+        If Not Control Is Nothing Then Control.Core.Pressed = False
+        mSpaceName = ""
+    End If
     mFocusName = NewName
     mFocusClient = False
     If Scrolls And NewPath.Count > 0 Then
