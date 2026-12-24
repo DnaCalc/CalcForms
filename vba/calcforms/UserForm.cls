@@ -81,6 +81,9 @@ Private mInvalidated As Collection
 Private mNextNodeId As Long
 Private mLastSceneToken As String
 Private mInteractionRevision As Long
+Private mByName As Collection ' the controls that ControlByName has found
+Private mListBoxes As Collection ' the list boxes, as they stood at the revision mListsRevision
+Private mListsRevision As Long
 Private mStructureDirty As Boolean
 ' Incremental render state (oxforms-rq5.2): once a resident scene exists, Render emits an
 ' incremental patch (Upsert only the invalidated controls; the kernel retains the rest)
@@ -148,6 +151,7 @@ Private Sub Class_Initialize()
     Set mControls = New Controls
     mControls.Bind Me
     Set mInvalidated = New Collection
+    Set mByName = New Collection
     ' Node 0 is reserved for the form/root; controls intern from 1 upward. The id
     ' is a stable per-control serial (assigned once at Add, never reused), so a
     ' repaint diffs by identity rather than array position.
@@ -182,7 +186,15 @@ Attribute Controls.VB_UserMemId = 0
 End Property
 
 Public Function ControlByName(ByVal Name As String) As IOxControl
+    On Error Resume Next
+    Set ControlByName = mByName.Item(Name)
+    On Error GoTo 0
+    If Not ControlByName Is Nothing Then
+        If ControlByName.Core.Name = Name And ControlByName.Core.PassFormControls() Is mControls Then Exit Function
+        mByName.Remove Name
+    End If
     Set ControlByName = ControlByNameIn(mControls, Name)
+    If Len(Name) > 0 And Not ControlByName Is Nothing Then mByName.Add ControlByName, Name
 End Function
 
 Public Function HasControl(ByVal Name As String) As Boolean
@@ -495,19 +507,28 @@ End Sub
 ' The form is on the screen, and so is each control that code adds from here on.
 Public Sub PrepareShown()
     mIsShown = True
-    PrepareShownControls mControls
+    PrepareShownControls
 End Sub
 
-Private Sub PrepareShownControls(ByVal List As Controls)
-    Dim I As Long, Control As IOxControl, ListControl As ListBox
-    For I = 1 To List.Members.Count
-        Set Control = List.Members.Item(I)
-        If Control.Core.Kind = oxControlListBox Then
-            Set ListControl = Control
-            ListControl.PrepareFirstShow
-        End If
-        If Control.HasChildren Then PrepareShownControls Control.Children
-    Next I
+Private Sub PrepareShownControls()
+    Dim Item As Object, ListControl As ListBox
+    If mListBoxes Is Nothing Or mListsRevision <> mInteractionRevision Then
+        Set mListBoxes = New Collection
+        CollectListBoxes mControls
+        mListsRevision = mInteractionRevision
+    End If
+    For Each Item In mListBoxes
+        Set ListControl = Item
+        ListControl.PrepareFirstShow
+    Next Item
+End Sub
+
+Private Sub CollectListBoxes(ByVal List As Controls)
+    Dim Control As IOxControl
+    For Each Control In List.Members
+        If Control.Core.Kind = oxControlListBox Then mListBoxes.Add Control
+        If Control.HasChildren Then CollectListBoxes Control.Children
+    Next Control
 End Sub
 
 ' Re-render across the CalcForms.Surface boundary -- the Re-render the runtime invokes each
@@ -523,7 +544,7 @@ End Sub
 ' structural change (control Add/Remove or render-derived AutoSize root membership effects)
 ' forces a full rebuild so the root/form node's child list and the retained Scene agree.
 Public Sub Render(ByVal DpiX As Long, ByVal DpiY As Long)
-    If mIsShown Then PrepareShownControls mControls
+    If mIsShown Then PrepareShownControls
     OxProfileMark "vba_render_start"
     Dim Surface As Object
     Set Surface = CreateObject("CalcForms.Surface")

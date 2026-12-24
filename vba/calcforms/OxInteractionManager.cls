@@ -67,6 +67,7 @@ Private mClientStops As String
 Private mDefaultButtonName As String
 Private mCancelButtonName As String
 Private mHoverName As String
+Private mReconciled As String ' the names that ReconcileInteractionState has checked against the index
 Private mPointerRepaint As Boolean ' the control that the pointer left looks different now
 Private mCursorTargetName As String
 Private mCursorPointer As Long
@@ -531,7 +532,7 @@ Private Sub ReduceMouseUp(ByVal X As Long, ByVal Y As Long, ByVal Button As Inte
     ' pressed visual). Decide before clearing capture.
     Dim FireClick As Boolean
     FireClick = (Len(mCaptureName) > 0) And (mCaptureName = Target.Core.Name) _
-        And ContainsPoint(Target, X, Y) And Target.SupportsClick
+        And Target.Core.HoldsPoint(X, Y) And Target.SupportsClick
     mCaptureName = ""
 
     ' MSForms order (oracle-backed calcforms-core reduce_mouse_up): MouseUp -> Click -> release
@@ -697,7 +698,7 @@ End Function
 Private Sub EnsureInteractionIndex()
     If Not mInteractionIndexDirty _
         And mIndexedInteractionRevision = mForm.InteractionRevision Then
-        ReconcileInteractionState
+        If mReconciled <> InteractionNames() Then ReconcileInteractionState
         Exit Sub
     End If
 
@@ -806,6 +807,16 @@ End Function
 ' ordering for hide/disable/remove while focused is an oracle lane; this representative seam
 ' guarantees stale names do not keep receiving keyboard, capture, hover, or pressed state.
 Private Sub ReconcileInteractionState()
+    CheckInteractionNames
+    mReconciled = InteractionNames()
+End Sub
+
+Private Function InteractionNames() As String
+    InteractionNames = mFocusName & vbTab & mFocusClient & vbTab & mCaptureName & vbTab & mPressedName & _
+        vbTab & mHoverName & vbTab & mCursorTargetName
+End Function
+
+Private Sub CheckInteractionNames()
     If Len(mFocusName) > 0 Then
         If Not CanHoldFocus(mFocusName) Then
             mFocusName = ""
@@ -1552,35 +1563,22 @@ Private Function HitTest(ByVal X As Long, ByVal Y As Long) As IOxControl
 End Function
 
 Private Function HitTestControls(ByVal List As Controls, ByVal X As Long, ByVal Y As Long) As IOxControl
-    Dim Best As IOxControl
-    Dim BestZ As Long
-    Dim I As Long, Control As IOxControl
-    For I = 1 To List.Members.Count
-        Set Control = List.Members.Item(I)
-        If ContainsPoint(Control, X, Y) Then
-            Dim ChildHit As IOxControl
-            If Control.HasChildren And Control.Core.ContainsChildHitPoint(X, Y) Then
-                Set ChildHit = HitTestControls(Control.Children, X, Y)
-            End If
-            If Not ChildHit Is Nothing Then Set Control = ChildHit
+    Dim Best As IOxControl, BestZ As Long
+    Dim Control As IOxControl
+    For Each Control In List.Members
+        If Control.Core.HoldsPoint(X, Y) Then
             ' >= keeps the later control on a z tie (last-added wins, matching the kernel).
             If Best Is Nothing Or Control.Core.ZOrder >= BestZ Then
                 Set Best = Control
                 BestZ = Control.Core.ZOrder
             End If
         End If
-    Next I
-    Set HitTestControls = Best
-End Function
-
-' Half-open rect test [Left, Left+Width) x [Top, Top+Height) for a visible, enabled control
-' (the standard graphics convention; matches the Rust kernel + lex_reduce_spike).
-Private Function ContainsPoint(ByVal Control As IOxControl, ByVal X As Long, ByVal Y As Long) As Boolean
-    Dim C As OxControlCore
-    Set C = Control.Core
-    ContainsPoint = C.Visible And C.Enabled _
-        And (X >= C.PaintLeft) And (X < C.PaintLeft + C.Width) _
-        And (Y >= C.PaintTop) And (Y < C.PaintTop + C.Height)
+    Next Control
+    If Best Is Nothing Then Exit Function
+    If Best.HasChildren And Best.Core.ContainsChildHitPoint(X, Y) Then
+        Set HitTestControls = HitTestControls(Best.Children, X, Y)
+    End If
+    If HitTestControls Is Nothing Then Set HitTestControls = Best
 End Function
 
 ' Clear the armed pressed visual (if any) and log the release.

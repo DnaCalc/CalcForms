@@ -411,6 +411,13 @@ Public Property Get ChildClipHeight() As Single
     If ChildClipHeight < 1 Then ChildClipHeight = 1
 End Property
 
+' Whether the pointer at this place is over the control and the control takes it.
+Friend Function HoldsPoint(ByVal X As Single, ByVal Y As Single) As Boolean
+    If Not (mVisible And mEnabled) Then Exit Function
+    If X < mLeft + mRenderOffsetX Or Y < mTop + mRenderOffsetY Then Exit Function
+    HoldsPoint = X < mLeft + mRenderOffsetX + mWidth And Y < mTop + mRenderOffsetY + mHeight
+End Function
+
 Public Function ContainsChildHitPoint(ByVal X As Single, ByVal Y As Single) As Boolean
     If Not mHasChildClip Then
         ContainsChildHitPoint = True
@@ -480,7 +487,10 @@ Public Property Get Focusable() As Boolean
     Focusable = mFocusable
 End Property
 Public Property Let Focusable(ByVal Value As Boolean)
-    mFocusable = Value
+    If mFocusable <> Value Then
+        mFocusable = Value
+        MarkInteractionDirty
+    End If
 End Property
 
 Public Property Get TabStop() As Boolean
