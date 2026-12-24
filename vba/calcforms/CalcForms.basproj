@@ -21,6 +21,7 @@
     <ClassModule Include="OxListRows.cls" />
     <ClassModule Include="IOxCellBound.cls" />
     <ClassModule Include="IOxDropDown.cls" />
+    <ClassModule Include="IOxRepeat.cls" />
     <ClassModule Include="TextBox.cls" />
     <ClassModule Include="CommandButton.cls" />
     <ClassModule Include="CheckBox.cls" />

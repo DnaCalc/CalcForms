@@ -26,11 +26,13 @@ Public Sub Bind(ByVal Owner As IOxControlContainer)
     Set mOwner = Owner
 End Sub
 
+' People's code uses the members of the control that Add and Item return, so they return an Object.
+'
 ' Forms 2.0 Controls.Add: create the control for the ProgID ("Forms.Label.1", etc.),
 ' register it on the owning form, track it by Name, and return it.
 ' Without a name it takes the first free one of its kind, such as Label1. A new MultiPage has two
 ' pages and a new TabStrip two tabs.
-Public Function Add(ByVal ProgId As String, Optional ByVal Name As Variant, Optional ByVal Visible As Variant) As IOxControl
+Public Function Add(ByVal ProgId As String, Optional ByVal Name As Variant, Optional ByVal Visible As Variant) As Object
     Dim Control As IOxControl, Book As MultiPage, Strip As TabStrip
     If IsMissing(Name) Then Name = ""
     Set Control = OxCreateControl(ProgId, CStr(Name))
@@ -161,14 +163,20 @@ End Property
 
 ' Item by index, which counts from 0 in MSForms, or by control Name. Name lookup resolves against
 ' live Core.Name values first, then falls back to the name that the control was added with.
-Public Function Item(ByVal IndexOrName As Variant) As IOxControl
+Public Function Item(ByVal IndexOrName As Variant) As Object
 Attribute Item.VB_UserMemId = 0
     If VarType(IndexOrName) <> vbString Then
         Set Item = mItems.Item(CLng(IndexOrName) + 1)
         Exit Function
     End If
     Set Item = ItemByName(CStr(IndexOrName))
-    If Item Is Nothing Then Set Item = mItems.Item(IndexOrName)
+    If Item Is Nothing Then Set Item = ItemByFirstName(CStr(IndexOrName))
+    If Item Is Nothing Then Err.Raise -2147024809, "CalcForms", "Could not find the specified object."
+End Function
+
+Private Function ItemByFirstName(ByVal Name As String) As IOxControl
+    On Error Resume Next
+    Set ItemByFirstName = mItems.Item(Name)
 End Function
 
 ' Name lookup scans live Core.Name values instead of the collection's original Add key, so a

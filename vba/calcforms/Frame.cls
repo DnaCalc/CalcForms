@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxRepeat
 Implements IOxControlHost
 Implements IOxControlContainer
 
@@ -237,6 +238,14 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
         Exit Sub
     End If
     RaiseEvent MouseDown(Button, Shift, X, Y)
+End Sub
+
+Private Property Get IOxRepeat_RepeatDelay() As Long
+    IOxRepeat_RepeatDelay = mScroller.RepeatDelay
+End Property
+
+Private Sub IOxRepeat_RepeatPress(ByVal X As Single, ByVal Y As Single)
+    If mScroller.AskRepeat(X - CLIENT_LEFT, Y - ClientTopMargin()) Then DoScroll
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)

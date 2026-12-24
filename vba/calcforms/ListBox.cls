@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxRepeat
 Implements IOxCellBound
 
 ' Representative MSForms-shaped ListBox. The list data and selected row live in the VBA
@@ -378,6 +379,8 @@ Public Property Let List(Optional ByVal Row As Variant, Optional ByVal Column As
     If IsMissing(Row) Then
         mRows.Assign Value
         mListIndex = -1
+        mSelectedCsv = ""
+        mAnchorIndex = -1
     Else
         If IsMissing(Column) Then Column = 0
         mRows.SetCell CLng(Row), CLng(Column), CStr(Value)
@@ -500,6 +503,15 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
     If mPressOnBar Then Exit Sub
     PerformMouseDown Button, Shift, X, Y
     If Button = 1 Then SelectRowAt X, Y, Shift
+End Sub
+
+Private Property Get IOxRepeat_RepeatDelay() As Long
+    IOxRepeat_RepeatDelay = mView.Bars.RepeatDelay
+End Property
+
+Private Sub IOxRepeat_RepeatPress(ByVal X As Single, ByVal Y As Single)
+    PlaceView
+    mView.Repeat X - ROW_INSET, Y - ROW_INSET, mTopIndex
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)

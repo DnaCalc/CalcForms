@@ -843,6 +843,14 @@ Friend Sub PressBar(ByVal X As Single, ByVal Y As Single)
     If mScroller.AskPress(X, Y) Then DoScroll
 End Sub
 
+Friend Property Get BarRepeatDelay() As Long
+    BarRepeatDelay = mScroller.RepeatDelay
+End Property
+
+Friend Sub RepeatBar(ByVal X As Single, ByVal Y As Single)
+    If mScroller.AskRepeat(X, Y) Then DoScroll
+End Sub
+
 Friend Sub DragBar(ByVal X As Single, ByVal Y As Single)
     If mScroller.AskDrag(X, Y) Then DoScroll
 End Sub

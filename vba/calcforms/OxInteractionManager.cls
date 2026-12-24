@@ -273,6 +273,8 @@ Public Function Dispatch( _
             ReduceMouseDown X, Y, Button, Shift, True
         Case "mousemove"
             ReduceMouseMove X, Y, Button, Shift
+        Case "repeat"
+            RepeatPress X, Y
         Case "mouseup"
             ReduceMouseUp X, Y, Button, Shift
     End Select
@@ -359,6 +361,41 @@ Private Sub ReduceMouseDown(ByVal X As Long, ByVal Y As Long, ByVal Button As In
         Repaint
     End If
 End Sub
+
+' Milliseconds until the host repeats the press that is held (Dispatch "repeat"), or 0. The first
+' time it takes five times as long, as the Delay property says.
+Public Property Get RepeatDelay() As Long
+    Dim Target As IOxRepeat
+    If mBarPress Then
+        RepeatDelay = mForm.BarRepeatDelay
+    Else
+        Set Target = HeldControl()
+        If Not Target Is Nothing Then RepeatDelay = Target.RepeatDelay
+    End If
+End Property
+
+Private Sub RepeatPress(ByVal X As Long, ByVal Y As Long)
+    Dim Target As IOxRepeat, Held As IOxControl
+    If mBarPress Then
+        mForm.RepeatBar X, Y
+        Repaint
+        Exit Sub
+    End If
+    Set Target = HeldControl()
+    If Target Is Nothing Then Exit Sub
+    Set Held = Target
+    If Not Held.Core.Enabled Or Not Held.Core.Visible Then Exit Sub
+    Target.RepeatPress CSng(X - Held.Core.PaintLeft), CSng(Y - Held.Core.PaintTop)
+    If Held.Core.Dirty Then Repaint
+End Sub
+
+' The control with the pressed left button, when its press can repeat.
+Private Function HeldControl() As IOxRepeat
+    Dim Held As IOxControl
+    If Len(mCaptureName) = 0 Then Exit Function
+    Set Held = mForm.ControlByName(mCaptureName)
+    If TypeOf Held Is IOxRepeat Then Set HeldControl = Held
+End Function
 
 ' The form's own scroll bars lie over its controls, but under an open list.
 Private Function OnFormBar(ByVal X As Long, ByVal Y As Long) As Boolean

@@ -7,6 +7,8 @@ Option Explicit
 ' As thick as the system's scroll bar at 96 dpi, 17 pixels.
 Private Const BAR As Single = 12.75
 Private Const LEAST_THUMB As Single = 8
+' Milliseconds between two steps of a held arrow, as the Delay of a ScrollBar is unless code sets it.
+Private Const REPEAT_EVERY As Long = 50
 
 Private mBars As Long
 Private mKeep As Long
@@ -23,6 +25,9 @@ Private mHeight As Single
 ' thumb's start the press was.
 Private mDrag As Long
 Private mGrip As Single
+' The action of an arrow or a part of the track that is held, and whether its bar is the horizontal one.
+Private mHeld As Long
+Private mAcross As Boolean
 
 Private mActionX As Long
 Private mActionY As Long
@@ -224,21 +229,49 @@ End Property
 
 ' A press on a bar.
 Public Function AskPress(ByVal X As Single, ByVal Y As Single) As Boolean
-    Dim Action As Long
+    Dim Grip As Single
     mDrag = 0
-    If ShowsHorizontal And Y >= mHeight - BottomMargin Then
-        If X < LeftMargin Or X >= LeftMargin + ViewWidth Then Exit Function
-        Action = ActionAt(X - LeftMargin, ViewWidth, mLeft, mContentWidth, 1)
-        If Action > 0 Then AskPress = AskAction(Action, 0)
-    ElseIf ShowsVertical Then
-        Action = ActionAt(Y, ViewHeight, mTop, mContentHeight, 2)
-        If Action > 0 Then AskPress = AskAction(0, Action)
+    mHeld = ActionAt(X, Y, mAcross, Grip)
+    If mHeld = 7 Then
+        mDrag = IIf(mAcross, 1, 2)
+        mGrip = Grip
+        mHeld = 0
     End If
+    AskPress = AskHeld()
 End Function
 
-Private Function ActionAt(ByVal At As Single, ByVal Length As Single, ByVal Position As Single, ByVal Content As Single, ByVal Direction As Long) As Long
-    Dim Button As Single, Start As Single, Size As Single
-    ThumbOf Length, Position, Content, Button, Start, Size
+' The press on an arrow or on the track goes on, until the thumb is under the pointer.
+Public Function AskRepeat(ByVal X As Single, ByVal Y As Single) As Boolean
+    Dim Across As Boolean, Grip As Single
+    If mHeld = 0 Or Not Holds(X, Y) Then Exit Function
+    If ActionAt(X, Y, Across, Grip) = mHeld And Across = mAcross Then AskRepeat = AskHeld()
+End Function
+
+Public Property Get RepeatDelay() As Long
+    If mHeld <> 0 Then RepeatDelay = REPEAT_EVERY
+End Property
+
+Private Function AskHeld() As Boolean
+    If mHeld = 0 Then Exit Function
+    If mAcross Then AskHeld = AskAction(mHeld, 0) Else AskHeld = AskAction(0, mHeld)
+End Function
+
+' What a press there asks for, by the numbers of fmScrollAction: 7 is the thumb, held Grip from its start.
+Private Function ActionAt(ByVal X As Single, ByVal Y As Single, ByRef Across As Boolean, ByRef Grip As Single) As Long
+    Dim At As Single, Length As Single, Button As Single, Start As Single, Size As Single
+    Across = ShowsHorizontal And Y >= mHeight - BottomMargin
+    If Across Then
+        If X < LeftMargin Or X >= LeftMargin + ViewWidth Then Exit Function
+        At = X - LeftMargin
+        Length = ViewWidth
+        ThumbOf Length, mLeft, mContentWidth, Button, Start, Size
+    ElseIf ShowsVertical Then
+        At = Y
+        Length = ViewHeight
+        ThumbOf Length, mTop, mContentHeight, Button, Start, Size
+    Else
+        Exit Function
+    End If
     If At < Button Then
         ActionAt = 1
     ElseIf At >= Length - Button Then
@@ -250,8 +283,8 @@ Private Function ActionAt(ByVal At As Single, ByVal Length As Single, ByVal Posi
     ElseIf At >= Start + Size Then
         ActionAt = 4
     Else
-        mDrag = Direction
-        mGrip = At - Start
+        ActionAt = 7
+        Grip = At - Start
     End If
 End Function
 
@@ -272,6 +305,7 @@ End Function
 
 Public Sub Release()
     mDrag = 0
+    mHeld = 0
 End Sub
 
 ' The length of a bar's buttons, and its thumb: as long as the part of the content that is in view.

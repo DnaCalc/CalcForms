@@ -1,9 +1,10 @@
 Option Explicit
 Implements IOxControl
+Implements IOxRepeat
 Implements IOxCellBound
 
-' W009 ScrollBar local lane. VBA owns range, value, event order, hit zones, and
-' thumb drag state; host timers/native repeat cadence remain a later blocker.
+' It owns range, value, event order, hit zones and the drag of its thumb. The host owns the clock
+' of a held press (IOxRepeat).
 
 Public Event Change()
 Public Event Scroll()
@@ -241,7 +242,10 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
     mPressedPart = PartAt(X, Y)
     mDraggingThumb = (mPressedPart = "thumb")
     mCore.MarkDirty
+    StepPart
+End Sub
 
+Private Sub StepPart()
     Select Case mPressedPart
         Case "left"
             StepBy -mSmallChange
@@ -252,6 +256,16 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
         Case "page_right"
             StepBy mLargeChange
     End Select
+End Sub
+
+Private Property Get IOxRepeat_RepeatDelay() As Long
+    If Len(mPressedPart) > 0 And Not mDraggingThumb Then IOxRepeat_RepeatDelay = mDelay
+End Property
+
+' A held track stops where the thumb reaches the pointer.
+Private Sub IOxRepeat_RepeatPress(ByVal X As Single, ByVal Y As Single)
+    If X < 0 Or Y < 0 Or X >= mCore.Width Or Y >= mCore.Height Then Exit Sub
+    If PartAt(X, Y) = mPressedPart Then StepPart
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
@@ -269,6 +283,8 @@ Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    ' The second of two quick presses is one more press.
+    IOxControl_OnMouseDown OX_BUTTON_LEFT, 0, X, Y
 End Function
 
 Private Sub IOxControl_OnClick()

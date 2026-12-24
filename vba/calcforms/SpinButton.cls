@@ -1,10 +1,10 @@
 Option Explicit
 Implements IOxControl
+Implements IOxRepeat
 Implements IOxCellBound
 
-' Representative SpinButton for the W009 timer/repeat spike. It owns value, range,
-' pressed half, and event order in VBA. HostServices owns the timer clock; form fixtures
-' call PerformRepeatTick when the auto-repeat slot fires.
+' It owns value, range, pressed half and event order. The host owns the clock of a held press
+' (IOxRepeat); form fixtures call PerformRepeatTick instead.
 
 Public Event Change()
 Public Event SpinUp()
@@ -195,7 +195,6 @@ Public Function Diagnostics() As String
         ";capabilities=" & mCore.CapabilityDescriptor
 End Function
 
-' Called by a form-document when HostServices reports timer.fire:auto_repeat.
 Public Property Get Orientation() As fmOrientation
     Orientation = mOrientation
 End Property
@@ -231,14 +230,27 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
     RaiseEvent MouseDown(Button, Shift, X, Y)
     If Button <> OX_BUTTON_LEFT Then Exit Sub
 
-    ' Up, or right, counts up.
-    If (IsVertical() And Y < mCore.Height / 2) Or (Not IsVertical() And X >= mCore.Width / 2) Then
-        mPressedDirection = 1
-    Else
-        mPressedDirection = -1
-    End If
+    mPressedDirection = DirectionAt(X, Y)
     mCore.MarkDirty
     StepBy mPressedDirection, True
+End Sub
+
+' Up, or right, counts up.
+Private Function DirectionAt(ByVal X As Single, ByVal Y As Single) As Long
+    If (IsVertical() And Y < mCore.Height / 2) Or (Not IsVertical() And X >= mCore.Width / 2) Then
+        DirectionAt = 1
+    Else
+        DirectionAt = -1
+    End If
+End Function
+
+Private Property Get IOxRepeat_RepeatDelay() As Long
+    If mPressedDirection <> 0 Then IOxRepeat_RepeatDelay = mDelay
+End Property
+
+Private Sub IOxRepeat_RepeatPress(ByVal X As Single, ByVal Y As Single)
+    If X < 0 Or Y < 0 Or X >= mCore.Width Or Y >= mCore.Height Then Exit Sub
+    If DirectionAt(X, Y) = mPressedDirection Then StepBy mPressedDirection, True
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
@@ -253,6 +265,8 @@ Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
+    ' The second of two quick presses is one more press.
+    IOxControl_OnMouseDown OX_BUTTON_LEFT, 0, X, Y
 End Function
 
 Private Sub IOxControl_OnClick()

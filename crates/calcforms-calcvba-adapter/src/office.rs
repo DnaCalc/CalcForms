@@ -244,7 +244,7 @@ impl WorkbookForm {
             attributes: ModuleAttributes::named("CalcFormsWorkbookHost"),
             source: format!("Option Explicit\nPrivate Sub Start()\n{entry}End Sub\nPrivate Function DefaultForm() As {}\n    Set DefaultForm = {}\nEnd Function\n", self.name, self.name),
         });
-        modules.extend(support_modules());
+        modules.extend(support_modules([self.name.as_str()]));
         let manifest = SymbolProjectManifest {
             project_name: "CalcFormsWorkbook".into(),
             project_kind: calcvba_symbol::manifest::ProjectKind::Library,
@@ -693,10 +693,11 @@ pub(crate) fn without_code(
 }
 
 /// What a project with forms has once beside its form modules ([`WorkbookForm::module`]): `Load`,
-/// `Unload`, `UserForms`, and the interface that the forms implement for them.
-pub fn support_modules() -> [ModuleUnit; 3] {
+/// `Unload`, `UserForms`, and the interface that the forms implement for them. `forms` are the names of
+/// the forms, which `UserForms.Add` makes.
+pub fn support_modules<'f>(forms: impl IntoIterator<Item = &'f str>) -> [ModuleUnit; 3] {
     use calcvba_symbol::manifest::ModuleKind::{Class, Procedural};
-    [
+    let mut modules = [
         (
             "CalcFormsWorkbookLifetime",
             Procedural,
@@ -718,7 +719,20 @@ pub fn support_modules() -> [ModuleUnit; 3] {
         module_kind,
         attributes: ModuleAttributes::named(name),
         source: source.into(),
-    })
+    });
+    let mut new_form = String::from(
+        "Private Function NewForm(ByVal Name As String) As Object\n    Select Case Name\n",
+    );
+    for form in forms {
+        new_form.push_str(&format!(
+            "        Case LCase$({}): Set NewForm = New {form}\n",
+            literal(form)
+        ));
+    }
+    new_form.push_str("        Case Else: Err.Raise 424\n    End Select\nEnd Function\n");
+    let [.., user_forms] = &mut modules;
+    user_forms.source.push_str(&new_form);
+    modules
 }
 
 /// The properties to set on a new control, in order, and their values as VBA expressions. A new control

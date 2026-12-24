@@ -151,7 +151,7 @@ End Function
 
 ' MSForms counts controls from 0.
 Public Function ByIndex() As String
-    ByIndex = F.Controls.Item(0).Core.Name & " " & F.Controls(F.Controls.Count - 1).Core.Name & " " & F.Controls("Box").Core.Name
+    ByIndex = F.Controls.Item(0).Name & " " & F.Controls(F.Controls.Count - 1).Name & " " & F.Controls("Box").Name
 End Function
 
 Public Function OpenBox() As String

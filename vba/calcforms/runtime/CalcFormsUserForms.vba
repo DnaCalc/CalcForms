@@ -21,6 +21,12 @@ Attribute NewEnum.VB_UserMemId = -4
     Set NewEnum = Forms.[_NewEnum]
 End Property
 
+' A new instance of the form with this name, loaded.
+Public Function Add(ByVal Name As String) As Object
+    Set Add = NewForm(LCase$(Name))
+    Load Add
+End Function
+
 Public Sub CalcFormsHostKeep(ByVal Form As Object)
     If Position(Form) = 0 Then Forms.Add Form
 End Sub

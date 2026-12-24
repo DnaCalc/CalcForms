@@ -72,6 +72,10 @@ Public Property Get ShownPointer() As Long
     ShownPointer = mInteraction.ShownPointer
 End Property
 
+Public Property Get RepeatDelay() As Long
+    RepeatDelay = mInteraction.RepeatDelay
+End Property
+
 Public Property Get InteractionStateSummary() As String
     InteractionStateSummary = mInteraction.InteractionStateSummary
 End Property

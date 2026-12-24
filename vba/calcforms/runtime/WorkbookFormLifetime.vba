@@ -31,6 +31,7 @@ Private Sub Class_Initialize()
 End Sub
 
 Public Property Get Controls() As MSForms.Controls
+Attribute Controls.VB_UserMemId = 0
     CalcFormsHostAlive
     Set Controls = CalcFormsHostForm.Controls
 End Property
@@ -465,6 +466,8 @@ Private Sub CalcFormsHostRefresh()
         CalcFormsHostPointer = CalcFormsHostReducer.ShownPointer
         CalcFormsHostPump.Pointer CalcFormsHostWindow, CalcFormsHostPointer
     End If
+    ' Told after each turn, so that a host asks for the next step only when this one is done.
+    If CalcFormsHostReducer.RepeatDelay > 0 Then CalcFormsHostPump.Repeat CalcFormsHostWindow, CalcFormsHostReducer.RepeatDelay
 End Sub
 
 ' A modeless form between macros: it activates once, takes the input that came, and draws itself.

@@ -91,6 +91,85 @@ Public Function Whole() As String
     Whole = Whole & Log & F.ScrollTop
 End Function
 
+' A held arrow or track goes on while the pointer is on it, and until the thumb is under it.
+Private Sub Hold(ByVal X As Long, ByVal Y As Long, ByVal Times As Long)
+    Dim I As Long
+    For I = 1 To Times
+        Mouse "repeat", X, Y
+    Next I
+End Sub
+Public Function Held() As String
+    Dim Spin As SpinButton, Bar As ScrollBar, List As ListBox, I As Long
+    F.ScrollBars = fmScrollBarsVertical
+    F.ScrollHeight = 300
+    F.Render 96, 96
+    Mouse "mousedown", 195, 95
+    Held = R.RepeatDelay & " "
+    Hold 195, 95, 2
+    Hold 100, 95, 1
+    Mouse "mouseup", 195, 95
+    Held = Held & R.RepeatDelay & " "
+    Hold 195, 95, 1
+    Held = Held & F.ScrollTop & " "
+    F.ScrollTop = 0
+    Mouse "mousedown", 195, 70
+    Hold 195, 70, 5
+    Held = Held & F.ScrollTop & " "
+    Mouse "mouseup", 195, 70
+    Mouse "mousedown", 195, 70
+    Held = Held & R.RepeatDelay & " | "
+    Mouse "mouseup", 195, 70
+    F.ScrollBars = fmScrollBarsNone
+    F.ScrollTop = 0
+
+    Set Spin = F.Controls.Add("Forms.SpinButton.1", "Spin")
+    Spin.Move 10, 10, 15, 40
+    Spin.Delay = 20
+    F.Render 96, 96
+    Mouse "mousedown", 15, 15
+    Held = Held & R.RepeatDelay & " "
+    Hold 15, 15, 3
+    Hold 15, 45, 1
+    Hold 90, 15, 1
+    Mouse "mouseup", 15, 15
+    ' The second of two quick presses.
+    Mouse "dblclick", 15, 15
+    Mouse "mouseup", 15, 15
+    Held = Held & Spin.Value & " "
+    Mouse "mousedown", 15, 15
+    Spin.Enabled = False
+    Hold 15, 15, 1
+    Mouse "mouseup", 15, 15
+    Held = Held & Spin.Value & " | "
+
+    Set Bar = F.Controls.Add("Forms.ScrollBar.1", "Bar")
+    Bar.Move 40, 10, 100, 15
+    Bar.Max = 100
+    Bar.LargeChange = 10
+    F.Render 96, 96
+    Mouse "mousedown", 137, 15
+    Held = Held & R.RepeatDelay & " "
+    Hold 137, 15, 2
+    Mouse "mouseup", 137, 15
+    Held = Held & Bar.Value & " "
+    Mouse "mousedown", 90, 15
+    Hold 90, 15, 20
+    Mouse "mouseup", 90, 15
+    Held = Held & (Bar.Value > 30 And Bar.Value < 70) & " | "
+
+    Set List = F.Controls.Add("Forms.ListBox.1", "List")
+    List.Move 40, 30, 60, 50
+    For I = 1 To 30
+        List.AddItem CStr(I)
+    Next I
+    F.Render 96, 96
+    Mouse "mousedown", 95, 75
+    Held = Held & R.RepeatDelay & " "
+    Hold 95, 75, 4
+    Mouse "mouseup", 95, 75
+    Held = Held & List.TopIndex & " " & List.ListIndex
+End Function
+
 ' The thumb follows the mouse, also outside the bar, until the button comes up.
 Public Function Dragged() As String
     F.ScrollBars = fmScrollBarsBoth
@@ -405,6 +484,14 @@ fn a_form_scrolls_by_its_bars_its_code_and_the_event() {
     assert_eq!(
         run_class(FORM.into(), "ScrollForm", "Whole"),
         "200x100 187.25x100 | scroll0,2:0,6 scroll0,4:0,75 scroll0,6:0,119 low 200 | [] scroll0,8:0,-200 100"
+    );
+}
+
+#[test]
+fn a_held_arrow_or_track_repeats_its_step() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "Held"),
+        "50 0 18 150 0 | 20 5 6 | 50 3 True | 50 5 -1"
     );
 }
 

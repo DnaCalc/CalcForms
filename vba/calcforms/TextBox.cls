@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxRepeat
 Implements IOxCellBound
 
 ' MSForms-shaped TextBox. Focusable; Text value, selection, undo/redo,
@@ -1153,6 +1154,14 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
         mGoalX = -1
     End If
     PerformMouseDown Button, Shift, X, Y
+End Sub
+
+Private Property Get IOxRepeat_RepeatDelay() As Long
+    IOxRepeat_RepeatDelay = mScroller.RepeatDelay
+End Property
+
+Private Sub IOxRepeat_RepeatPress(ByVal X As Single, ByVal Y As Single)
+    If mScroller.AskRepeat(X - OX_EDGE, Y - OX_EDGE) Then DoScroll
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)

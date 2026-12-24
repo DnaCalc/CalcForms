@@ -1,5 +1,6 @@
 Option Explicit
 Implements IOxControl
+Implements IOxRepeat
 Implements IOxCellBound
 Implements IOxDropDown
 
@@ -382,6 +383,15 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
         Editor.OnMouseDown Button, Shift, X, Y
         mCore.MarkDirty
     End If
+End Sub
+
+Private Property Get IOxRepeat_RepeatDelay() As Long
+    IOxRepeat_RepeatDelay = mView.Bars.RepeatDelay
+End Property
+
+Private Sub IOxRepeat_RepeatPress(ByVal X As Single, ByVal Y As Single)
+    PlaceView
+    mView.Repeat X - LIST_INSET, Y - mListTop - LIST_INSET, mTopRow
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)

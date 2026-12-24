@@ -116,6 +116,7 @@ struct Waiting {
     answer: Option<String>,
     copied: Option<String>,
     pointer: i32,
+    repeats: Option<i32>,
     /// The windows of the open forms, the innermost last.
     open: Vec<(i32, OpenForm)>,
     windows: i32,
@@ -208,6 +209,7 @@ impl PortableDispatch for Pump {
             "corner" | "waitinginput" => return Ok(Variant::from_string("")),
             "copied" => state.copied = Some(argument(1)),
             "pointer" => state.pointer = args.get(1).and_then(Variant::as_i32).unwrap_or(0),
+            "repeat" => state.repeats = args.get(1).and_then(Variant::as_i32),
             "answer" => state.answer = Some(argument(0)),
             "closed" => {
                 let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
@@ -232,6 +234,7 @@ impl PortableDispatch for Pump {
             "WaitingInput",
             "Copied",
             "Pointer",
+            "Repeat",
             "Answer",
             "Closed",
         ]
@@ -419,6 +422,7 @@ impl FormSession {
             if state.prompt.is_some() || state.open.is_empty() {
                 return Err("no form waits for input".into());
             }
+            state.repeats = None;
             state.turns.push_back(turn);
         }
         self.step(self.session.resume_waiting())
@@ -436,6 +440,11 @@ impl FormSession {
         self.step(self.session.resume_waiting())
     }
 
+    /// After the last turn, how many milliseconds a held press waits until its `repeat` turn; the first time
+    /// five times as long.
+    pub fn repeats(&self) -> Option<i32> {
+        self.pump.state().repeats
+    }
     /// The mouse pointer that the open form asks for, by the numbers of `fmMousePointer`.
     pub fn pointer(&self) -> i32 {
         self.pump.state().pointer

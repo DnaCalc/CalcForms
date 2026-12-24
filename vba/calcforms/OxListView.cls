@@ -149,6 +149,11 @@ Public Function Press(ByVal X As Single, ByVal Y As Single, ByRef TopRow As Long
     If mBars.AskPress(X, Y) Then Follow TopRow
 End Function
 
+' The press on an arrow or on the track goes on.
+Public Sub Repeat(ByVal X As Single, ByVal Y As Single, ByRef TopRow As Long)
+    If mBars.AskRepeat(X, Y) Then Follow TopRow
+End Sub
+
 ' True while a thumb is held.
 Public Function Drag(ByVal X As Single, ByVal Y As Single, ByRef TopRow As Long) As Boolean
     Drag = mBars.Dragging
