@@ -12,6 +12,64 @@ Private WithEvents Go As CommandButton
 Private WithEvents Whole As UserForm
 Private WithEvents Rows As ListBox
 Private WithEvents Tick As CheckBox
+Private WithEvents First As CommandButton
+Private WithEvents Second As CommandButton
+Private WithEvents Field As TextBox
+
+Private Sub First_KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
+    Log = Log & "1down" & KeyCode & " "
+End Sub
+Private Sub First_KeyPress(ByVal KeyAscii As ReturnInteger)
+    Log = Log & "1press" & KeyAscii & " "
+End Sub
+Private Sub First_KeyUp(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
+    Log = Log & "1up" & KeyCode & " "
+End Sub
+Private Sub First_Click()
+    Log = Log & "1click "
+End Sub
+Private Sub Second_Enter()
+    Log = Log & "2enter "
+End Sub
+Private Sub Second_KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
+    Log = Log & "2down" & KeyCode & " "
+End Sub
+Private Sub Second_KeyUp(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
+    Log = Log & "2up" & KeyCode & " "
+End Sub
+Private Sub Second_Click()
+    Log = Log & "2click "
+End Sub
+Private Sub Field_KeyDown(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
+    Log = Log & "3down" & KeyCode & " "
+End Sub
+
+' Space and Enter held for a repeat, on a button, then on a text box beside the Default button.
+Public Function HeldKeys() As String
+    Dim Ignored As String, I As Long
+    Set First = F.Controls.Add("Forms.CommandButton.1", "First")
+    Set Second = F.Controls.Add("Forms.CommandButton.1", "Second")
+    Set Field = F.Controls.Add("Forms.TextBox.1", "Field")
+    Second.Default = True
+    First.SetFocus
+    For I = 1 To 2
+        Ignored = R.DispatchKey("keydown", 32, 0)
+        Ignored = R.DispatchChar(" ")
+    Next I
+    Ignored = R.DispatchKey("keyup", 32, 0)
+    Log = Log & "| "
+    For I = 1 To 2
+        Ignored = R.DispatchKey("keydown", 13, 0)
+    Next I
+    Ignored = R.DispatchKey("keyup", 13, 0)
+    Log = Log & "| "
+    Field.SetFocus
+    For I = 1 To 2
+        Ignored = R.DispatchKey("keydown", 13, 0)
+    Next I
+    Ignored = R.DispatchKey("keyup", 13, 0)
+    HeldKeys = Log & R.FocusName
+End Function
 
 Private Sub Go_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     Log = Log & "down" & Button & " "
@@ -380,4 +438,15 @@ fn a_long_list_fills_row_by_row() {
 #[test]
 fn a_closed_form_lets_go_of_its_controls() {
     assert_eq!(run("Dissolved"), "00Truekept changed12302");
+}
+
+/// What Excel 16.0.20625 answered on 24 December 2026, with the keys sent as window messages.
+#[test]
+fn held_space_clicks_once_and_held_enter_at_each_repeat() {
+    assert_eq!(
+        run("HeldKeys"),
+        "1down32 1press32 1down32 1press32 1up32 1click \
+         | 1down13 1click 1down13 1click 1up13 \
+         | 3down13 2enter 2click 2down13 2click 2up13 Second"
+    );
 }
