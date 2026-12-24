@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 [dependencies]
 calcforms-calcvba-adapter = { path = "../../crates/calcforms-calcvba-adapter", default-features = false, features = ["files"] }
 calcforms-pal-web = { path = "../../crates/calcforms-pal-web" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b19ab088cf74da254d6abb38da2a7c170dbb9174" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "c4dce4045b2eb0328cba01e8e9788803c99eacdd" }
 serde_json = "1"
 wasm-bindgen = "=0.2.117"
 web-sys = { version = "=0.3.94", features = ["CanvasRenderingContext2d"] }
