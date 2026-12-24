@@ -16,6 +16,88 @@ pub const SHEET_CONTROLS_MODULE: &str = "CalcFormsSheetControls";
 pub const BUILD_SHEET_CONTROLS: &str = "CalcFormsHostBuildSheets";
 /// The control `Name` on the sheet whose module is `Sheet`, or Nothing.
 pub const FIND_SHEET_CONTROL: &str = "CalcFormsHostSheetControl";
+/// Gives the controls of the sheet whose module is `Sheet` the input `Turn`. With an empty one they
+/// draw themselves, with `repaint` all of them again, and the answer is a [`SheetTurn`].
+pub const TURN_SHEET_CONTROLS: &str = "CalcFormsHostSheetTurn";
+/// Where the controls of the sheet whose module is `Sheet` are: [`SheetPlace::read`].
+pub const PLACE_SHEET_CONTROLS: &str = "CalcFormsHostSheetPlaces";
+
+/// What a sheet's controls are besides their drawing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SheetTurn {
+    /// The `frame_hash` of the scene that the controls made last. The surface holds that scene until
+    /// another form draws; the turn `repaint` makes it again.
+    pub scene: u64,
+    /// The control with the focus, or nothing.
+    pub focus: String,
+    /// The scene node of the list that a control holds open.
+    pub list: Option<u64>,
+    /// The mouse pointer, as MousePointer numbers them.
+    pub pointer: i32,
+    /// After how many ms the arrow that the mouse holds goes a step further.
+    pub repeat: Option<u32>,
+    /// The text that Ctrl+C or Ctrl+X took.
+    pub copied: Option<String>,
+}
+
+impl SheetTurn {
+    /// The answer of [`TURN_SHEET_CONTROLS`].
+    pub fn read(answer: &str) -> Option<Self> {
+        let mut parts = answer.splitn(6, '\t');
+        let scene = parts.next()?.parse().ok()?;
+        let focus = parts.next()?.to_owned();
+        let list = parts.next()?.parse().ok().filter(|node| *node != 0);
+        let pointer = parts.next()?.parse().ok()?;
+        let repeat = parts.next()?.parse().ok().filter(|delay| *delay != 0);
+        let copied = parts
+            .next()
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned);
+        Some(Self {
+            scene,
+            focus,
+            list,
+            pointer,
+            repeat,
+            copied,
+        })
+    }
+}
+
+/// A control on a sheet: where it is, in points from the sheet's corner, and its scene node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetPlace {
+    pub name: String,
+    pub node: u64,
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+    pub visible: bool,
+}
+
+impl SheetPlace {
+    /// The controls in the answer of [`PLACE_SHEET_CONTROLS`].
+    pub fn read(answer: &str) -> Option<Vec<Self>> {
+        let line = |line: &str| {
+            let parts: Vec<_> = line.split('\t').collect();
+            let [name, node, left, top, width, height, visible] = parts[..] else {
+                return None;
+            };
+            let number = |text: &str| text.trim().parse().ok();
+            Some(Self {
+                name: name.to_owned(),
+                node: node.parse().ok()?,
+                left: number(left)?,
+                top: number(top)?,
+                width: number(width)?,
+                height: number(height)?,
+                visible: visible == "1",
+            })
+        };
+        answer.lines().map(line).collect()
+    }
+}
 
 /// The classes that a sheet can hold, by the start of their class ID.
 const CLASSES: [(&str, ControlKind); 12] = [
@@ -143,6 +225,7 @@ impl SheetControls {
             build.push_str(&format!("    {}.Core.CellAtOnce = True\n", control.name));
         }
         declarations.push_str("Private WithEvents CalcFormsHostForm As MSForms.UserForm\n");
+        declarations.push_str("Private CalcFormsHostKeys As MSForms.OxReducer\n");
         let procedures = include_str!("../../../vba/calcforms/runtime/SheetControls.vba")
             .replace("%NAME%", &literal(&self.module))
             .replace("%BUILD%\n", &build);
@@ -153,13 +236,19 @@ impl SheetControls {
 /// The module that finds the controls of all sheets for the host.
 pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
     let mut build = String::new();
-    let mut find = String::new();
+    let (mut find, mut turn, mut place) = (String::new(), String::new(), String::new());
     for sheet in sheets {
         let module = &sheet.module;
+        let name = literal(module);
         build.push_str(&format!("    {module}.CalcFormsHostBuildControls\n"));
         find.push_str(&format!(
-            "    Case LCase$({name}): Set {FIND_SHEET_CONTROL} = {module}.CalcFormsHostControl(Name)\n",
-            name = literal(module)
+            "    Case LCase$({name}): Set {FIND_SHEET_CONTROL} = {module}.CalcFormsHostControl(Name)\n"
+        ));
+        turn.push_str(&format!(
+            "    Case LCase$({name}): {TURN_SHEET_CONTROLS} = {module}.CalcFormsHostTurn(Turn)\n"
+        ));
+        place.push_str(&format!(
+            "    Case LCase$({name}): {PLACE_SHEET_CONTROLS} = {module}.CalcFormsHostPlaces()\n"
         ));
     }
     ModuleUnit {
@@ -169,7 +258,11 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
         source: format!(
             "Option Explicit\nPublic Sub {BUILD_SHEET_CONTROLS}()\n{build}End Sub\n\
              Public Function {FIND_SHEET_CONTROL}(ByVal Sheet As String, ByVal Name As String) As Object\n    \
-             Select Case LCase$(Sheet)\n{find}    End Select\nEnd Function\n"
+             Select Case LCase$(Sheet)\n{find}    End Select\nEnd Function\n\
+             Public Function {TURN_SHEET_CONTROLS}(ByVal Sheet As String, ByVal Turn As String) As String\n    \
+             Select Case LCase$(Sheet)\n{turn}    End Select\nEnd Function\n\
+             Public Function {PLACE_SHEET_CONTROLS}(ByVal Sheet As String) As String\n    \
+             Select Case LCase$(Sheet)\n{place}    End Select\nEnd Function\n"
         ),
     }
 }

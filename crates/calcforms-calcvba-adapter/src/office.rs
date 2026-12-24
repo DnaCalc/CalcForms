@@ -873,7 +873,10 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
             if let Some(orientation) = control.orientation {
                 state.push(("Orientation", orientation.to_string()));
             }
-            state.push(("Value", control.value.clone()));
+            // A control without saved state stands at a new one's value.
+            if !control.value.is_empty() {
+                state.push(("Value", control.value.clone()));
+            }
         }
         _ => {}
     }

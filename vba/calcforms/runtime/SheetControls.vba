@@ -6,8 +6,67 @@ Public Sub CalcFormsHostBuildControls()
     Set CalcFormsHostForm = New MSForms.UserForm
     CalcFormsHostForm.Name = %NAME%
 %BUILD%
+    ' A list opens downwards as far as the sheet goes.
+    CalcFormsHostForm.Width = 1000000
+    CalcFormsHostForm.Height = 1000000
+    Set CalcFormsHostKeys = New MSForms.OxReducer
+    CalcFormsHostKeys.Init CalcFormsHostForm
+    CalcFormsHostForm.PrepareShown
     CalcFormsHostForm.MarkInitialized
 End Sub
+' One input to the controls: its kind and arguments, separated by tabs, as for a UserForm, with places
+' in points from the sheet's corner. Without an input the controls draw themselves (all of them again
+' for "repaint"), and the answer has the token of the scene they made,
+' the name of the control with the focus, the scene node of the open list or 0, the shown mouse
+' pointer, the wait in ms before a held arrow repeats or 0, and the copied text, which comes last. The
+' host asks for the controls themselves by CalcFormsHostPlaces.
+Public Function CalcFormsHostTurn(ByVal Turn As String) As String
+    Dim Part() As String, List As Long
+    CalcFormsHostBuildControls
+    If Turn = "repaint" Then
+        CalcFormsHostForm.Repaint
+    ElseIf Len(Turn) > 0 Then
+        Part = Split(Turn, vbTab)
+        Select Case Part(0)
+            Case "mouse"
+                CalcFormsHostKeys.Dispatch Part(1), CLng(Part(2)), CLng(Part(3)), CInt(Part(4)), CInt(Part(5))
+            Case "key"
+                If CInt(Part(2)) <> vbKeyTab Then
+                    CalcFormsHostKeys.DispatchKey Part(1), CInt(Part(2)), CInt(Part(3))
+                ElseIf Len(CalcFormsHostKeys.FocusName) > 0 And Part(1) = "keydown" Then
+                    ' Tab goes from control to control on a form only. On a sheet its KeyDown event is all.
+                    CalcFormsHostForm.ControlByName(CalcFormsHostKeys.FocusName).OnKeyDown vbKeyTab, CInt(Part(3))
+                End If
+            Case "char"
+                CalcFormsHostKeys.DispatchChar Mid$(Turn, 6)
+            Case "clipboard"
+                CalcFormsHostKeys.SetClipboardText Mid$(Turn, 11)
+            Case "leave"
+                If Not CalcFormsHostForm.OpenList Is Nothing Then CalcFormsHostForm.OpenList.CloseDropDown
+                CalcFormsHostKeys.CloseFocus True
+            Case Else
+                Err.Raise 5, "CalcForms", "Unknown input to a sheet's controls"
+        End Select
+        CalcFormsHostForm.FollowCells
+        Exit Function
+    End If
+    CalcFormsHostForm.Render 96, 96
+    If Not CalcFormsHostForm.OpenList Is Nothing Then List = CalcFormsHostForm.OpenList.ListNodeId
+    CalcFormsHostTurn = CalcFormsHostForm.LastSceneToken & vbTab & CalcFormsHostKeys.FocusName & vbTab & List & vbTab & CalcFormsHostKeys.ShownPointer & vbTab & CalcFormsHostKeys.RepeatDelay & vbTab & CalcFormsHostKeys.TakeCopied
+End Function
+' A line for each control: its name, scene node, left, top, width, height, and whether it is shown.
+Public Function CalcFormsHostPlaces() As String
+    Dim I As Long, Lines() As String, Control As MSForms.IOxControl
+    If CalcFormsHostForm.Controls.Count = 0 Then Exit Function
+    ReDim Lines(0 To CalcFormsHostForm.Controls.Count - 1)
+    For I = 0 To UBound(Lines)
+        Set Control = CalcFormsHostForm.Controls.Item(I)
+        With Control.Core
+            Lines(I) = Join(Array(.Name, .NodeId, Str$(.Left), Str$(.Top), Str$(.Width), Str$(.Height), IIf(.Visible, 1, 0)), vbTab)
+        End With
+    Next I
+    CalcFormsHostPlaces = Join(Lines, vbLf)
+End Function
 Public Function CalcFormsHostControl(ByVal Name As String) As Object
     CalcFormsHostBuildControls
     On Error Resume Next

@@ -488,7 +488,7 @@ Private Sub PaintControls(ByVal List As Collection, ByVal Builder As OxSceneBuil
 End Sub
 
 ' The form is on the screen, and so is each control that code adds from here on.
-Friend Sub PrepareShown()
+Public Sub PrepareShown()
     mIsShown = True
     PrepareShownControls mControls
 End Sub
