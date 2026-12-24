@@ -332,8 +332,12 @@ impl PersistedControl {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SavedForm {
+    /// The designer's own caption, which is mostly empty: the module's `VBFrame` has the window's.
+    pub caption: String,
+    /// The size of the client area in points.
+    pub size: Option<(f64, f64)>,
     pub controls: Vec<PersistedControl>,
     pub back_color: Option<u32>,
     pub picture: Option<Vec<u8>>,
@@ -341,6 +345,8 @@ pub struct SavedForm {
     pub properties: Vec<(&'static str, String)>,
     /// The form's own properties that the VBA library does not have yet.
     pub omitted: Vec<&'static str>,
+    /// The names of the controls that are not MSForms' own: this library cannot make them.
+    pub missing: Vec<String>,
 }
 
 /// The form that the storage `at` of the compound file `file` holds: the root of a form's `.frx`,
@@ -349,7 +355,8 @@ pub fn read(file: &[u8], at: &Path) -> Result<SavedForm> {
     let mut storage = cfb::CompoundFile::open(Cursor::new(file))
         .map_err(|error| format!("form compound storage: {error}"))?;
     let mut controls = Vec::new();
-    let form = container(&mut storage, at, None, None, &mut controls, 0)?;
+    let mut missing = Vec::new();
+    let form = container(&mut storage, at, None, None, &mut controls, &mut missing, 0)?;
     for (at, control) in controls.iter().enumerate() {
         let page_names = control.pages.iter().map(|page| page.name.as_str());
         let own = (control.kind == ControlKind::MultiPage)
@@ -402,12 +409,41 @@ pub fn read(file: &[u8], at: &Path) -> Result<SavedForm> {
         }
     }
     Ok(SavedForm {
+        caption: form.caption,
+        size: form.size,
         controls,
         back_color: form.back_color,
         picture: form.picture,
         properties,
         omitted: form.omitted,
+        missing,
     })
+}
+
+/// The names of the controls and pages in a form's storage that [`read`] refuses, as far as they can be
+/// read, so that the form's code still compiles.
+pub fn names(file: &[u8], at: &Path) -> Vec<String> {
+    let mut names = Vec::new();
+    let Ok(mut storage) = cfb::CompoundFile::open(Cursor::new(file)) else {
+        return names;
+    };
+    let mut storages = vec![(at.to_path_buf(), 0)];
+    while let Some((path, depth)) = storages.pop() {
+        let Ok((_, sites)) =
+            stream(&mut storage, &path.join("f")).and_then(|bytes| form_control(&bytes))
+        else {
+            continue;
+        };
+        for site in sites {
+            if depth < MAX_DEPTH {
+                if let Ok(nested) = child(&storage, &path, &site) {
+                    storages.push((nested, depth + 1));
+                }
+            }
+            names.push(site.name);
+        }
+    }
+    names
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1075,13 +1111,15 @@ fn container(
     parent: Option<usize>,
     page: Option<usize>,
     controls: &mut Vec<PersistedControl>,
+    missing: &mut Vec<String>,
     depth: usize,
 ) -> Result<Container> {
     if depth > MAX_DEPTH {
         return Err("controls are nested too deeply".into());
     }
     let (own, sites) = form_control(&stream(storage, &path.join("f"))?)?;
-    let objects = stream(storage, &path.join("o"))?;
+    // A form without controls of its own data may have no `o` stream.
+    let objects = stream(storage, &path.join("o")).unwrap_or_default();
     let mut objects = Bytes::new(&objects);
     // A MultiPage holds its Pages, in the order of its `x` stream, and the strip with their tabs.
     let book = parent
@@ -1109,6 +1147,7 @@ fn container(
                         Some(*parent),
                         Some(page),
                         controls,
+                        missing,
                         depth + 1,
                     )?;
                     let page = &mut controls[*parent].pages[page];
@@ -1131,11 +1170,13 @@ fn container(
             }
             continue;
         }
-        let kind = match site.class {
+        let Some(kind) = (match site.class {
             15 => Some(ControlKind::TextBox),
             class => ControlKind::cached(class),
-        }
-        .ok_or_else(|| format!("{} is not an MSForms control", site.name))?;
+        }) else {
+            missing.push(site.name);
+            continue;
+        };
         if controls.len() >= MAX_CONTROLS {
             return Err("form has too many controls".into());
         }
@@ -1179,7 +1220,15 @@ fn container(
             let count = page_ids(&stream(storage, &nested.join("x"))?)?.len();
             controls[index].pages = vec![PersistedPage::default(); count];
         }
-        let own = container(storage, &nested, Some(index), None, controls, depth + 1)?;
+        let own = container(
+            storage,
+            &nested,
+            Some(index),
+            None,
+            controls,
+            missing,
+            depth + 1,
+        )?;
         let control = &mut controls[index];
         control.caption = own.caption;
         (control.width, control.height) = own

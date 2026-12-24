@@ -619,3 +619,45 @@ End Sub
         "3:2:b:1:b:1:1:2:-1:True:1:1:y:y:b:2:381"
     );
 }
+
+/// An authored designer storage with one site, named but of no cached class.
+fn unknown_control(name: &[u8; 8], tail: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut form = vec![0, 4, 4, 0, 0, 0, 0, 0, 0, 0];
+    form.extend(1u32.to_le_bytes());
+    form.extend(24u32.to_le_bytes());
+    form.extend([0, 1, 0, 0, 0, 0, 16, 0, 1, 0, 0, 0, 8, 0, 0, 0x80]);
+    form.extend(name);
+    form.extend(tail);
+    let mut storage = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new())).unwrap();
+    storage.create_storage("/Own").unwrap();
+    let mut stream = storage.create_stream("/Own/f").unwrap();
+    stream.write_all(&form).unwrap();
+    drop(stream);
+    storage.into_inner().into_inner()
+}
+
+/// A form opens without a control that is not MSForms' own, and its code finds the name.
+#[test]
+fn a_control_of_another_library_is_an_object_that_is_nothing() {
+    use calcforms_calcvba_adapter::office::{read_saved_form, saved_names};
+    let file = unknown_control(b"Calendar", &[]);
+    let saved = read_saved_form(&file, Path::new("/Own")).unwrap();
+    assert_eq!(
+        (saved.controls.len(), &*saved.missing),
+        (0, &["Calendar".to_owned()][..])
+    );
+    assert_eq!(saved_names(&file, Path::new("/Own")), ["Calendar"]);
+    assert!(read_saved_form(&file, Path::new("/Other")).is_err());
+
+    let mut form = form(
+        "all-controls.xlsm",
+        "Ev",
+        "Private Sub UserForm_Initialize()\n    On Error Resume Next\n    Trail = (Calendar Is Nothing) & \" \" & TextBox1.Name\n    Calendar.Value = 1\n    Trail = Trail & \" \" & Err.Number\nEnd Sub\n",
+    );
+    // A name that the form has, one that is not a name in VBA, and one twice.
+    form.missing = ["TextBox1", "Page1", "my control", "Calendar", "calendar"]
+        .map(String::from)
+        .into();
+    assert_eq!(trail(&open(&form)), "True TextBox1 91");
+}

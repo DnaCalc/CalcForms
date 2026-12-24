@@ -9,8 +9,8 @@
 use std::path::Path;
 
 pub use crate::designer::{
-    fit as picture_fit, read as read_saved_form, ControlKind, PersistedControl, PersistedPage,
-    SavedForm,
+    fit as picture_fit, names as saved_names, read as read_saved_form, ControlKind,
+    PersistedControl, PersistedPage, SavedForm,
 };
 
 #[cfg(feature = "engine")]
@@ -60,6 +60,9 @@ pub struct WorkbookForm {
     pub properties: Vec<(&'static str, String)>,
     /// In the designer's order. A Frame or MultiPage comes before the controls in it.
     pub controls: Vec<PersistedControl>,
+    /// Controls that are not MSForms' own. The form opens without them, and its code finds their names
+    /// as object variables that are Nothing.
+    pub missing: Vec<String>,
     /// Saved properties of the form itself that the VBA library does not have yet.
     pub form_omitted: Vec<&'static str>,
     /// Whether the host gives the form's project Excel's `Application`, for the cells of `RowSource`
@@ -83,6 +86,7 @@ impl WorkbookForm {
             picture: None,
             properties: vec![],
             controls: vec![],
+            missing: vec![],
             form_omitted: vec![],
             cells: false,
             original_source: String::new(),
@@ -511,6 +515,19 @@ impl WorkbookForm {
                 build.push_str(&format!("    {new}.Value = {}\n", control.value));
             }
         }
+        let mut names: Vec<&str> = Vec::new();
+        for control in &self.controls {
+            names.push(&control.name);
+            if control.kind == ControlKind::MultiPage {
+                names.extend(control.pages.iter().map(|page| page.name.as_str()));
+            }
+        }
+        for name in &self.missing {
+            if valid_name(name) && !names.iter().any(|other| other.eq_ignore_ascii_case(name)) {
+                names.push(name);
+                members.push_str(&format!("Public {name} As Object\n"));
+            }
+        }
         build.push_str("    CalcFormsHostForm.MarkDesigned\n");
         Ok(())
     }
@@ -624,6 +641,7 @@ impl WorkbookForm {
             width: dimension("ClientWidth")?,
             height: dimension("ClientHeight")?,
             controls: saved.controls,
+            missing: saved.missing,
             back_color: saved.back_color,
             picture: saved.picture,
             properties: saved.properties,
@@ -910,9 +928,7 @@ pub(crate) fn literal(value: &str) -> String {
 }
 
 pub(crate) fn valid_name(name: &str) -> bool {
-    let mut bytes = name.bytes();
-    bytes
-        .next()
-        .is_some_and(|value| value.is_ascii_alphabetic())
-        && bytes.all(|value| value.is_ascii_alphanumeric() || value == b'_')
+    let mut letters = name.chars();
+    letters.next().is_some_and(char::is_alphabetic)
+        && letters.all(|letter| letter.is_alphanumeric() || letter == '_')
 }
