@@ -78,6 +78,7 @@ Private mWidth As Single
 Private mHeight As Single
 Private mControls As Controls
 Private mInvalidated As Collection
+Private mInvalidatedSet As Long ' counts the sets, from 1
 Private mNextNodeId As Long
 Private mLastSceneToken As String
 Private mInteractionRevision As Long
@@ -150,7 +151,7 @@ Private Sub Class_Initialize()
     Set mInvalidated = Nothing
     Set mControls = New Controls
     mControls.Bind Me
-    Set mInvalidated = New Collection
+    ClearInvalidations
     Set mByName = New Collection
     ' Node 0 is reserved for the form/root; controls intern from 1 upward. The id
     ' is a stable per-control serial (assigned once at Add, never reused), so a
@@ -232,6 +233,7 @@ End Property
 
 Public Sub ClearInvalidations()
     Set mInvalidated = New Collection
+    mInvalidatedSet = mInvalidatedSet + 1
 End Sub
 
 ' The next painting draws the whole form.
@@ -259,21 +261,13 @@ Public Sub ResumeLayout()
     End If
 End Sub
 
-' Record a control in the invalidation set, DEDUPED by its stable NodeId: a control
-' invalidated by several setters in one frame appears exactly once, so an incremental patch
-' carries one node per changed control. The membership scan is over the (small) pending
-' set, not all controls. (A keyed Collection + On Error Resume Next is the usual VBA dedup,
-' but On Error is unproven on CalcVBA and unused elsewhere here, so this stays explicit.)
+' Record a control in the invalidation set, once: the control keeps the number of the set that it was
+' put in, so that an incremental patch carries one node per changed control.
 Private Sub RecordInvalidated(ByVal Control As IOxControl)
     If Control.HasChildren Then mStructureDirty = True
     If Not mOpenList Is Nothing Then mStructureDirty = True
-
-    Dim I As Long
-    Dim Existing As IOxControl
-    For I = 1 To mInvalidated.Count
-        Set Existing = mInvalidated.Item(I)
-        If Existing.Core.NodeId = Control.Core.NodeId Then Exit Sub
-    Next I
+    If Control.Core.InvalidatedSet = mInvalidatedSet Then Exit Sub
+    Control.Core.InvalidatedSet = mInvalidatedSet
     mInvalidated.Add Control
 End Sub
 

@@ -18,6 +18,7 @@ Private mTop As Single
 Private mWidth As Single
 Private mHeight As Single
 Private mZOrder As Long
+Private mInvalidatedSet As Long
 Private mVisible As Boolean
 Private mEnabled As Boolean
 Private mFocusable As Boolean
@@ -311,6 +312,7 @@ End Sub
 ' Called when a control is structurally removed from its form. Held references may still exist,
 ' but they no longer invalidate the removed form or its interaction indexes.
 Public Sub Unbind()
+    mInvalidatedSet = 0
     Set mHost = Nothing
     Set mOwner = Nothing
     Set mPeerControls = Nothing
@@ -1209,6 +1211,14 @@ End Property
 Public Sub ClearDirty()
     mDirty = False
 End Sub
+
+' The number of its form's set of invalidated controls that this control was last put in.
+Friend Property Get InvalidatedSet() As Long
+    InvalidatedSet = mInvalidatedSet
+End Property
+Friend Property Let InvalidatedSet(ByVal Value As Long)
+    mInvalidatedSet = Value
+End Property
 
 ' Flag the control as needing repaint and notify the host (if bound). Render
 ' affecting setters above call this; the runtime drains host invalidations.
