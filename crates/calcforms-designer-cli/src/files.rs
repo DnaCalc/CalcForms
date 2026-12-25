@@ -172,6 +172,11 @@ mod tests {
         assert!(fs::read_to_string(&path)
             .unwrap()
             .ends_with("Option Explicit\r\n"));
+        d.command(&json!({"op":"undo"})).unwrap();
+        pair.save(&mut d).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .ends_with("Option Explicit\r\n"));
         let before = pair.original.clone().unwrap();
         fs::write(&path, b"changed design").unwrap();
         assert!(pair.save(&mut d).is_err());

@@ -158,3 +158,7 @@ Public Function Describe() As String
     Describe = Tracker.AccessibilitySnapshot
     Tracker.Dissolve
 End Function
+
+Public Function CurrentBoard() As MSForms.UserForm
+    Set CurrentBoard = Form
+End Function

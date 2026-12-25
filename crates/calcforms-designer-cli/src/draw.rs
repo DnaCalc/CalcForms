@@ -1,5 +1,6 @@
 use calcforms_designer::{Designer, Result};
 use calcforms_designer_page::{client, Studio};
+use calcforms_pal::scene::{FontFace, FontId, TextKey, TextRun, TextShaper};
 use calcforms_pal_win::{load_ui_font, render_scene_to_png, AbGlyphShaper, FontTable};
 use std::{path::Path, sync::Arc};
 
@@ -9,11 +10,8 @@ fn draw_inner(d: &Designer, path: &Path, scale: f64) -> Result<()> {
     if !(0.1..=8.).contains(&scale) || w * h * pixels * pixels > 32_000_000. {
         return Err("image too large or invalid scale".into());
     }
-    let font = load_ui_font().map_err(|e| e.to_string())?;
-    let id = calcforms_pal::scene::FontId(1);
-    let mut fonts = FontTable::new();
-    fonts.add(id, font.clone());
-    let mut studio = Studio::new(Arc::new(AbGlyphShaper::new(id, font)))?;
+    let (fonts, shaper) = fonts()?;
+    let mut studio = Studio::new(shaper)?;
     let scene = studio.draw(d)?;
     render_scene_to_png(
         &scene,
@@ -33,4 +31,131 @@ pub fn draw(d: &Designer, path: &Path, scale: f64) -> Result<()> {
             .join()
             .map_err(|_| "drawing failed")?
     })
+}
+
+pub fn snapshot(d: Designer, path: &Path) -> Result<()> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let (fonts, shaper) = fonts()?;
+                let studio = Studio::new(shaper)?;
+                let mut editor = calcforms_designer_page::editor::Editor::new(studio, d, false)?;
+                editor.viewport(975., 638.)?;
+                let scene = editor.scene(false)?;
+                render_scene_to_png(&scene, 1300, 850, &fonts, path)
+            })
+            .map_err(|e| e.to_string())?
+            .join()
+            .map_err(|_| "designer failed")?
+    })
+}
+
+#[derive(Debug)]
+pub struct Faces(Vec<AbGlyphShaper>);
+impl TextShaper for Faces {
+    fn shape(&self, key: &TextKey, text: &str) -> TextRun {
+        if let Some(face) = self.0.iter().find(|face| face.font_id() == key.font) {
+            return face.shape(key, text);
+        }
+        let mut fallback = key.clone();
+        fallback.font = FontId(1);
+        self.0[0].shape(&fallback, text)
+    }
+}
+pub fn fonts() -> Result<(FontTable, Arc<Faces>)> {
+    let mut table = FontTable::new();
+    let mut faces = vec![];
+    let default = load_ui_font().map_err(|e| e.to_string())?;
+    for family in [
+        "Tahoma",
+        "Segoe UI",
+        "Arial",
+        "Calibri",
+        "Verdana",
+        "Microsoft Sans Serif",
+        "Times New Roman",
+        "Courier New",
+    ] {
+        let font =
+            calcforms_pal_win::load_ui_font_family(family).unwrap_or_else(|_| default.clone());
+        for style in 0..16 {
+            let id = FontFace::id(family, style);
+            table.add(id, font.clone());
+            faces.push(AbGlyphShaper::new(id, font.clone()));
+        }
+    }
+    Ok((table, Arc::new(Faces(faces))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calcforms_designer::{blank, Result};
+    use calcforms_designer_page::editor::Editor;
+    use serde_json::json;
+
+    fn input(e: &mut Editor, kind: &str, x: f64, y: f64, shift: i32, text: &str) -> Result<()> {
+        let mode = e
+            .input(kind, x * 0.75, y * 0.75, shift, text)
+            .map_err(|err| format!("{kind} {x} {y} {text} : {err}"))?;
+        if !mode.is_empty() {
+            e.scene(mode == "overlay")?;
+        }
+        Ok(())
+    }
+    fn draw(e: &mut Editor, y: f64, a: f64, b: f64, c: f64, d: f64) -> Result<()> {
+        input(e, "down", 55., y, 0, "")?;
+        input(e, "up", 55., y, 0, "")?;
+        input(e, "down", a, b, 0, "")?;
+        input(e, "move", c, d, 0, "")?;
+        input(e, "up", c, d, 0, "")
+    }
+    fn exercise() -> Result<()> {
+        let d = Designer::new(blank("TestForm", 410., 300.)?);
+        let original = d.file.encode()?;
+        let (_, shaper) = fonts()?;
+        let mut e = Editor::new(Studio::new(shaper)?, d, false)?;
+        e.viewport(975., 638.)?;
+        e.scene(false)?;
+        assert!(e.accessibility()?.as_array().unwrap().len() > 20);
+        draw(&mut e, 389., 250., 180., 540., 380.)?;
+        draw(&mut e, 320., 268., 215., 420., 242.)?;
+        assert_eq!(e.document.show()?["controls"][1]["parent"], "Frame1");
+        input(&mut e, "key", 0., 0., 0, "F2")?;
+        input(&mut e, "text", 0., 0., 0, "Collect")?;
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
+        assert_eq!(e.document.show()?["controls"][1]["Name"], "Collect");
+        input(&mut e, "key", 0., 0., 0, "F4")?;
+        input(&mut e, "key", 0., 0., 0, "Escape")?;
+        input(&mut e, "key", 0., 0., 0, "ArrowRight")?;
+        // Creating a Frame allocates a new CFB storage with a current timestamp.
+        // Compare the entire in-memory record tree on redo and the exact input bytes on undo.
+        let after = e.document.file.clone();
+        for _ in 0..4 {
+            input(&mut e, "key", 0., 0., 2, "z")?
+        }
+        assert_eq!(e.document.file.encode()?, original);
+        for _ in 0..4 {
+            input(&mut e, "key", 0., 0., 2, "y")?
+        }
+        assert_eq!(e.document.file, after);
+        let (frm, frx) = e.document.file.encode()?;
+        let reopened = Designer::new(calcforms_formfile::FormFile::open(&frm, &frx, false)?);
+        assert_eq!(reopened.show()?, e.document.show()?);
+        e.host(&json!({"type":"select","names":["Collect"]}))?;
+        input(&mut e, "key", 0., 0., 2, "s")?;
+        assert!(e.events.iter().any(|m| m["type"] == "write"));
+        Ok(())
+    }
+    #[test]
+    fn vba_editor_accepts_desktop_input() {
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn(exercise)
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+    }
 }

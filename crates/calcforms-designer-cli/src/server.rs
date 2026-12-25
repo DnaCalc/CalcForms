@@ -15,6 +15,7 @@ struct Session {
     pair: Pair,
     editor: Designer,
     revision: u64,
+    hosted: bool,
 }
 impl Session {
     fn handle(&mut self, m: &Value) -> Result<Value> {
@@ -31,6 +32,9 @@ impl Session {
                 }
                 let mut d = self.editor.clone();
                 for cmd in m["commands"].as_array().ok_or("expected commands")? {
+                    if self.hosted && calcforms_designer_page::editor::has_code(cmd) {
+                        return Err("The host owns the code".into());
+                    }
                     d.command(cmd)?
                 }
                 self.pair.save(&mut d)?;
@@ -187,7 +191,7 @@ impl Server {
         }
     }
 }
-pub fn serve(pair: Pair, editor: Designer, host: bool, open: bool) -> Result<()> {
+pub fn serve(pair: Pair, editor: Designer, host: bool) -> Result<()> {
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/designer-web");
     let load = |file: &str| {
         std::fs::read(assets.join(file))
@@ -216,24 +220,12 @@ pub fn serve(pair: Pair, editor: Designer, host: bool, open: bool) -> Result<()>
             pair,
             editor,
             revision: 0,
+            hosted: host,
         }),
         messages: Mutex::new(rx),
     });
     println!("{}", json!({"version":1,"type":"serving","address":url}));
     io::stdout().flush().map_err(|e| e.to_string())?;
-    if open {
-        let program = if cfg!(windows) {
-            "explorer.exe"
-        } else if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        };
-        std::process::Command::new(program)
-            .arg(url)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-    }
     if host {
         thread::spawn(move || {
             for line in io::stdin()

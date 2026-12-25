@@ -75,7 +75,10 @@ impl Studio {
                 .into_session(Backend::Interpreter)
                 .map_err(|e| e.to_string())?;
         let mut calls = BTreeMap::new();
-        for p in session.procedures().filter(|p| p.module == "Host") {
+        for p in session
+            .procedures()
+            .filter(|p| matches!(p.module.as_str(), "Host" | "Designer"))
+        {
             if let Ok(bound) = session.bind_procedure(p) {
                 calls.insert(p.name.clone(), bound);
             }
@@ -302,5 +305,6 @@ pub fn client(d: &Designer) -> Result<(f64, f64)> {
     };
     Ok((size("ClientWidth")?, size("ClientHeight")?))
 }
+pub mod editor;
 #[cfg(target_arch = "wasm32")]
 mod web;

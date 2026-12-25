@@ -2,6 +2,15 @@
 
 For Codex. Written 25 December 2026 against CalcForms `6c3af8df`, CalcVBA `fced0e52` and DnaCalc `c9438e41`. This brief and those three public repositories are all you need.
 
+## Revised direction from the owner
+
+The follow-up instructions supersede the original browser-first and Rust
+designer requirements below. The editor is a VBA project. Standalone
+open uses the native CalcForms window. An embedded browser supplies a
+canvas for the very same editor. Keep new controls in the editor project
+and limit changes in CalcForms itself to low-level needs. The original
+brief is retained below as the reference for features and acceptance.
+
 ## 1. The goal
 
 A person opens a VBA UserForm, moves and changes its controls with the mouse, keyboard and a Properties panel, and saves it. The saved form runs in DNA Calc and in Excel. A form that Excel's own designer saved can be opened, changed and saved without losing anything the designer does not understand.
@@ -424,3 +433,23 @@ The test needs PLAYWRIGHT pointing to an installed module and CHROME
 pointing to Chrome. Run pwsh -File tools/Test-Designer.ps1.
 
 ![Edited Ev](../evidence/W012_forms_designer/excel-checks/designer.png)
+
+### Native window and shared VBA designer
+
+The standalone open command now starts the desktop PAL. The two hosts
+share the [VBA project](../../vba/designer/README.md), including selection,
+layout commands, drag behavior, keyboard shortcuts, toolbox, menus,
+property grid and tab order. The embedded host forwards events, supplies
+browser services and presents the resulting scene. The original screenshot
+above is historical. The current native rendering follows.
+
+![Desktop editor](../evidence/W012_forms_designer/native.png)
+
+The Windows CLI test draws a Frame and OptionButton with normalized mouse
+input, renames and moves the child, opens the properties chooser, restores
+the original pair byte for byte through keyboard undo and verifies the
+record tree and saved properties after redo. A new CFB storage receives
+a current timestamp. The save test also checks that undo following a
+concurrent code edit cannot overwrite the edited VBA. The native window
+opened on Ev with the same project. See the [guide](../FORMS_DESIGNER.md)
+and [host interface](../specs/FORMS_DESIGNER_HOSTS.md).

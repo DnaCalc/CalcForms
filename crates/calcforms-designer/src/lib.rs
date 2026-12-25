@@ -159,6 +159,13 @@ impl Designer {
         self.file != self.saved
     }
     pub fn saved(&mut self) {
+        // A save may incorporate a newer module from the code editor. Undo
+        // must never restore an obsolete copy of a saved VBA module.
+        for state in self.past.iter_mut().chain(&mut self.future) {
+            if state.header.code != self.file.header.code {
+                state.header.code.clone_from(&self.file.header.code);
+            }
+        }
         self.saved = self.file.clone()
     }
     pub fn show(&self) -> Result<Value> {

@@ -266,6 +266,7 @@ dependencies = [
  "calcforms-formfile",
  "calcforms-pal",
  "calcforms-pal-win",
+ "clipboard-win",
  "getrandom 0.3.4",
  "serde_json",
  "tungstenite",

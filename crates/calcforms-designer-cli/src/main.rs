@@ -1,5 +1,6 @@
 mod draw;
 mod files;
+mod native;
 mod server;
 use calcforms_designer::{blank, Designer, Result};
 use files::Pair;
@@ -7,16 +8,27 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 fn run(args: &[String]) -> Result<()> {
-    let usage="calcforms-designer new|show|check|apply Form.frm [edits.json] [--out Other.frm] [--size 240x180] [--utf8]";
+    let usage="calcforms-designer new|open|serve|snapshot|draw|show|check|apply Form.frm [edits.json] [--out Other.frm] [--size 240x180] [--utf8]";
     let [op, name, rest @ ..] = args else {
         return Err(usage.into());
     };
     let path = Path::new(name);
     let flag = |key: &str| rest.windows(2).find(|a| a[0] == key).map(|a| a[1].as_str());
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     let project = rest.iter().any(|v| v == "--utf8")
-        || path
-            .parent()
-            .is_some_and(|p| p.join("project.json").exists());
+        || dir.read_dir().is_ok_and(|mut entries| {
+            entries.any(|item| {
+                item.is_ok_and(|entry| {
+                    entry
+                        .path()
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("basproj"))
+                })
+            })
+        });
     if op == "new" {
         let (w, h) = flag("--size")
             .unwrap_or("240x180")
@@ -33,9 +45,9 @@ fn run(args: &[String]) -> Result<()> {
     }
     let (mut pair, mut d) = Pair::load(path, project)?;
     match op.as_str() {
-        "serve" | "open" => {
-            server::serve(pair, d, rest.iter().any(|v| v == "--host"), op == "open")?
-        }
+        "open" => native::open(pair, d)?,
+        "serve" => server::serve(pair, d, rest.iter().any(|v| v == "--host"))?,
+        "snapshot" => draw::snapshot(d, Path::new(rest.first().ok_or(usage)?))?,
         "show" => println!(
             "{}",
             serde_json::to_string_pretty(&d.show()?).map_err(|e| e.to_string())?
