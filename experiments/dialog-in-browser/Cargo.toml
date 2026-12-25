@@ -13,11 +13,11 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 calcforms-calcvba-adapter = { path = "../../crates/calcforms-calcvba-adapter", default-features = false }
 calcforms-pal = { path = "../../crates/calcforms-pal" }
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b3c9cbf55c6a5acaf60cde659e069509cf7ebc4a" }
-calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b3c9cbf55c6a5acaf60cde659e069509cf7ebc4a" }
-calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b3c9cbf55c6a5acaf60cde659e069509cf7ebc4a", default-features = false }
-calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b3c9cbf55c6a5acaf60cde659e069509cf7ebc4a" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "b3c9cbf55c6a5acaf60cde659e069509cf7ebc4a" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "5c96d0a45043661e32cddff2d89211b6d2b6945a" }
+calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "5c96d0a45043661e32cddff2d89211b6d2b6945a" }
+calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "5c96d0a45043661e32cddff2d89211b6d2b6945a", default-features = false }
+calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "5c96d0a45043661e32cddff2d89211b6d2b6945a" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "5c96d0a45043661e32cddff2d89211b6d2b6945a" }
 dna-skin-runtime = { path = "../../../dnacalc/apps/dna-skin-runtime" }
 serde_json = "1"
 
