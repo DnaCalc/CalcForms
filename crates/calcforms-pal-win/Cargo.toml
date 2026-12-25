@@ -14,7 +14,7 @@ unsafe_code = "forbid"
 # PAL (Scene primitives + normalized input). It deliberately does NOT depend on
 # the CalcVBA adapter/runtime; control and routing policy live in VBA, and the
 # bootstrap exe wires normalized PAL input to that runtime.
-calcforms-pal = { path = "../calcforms-pal" }
+calcforms-pal = { path = "../calcforms-pal", features = ["pictures"] }
 tiny-skia = "0.11"
 ab_glyph = "0.2"
 winit = "0.30"

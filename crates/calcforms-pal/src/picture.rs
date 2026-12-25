@@ -165,7 +165,7 @@ fn measure(bytes: &[u8]) -> Option<(PictureKind, f32, f32)> {
         [0xd7, 0xcd, 0xc6, 0x9a, ..] => {
             let per_inch = f32::from(u16_at(14)?.max(1));
             let points = |from: usize, to: usize| {
-                Some((i16_at(to)? - i16_at(from)?).abs() * 72.0 / per_inch)
+                Some((i16_at(to)? as i32 - i16_at(from)? as i32).abs() as f32 * 72.0 / per_inch)
             };
             (PictureKind::Wmf, points(6, 10)?, points(8, 12)?)
         }
@@ -178,6 +178,31 @@ fn measure(bytes: &[u8]) -> Option<(PictureKind, f32, f32)> {
         }
         _ => return None,
     })
+}
+
+/// Decode the first frame only. Read container dimensions before allocating
+/// pixel storage and reject oversize embedded images on both backends.
+#[cfg(feature = "pictures")]
+pub fn pixels(data: &[u8]) -> Option<image::RgbaImage> {
+    if data.len() > 16_000_000 {
+        return None;
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(data))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    Some(reader.decode().ok()?.into_rgba8())
+}
+#[cfg(feature = "pictures")]
+pub fn opaque_bitmap(data: &[u8]) -> Option<Vec<u8>> {
+    let rgb = image::DynamicImage::ImageRgba8(pixels(data)?).into_rgb8();
+    let mut out = std::io::Cursor::new(Vec::new());
+    rgb.write_to(&mut out, image::ImageFormat::Bmp).ok()?;
+    Some(out.into_inner())
 }
 
 #[cfg(test)]

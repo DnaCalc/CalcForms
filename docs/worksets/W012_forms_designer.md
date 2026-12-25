@@ -453,3 +453,33 @@ a current timestamp. The save test also checks that undo following a
 concurrent code edit cannot overwrite the edited VBA. The native window
 opened on Ev with the same project. See the [guide](../FORMS_DESIGNER.md)
 and [host interface](../specs/FORMS_DESIGNER_HOSTS.md).
+
+### VBA dialogs and pictures
+
+The designer created [FontDialog](../../vba/designer/FontDialog.frm) and
+[TabOrderDialog](../../vba/designer/TabOrderDialog.frm) as exported forms.
+The editor loads their control records and uses those bounds for mouse
+input. The VBA handles the choices and applies the transaction. The
+standalone grid test exercises all row types, keyboard navigation, folding
+and 200 data rows in a different form, without loading the editor.
+
+![Font dialog](../evidence/W012_forms_designer/font.png)
+![Tab order](../evidence/W012_forms_designer/order.png)
+
+The desktop and canvas PALs now decode bitmap pictures. Tests cover
+replacing BMP, JPEG, GIF and ICO on a form and seven control kinds,
+clearing them, preserving text, copying a Frame containing an Image
+and converting PNG to an opaque bitmap. In Excel 16 a separate VBA
+inspection of [the generated sample](../evidence/W012_forms_designer/pictures/Example.frm)
+reported Image1 Picture 423 x 423 and CommandButton1 Picture 423 x 423.
+Re-export kept both 822-byte bitmaps. The picture data came from the
+test, and no code from the imported form ran.
+
+![Native image and button](../evidence/W012_forms_designer/pictures/render.png)
+
+The Windows input and save tests passed, as did the Windows Chrome
+exercise after replacing the first browser implementation. Excel imported
+the resulting Ev with 25 controls, Collect at tab 1, Send by post at tab
+0 and Default, Cancel and Apply at Top 324. The standalone process opened
+Ev, responded to the close request and exited successfully. Workspace
+Clippy with warnings denied passed. See the [sample host](../../experiments/designer-host/README.md).

@@ -28,6 +28,9 @@ impl Page {
             canvas,
         })
     }
+    pub fn picture(&mut self, data: &[u8]) -> Result<()> {
+        self.editor.picture(data.to_vec())
+    }
     pub fn model(&self) -> Result<String> {
         Ok(self.editor.document.show()?.to_string())
     }

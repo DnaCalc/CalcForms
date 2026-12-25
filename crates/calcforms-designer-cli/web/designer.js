@@ -75,7 +75,7 @@ input.oncompositionend=e=>{dispatch('text',e,e.data);input.value=''};
 picture.onchange=async()=>{
  const f=picture.files[0];if(!f)return;
  try{if(f.size>16000000)throw Error('Picture exceeds 16 MB');
- dispatch('picture',null,JSON.stringify(Array.from(new Uint8Array(await f.arrayBuffer()))))}
+ page.picture(new Uint8Array(await f.arrayBuffer()));paint()}
  catch(e){report(e)}finally{picture.value=''}
 };
 function receive(m,server=false){
@@ -89,9 +89,10 @@ function receive(m,server=false){
    page.message(JSON.stringify({version:1,type:'theme',theme:scheme.matches?'dark':'light'}));
    resize();input.focus();send({type:'ready',name,read_only:false});return;
   }
-  if(server&&m.type==='saved'){revision=m.revision;if(parent!==window)parent.postMessage(m,location.origin)}
+  if(server&&m.type==='saved')revision=m.revision;
   if(m.type==='theme'){system=m.theme==='system';if(system)m={...m,theme:scheme.matches?'dark':'light'}}
   page.message(JSON.stringify(m));paint();
+  if(server&&m.type==='saved')send(m);
  }catch(err){report(err)}
 }
 window.addEventListener('message',e=>{

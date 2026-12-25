@@ -188,7 +188,7 @@ impl Designer {
         let (w, h) = window(&self.file);
         let header = &self.file.header;
         Ok(
-            json!({"Name":header.name,"Caption":header.get("Caption").unwrap_or("").trim_matches('"').replace("\"\"","\""),"Width":w,"Height":h,"BackColor":self.file.root.form.record.number(1).unwrap_or(0x8000000f),"controls":controls}),
+            json!({"Name":header.name,"Caption":header.get("Caption").unwrap_or("").trim_matches('"').replace("\"\"","\""),"Width":w,"Height":h,"BackColor":self.file.root.form.record.number(1).unwrap_or(0x8000000f),"Picture":picture_name(self.file.root.form.picture()?),"controls":controls}),
         )
     }
     pub fn command(&mut self, cmd: &Value) -> Result<()> {
@@ -451,6 +451,7 @@ fn edit(file: &mut FormFile, cmd: &Value) -> Result<()> {
         return match op {
             "resize" => resize(file, numeric(cmd, "width", w)?, numeric(cmd, "height", h)?),
             "set" => match required(cmd, "property")? {
+                "Picture" => file.root.form.set_picture(&picture_data(&cmd["value"])?),
                 "Caption" | "Tag" => file.header.set(
                     required(cmd, "property")?,
                     &format!("\"{}\"", required(cmd, "value")?.replace('"', "\"\"")),

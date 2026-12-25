@@ -14,6 +14,7 @@ pub struct Editor {
     pub events: Vec<Value>,
     hosted: bool,
     writing: bool,
+    image: Vec<u8>,
 }
 
 impl Studio {
@@ -38,6 +39,44 @@ fn names(t: &str) -> Vec<&str> {
 impl Editor {
     pub fn new(mut studio: Studio, document: Designer, hosted: bool) -> Result<Self> {
         studio.call("StartDesigner", &[flag(hosted)])?;
+        for (id, frm, frx) in [
+            (
+                "font",
+                include_bytes!("../../../vba/designer/FontDialog.frm").as_slice(),
+                include_bytes!("../../../vba/designer/FontDialog.frx").as_slice(),
+            ),
+            (
+                "order",
+                include_bytes!("../../../vba/designer/TabOrderDialog.frm").as_slice(),
+                include_bytes!("../../../vba/designer/TabOrderDialog.frx").as_slice(),
+            ),
+        ] {
+            let dialog = Designer::new(calcforms_formfile::FormFile::open(frm, frx, false)?);
+            let (w, h) = client(&dialog)?;
+            studio.call(
+                "DialogPart",
+                &[s(id), s(""), s(""), s(""), num(0.), num(0.), num(w), num(h)],
+            )?;
+            let model = dialog.show()?;
+            for r in model["controls"]
+                .as_array()
+                .ok_or("missing dialog controls")?
+            {
+                studio.call(
+                    "DialogPart",
+                    &[
+                        s(id),
+                        s(word(r, "Name")),
+                        s(word(r, "kind")),
+                        s(word(r, "Caption")),
+                        num(value(r, "Left")),
+                        num(value(r, "Top")),
+                        num(value(r, "Width")),
+                        num(value(r, "Height")),
+                    ],
+                )?;
+            }
+        }
         let procedures = document
             .file
             .header
@@ -62,6 +101,7 @@ impl Editor {
             history: vec![],
             hosted,
             writing: false,
+            image: vec![],
         };
         e.sync()?;
         e.flush()?;
@@ -147,6 +187,15 @@ impl Editor {
             .call("Notice", &[s(message), flag(self.document.changed())])?;
         Ok(())
     }
+    pub fn picture(&mut self, bytes: Vec<u8>) -> Result<()> {
+        if bytes.len() > 16_000_000 {
+            return Err("Picture exceeds 16 MB".into());
+        }
+        let png = bytes.starts_with(b"\x89PNG\r\n\x1a\n");
+        self.image = bytes;
+        self.studio.call("PickedPicture", &[flag(png)])?;
+        self.flush()
+    }
     pub fn saved(&mut self) -> Result<()> {
         self.document.saved();
         self.history.clear();
@@ -228,6 +277,16 @@ impl Editor {
                             self.events
                                 .push(json!({"type":"write","commands":self.history}));
                         }
+                    }
+                    "image" => {
+                        let (mode, targets) = data.split_once('\t').ok_or("missing target")?;
+                        let mut data = std::mem::take(&mut self.image);
+                        if mode == "bmp" {
+                            data = calcforms_pal::picture::opaque_bitmap(&data)
+                                .ok_or("Cannot convert picture")?;
+                        }
+                        let actions:Vec<_>=names(targets).iter().map(|name|json!({"op":"set","name":name,"property":"Picture","value":data})).collect();
+                        self.command(&Value::Array(actions))?;
                     }
                     "clipboard" => {
                         let mut args = data.splitn(4, '\t');

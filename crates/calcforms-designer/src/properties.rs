@@ -230,6 +230,9 @@ pub(super) fn set(n: &mut Node, key: &str, value: &Value) -> Result<()> {
     if matches!(key, "Left" | "Top" | "Width" | "Height") {
         return place(n, &json!({(key.to_lowercase()):value}));
     }
+    if key == "Picture" {
+        return n.set_picture(&picture_data(value)?);
+    }
     let kind = n.kind();
     if kind.is_none() {
         return Err("external control properties are read-only".into());
@@ -262,6 +265,9 @@ pub(super) fn describe(n: &Node) -> Result<Value> {
     let (x, y) = n.position();
     let (w, h) = n.size().unwrap_or((72., 18.));
     let mut item = json!({"Name":n.name(),"kind":kind.map(K::class_name).unwrap_or(if n.class()==7{"Page"}else{"External"}),"Left":x,"Top":y,"Width":w,"Height":h});
+    if n.accepts_picture() {
+        item["Picture"] = picture_name(n.picture()?);
+    }
     for (name, field) in site_rows(kind) {
         item[name] = field.get(&n.site)
     }
@@ -305,4 +311,36 @@ pub(super) fn describe(n: &Node) -> Result<Value> {
         item["Value"] = describe(strip)?["Value"].clone();
     }
     Ok(item)
+}
+
+pub(super) fn picture_data(value: &Value) -> Result<Vec<u8>> {
+    use calcforms_pal::picture::{pixels, Picture, PictureKind};
+    if value == "" || value.is_null() {
+        return Ok(vec![]);
+    }
+    let data: Vec<u8> =
+        serde_json::from_value(value.clone()).map_err(|_| "expected picture bytes")?;
+    if data.is_empty() {
+        return Ok(data);
+    }
+    if data.len() > 16_000_000 || pixels(&data).is_none() {
+        return Err("invalid or oversize picture".into());
+    }
+    let (_, pic) = Picture::keep(&data).ok_or("unsupported image")?;
+    if !matches!(
+        pic.kind,
+        PictureKind::Bmp | PictureKind::Gif | PictureKind::Jpeg | PictureKind::Icon
+    ) {
+        return Err("choose BMP, JPG, GIF or ICO".into());
+    }
+    Ok(data)
+}
+pub(super) fn picture_name(bytes: Option<&[u8]>) -> Value {
+    if let Some(data) = bytes {
+        if let Some((handle, pic)) = calcforms_pal::picture::Picture::keep(data) {
+            return format!("{:?} ({} bytes) #{:x}", pic.kind, data.len(), handle.0).into();
+        }
+        return "(unknown)".into();
+    }
+    "".into()
 }

@@ -92,6 +92,7 @@ impl Server {
             .and_then(|s| s.strip_prefix(&self.base));
         if field("Host") != Some(&self.address)
             || field("Origin").is_some_and(|o| o != origin)
+            || (route == Some("session") && field("Origin") != Some(&origin))
             || route.is_none()
         {
             std::io::Read::read_exact(&mut stream, &mut vec![0; header.len() + 4])?;
@@ -154,9 +155,6 @@ impl Server {
                     };
                     reply["version"] = 1.into();
                     reply["host"] = self.host.into();
-                    if self.host && reply["type"] == "saved" {
-                        println!("{reply}")
-                    }
                     if ws.send(Message::text(reply.to_string())).is_err() {
                         break;
                     }
@@ -168,6 +166,24 @@ impl Server {
                 "200 OK",
                 "text/html; charset=utf-8",
                 include_bytes!("../web/index.html"),
+            ),
+            "host.html" if self.host => response(
+                &mut stream,
+                "200 OK",
+                "text/html; charset=utf-8",
+                include_bytes!("../../../experiments/designer-host/host.html"),
+            ),
+            "host.js" if self.host => response(
+                &mut stream,
+                "200 OK",
+                "text/javascript",
+                include_bytes!("../../../experiments/designer-host/host.js"),
+            ),
+            "host.css" if self.host => response(
+                &mut stream,
+                "200 OK",
+                "text/css",
+                include_bytes!("../../../experiments/designer-host/host.css"),
             ),
             "designer.css" => response(
                 &mut stream,

@@ -238,7 +238,13 @@ impl PrimSink for Painter<'_> {
                 }
                 c.restore();
             }
-            Prim::DrawImage { .. } => {}
+            Prim::DrawImage { image, dst, .. } => {
+                if draw_picture(self.canvas, *image, *dst).is_none() {
+                    self.canvas.set_fill_style_str("#d6dce6");
+                    self.canvas
+                        .fill_rect(dst.x.into(), dst.y.into(), dst.w.into(), dst.h.into());
+                }
+            }
             Prim::DrawEdge {
                 rect,
                 effect,
@@ -279,4 +285,29 @@ pub fn paint(canvas: &Canvas, scene: &Scene, scale: f64) {
         },
     );
     canvas.restore();
+}
+
+fn draw_picture(canvas: &Canvas, id: calcforms_pal::scene::ImageHandle, dst: RectF) -> Option<()> {
+    use wasm_bindgen::{Clamped, JsCast};
+    let pic = calcforms_pal::picture::Picture::of(id)?;
+    let data = calcforms_pal::picture::pixels(&pic.bytes)?;
+    let (w, h) = data.dimensions();
+    let sheet = web_sys::OffscreenCanvas::new(w, h).ok()?;
+    let context = sheet
+        .get_context("2d")
+        .ok()??
+        .dyn_into::<web_sys::OffscreenCanvasRenderingContext2d>()
+        .ok()?;
+    let image =
+        web_sys::ImageData::new_with_u8_clamped_array_and_sh(Clamped(data.as_raw()), w, h).ok()?;
+    context.put_image_data(&image, 0., 0.).ok()?;
+    canvas
+        .draw_image_with_offscreen_canvas_and_dw_and_dh(
+            &sheet,
+            dst.x.into(),
+            dst.y.into(),
+            dst.w.into(),
+            dst.h.into(),
+        )
+        .ok()
 }

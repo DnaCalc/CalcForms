@@ -493,6 +493,33 @@ impl<'a> SkiaSink<'a> {
         }
     }
 
+    fn draw_picture(&mut self, image: ImageHandle, target: RectF) -> Option<()> {
+        let picture = calcforms_pal::picture::Picture::of(image)?;
+        let data = calcforms_pal::picture::pixels(&picture.bytes)?;
+        let (w, h) = data.dimensions();
+        let mut pm = ts::Pixmap::new(w, h)?;
+        for (pixel, rgba) in pm.pixels_mut().iter_mut().zip(data.pixels()) {
+            let [r, g, b, a] = rgba.0;
+            *pixel = ts::ColorU8::from_rgba(r, g, b, a).premultiply();
+        }
+        let dst = self.cur.apply_rect(target);
+        self.ensure_mask();
+        let mask = if self.mask_active {
+            self.mask_store.as_ref()
+        } else {
+            None
+        };
+        self.pixmap.draw_pixmap(
+            0,
+            0,
+            pm.as_ref(),
+            &ts::PixmapPaint::default(),
+            ts::Transform::from_row(dst.w / w as f32, 0., 0., dst.h / h as f32, dst.x, dst.y),
+            mask,
+        );
+        Some(())
+    }
+
     fn draw_image_placeholder(&mut self, image: ImageHandle, local_dst: RectF, mode: ImageMode) {
         let dev = self.cur.apply_rect(local_dst);
         let bytes = image.0.to_le_bytes();
@@ -849,7 +876,11 @@ impl PrimSink for SkiaSink<'_> {
             }
             Prim::DrawImage {
                 image, dst, mode, ..
-            } => self.draw_image_placeholder(*image, *dst, *mode),
+            } => {
+                if self.draw_picture(*image, *dst).is_none() {
+                    self.draw_image_placeholder(*image, *dst, *mode)
+                }
+            }
         }
     }
 }

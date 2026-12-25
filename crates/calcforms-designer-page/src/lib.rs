@@ -196,12 +196,8 @@ impl Studio {
                 }
                 _ => {}
             }
-            if let Some(kind) = k.filter(|_| n.nested.is_none()) {
-                let mut c = calcforms_formfile::PersistedControl::new(name.clone(), kind);
-                calcforms_formfile::embedded(&n.object, &mut c)?;
-                if let Some((_, pic)) = c.picture.as_deref().and_then(Picture::keep) {
-                    self.field("Picture", s(&pic.text()))?
-                }
+            if let Some((_, pic)) = n.picture()?.and_then(Picture::keep) {
+                self.field("Picture", s(&pic.text()))?;
             }
         }
         self.call(
@@ -254,6 +250,9 @@ impl Studio {
                     color(&model, "BackColor"),
                 ],
             )?;
+            if let Some((_, pic)) = d.file.root.form.picture()?.and_then(Picture::keep) {
+                self.call("BoardPicture", &[s(&pic.text())])?;
+            }
         } else {
             self.call("ChooseBoard", &[int(0)])?;
         }
@@ -284,12 +283,18 @@ fn index(model: &Value) -> BTreeMap<&str, &Value> {
         .collect()
 }
 fn structure(model: &Value) -> Vec<&Value> {
-    let mut out: Vec<_> = ["Width", "Height", "Caption", "BackColor"]
+    let mut out: Vec<_> = ["Width", "Height", "Caption", "BackColor", "Picture"]
         .iter()
         .map(|key| &model[*key])
         .collect();
     for v in model["controls"].as_array().into_iter().flatten() {
-        out.extend([&v["kind"], &v["Name"], &v["parent"], &v["tabs"]])
+        out.extend([
+            &v["kind"],
+            &v["Name"],
+            &v["parent"],
+            &v["tabs"],
+            &v["Picture"],
+        ])
     }
     out
 }

@@ -12,5 +12,14 @@ unsafe_code = "forbid"
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 
+[features]
+pictures = ["dep:image"]
+
+[dependencies.image]
+version = "0.25.9"
+optional = true
+default-features = false
+features = ["bmp","ico","jpeg","gif","png"]
+
 [dev-dependencies]
 serde_json = "1.0"

@@ -28,6 +28,22 @@ impl Desktop {
     fn dispatch(&mut self, event: &UiEvent) -> Result<Option<Scene>> {
         let e = &mut self.editor;
         let update = match &event.kind {
+            UiEventKind::MouseWheel(m) => {
+                let Some(p) = m.coordinates.client_pixels else {
+                    return Ok(None);
+                };
+                let distance = match m.delta_unit {
+                    WheelDeltaUnit::Pixels => m.delta_y / self.scale,
+                    _ => m.delta_y * 36.,
+                };
+                e.input(
+                    "wheel",
+                    p.x / self.scale,
+                    p.y / self.scale,
+                    mods(m.modifiers),
+                    &(-distance).to_string(),
+                )?
+            }
             UiEventKind::MouseMove(m) => {
                 let Some(p) = m.coordinates.client_pixels else {
                     return Ok(None);
@@ -98,6 +114,21 @@ impl Desktop {
                         self.pair.save(&mut e.document)?;
                         e.saved()?;
                         e.notice(&format!("Saved {}", self.pair.paths[0].display()))?;
+                    }
+                    "picture" => {
+                        #[cfg(windows)]
+                        if let Some(file) = rfd::FileDialog::new()
+                            .add_filter("Picture", &["bmp", "gif", "jpg", "jpeg", "ico", "png"])
+                            .pick_file()
+                        {
+                            let meta = file.metadata().map_err(|e| e.to_string())?;
+                            if !meta.is_file() || meta.len() > 16_000_000 {
+                                return Err("Choose an image up to 16 MB".into());
+                            }
+                            e.picture(std::fs::read(file).map_err(|e| e.to_string())?)?;
+                        }
+                        #[cfg(not(windows))]
+                        e.notice("Picture picker currently requires Windows or an embedded host")?;
                     }
                     "copy" => {
                         self.clipboard = message["text"].as_str().unwrap_or("").into();

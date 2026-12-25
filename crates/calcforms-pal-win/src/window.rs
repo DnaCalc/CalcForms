@@ -484,10 +484,30 @@ where
                 let id = self.next_id();
                 self.dispatch(event_loop, input::window_focus(id, focused));
             }
-            // Not yet normalized by this backend: mouse wheel (the PAL has a
-            // UiEventKind::MouseWheel slot), IME, touch/gesture, and DPI/scale-factor
-            // changes. They are dropped here rather than mis-mapped; wiring them is
-            // follow-on backend work.
+            WindowEvent::MouseWheel { delta, .. } => {
+                use calcforms_pal::{MouseWheelEvent, UiEventKind, UiEventSource, WheelDeltaUnit};
+                use winit::event::MouseScrollDelta;
+                let (dx, dy, unit) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => {
+                        (f64::from(x), f64::from(y), WheelDeltaUnit::Lines)
+                    }
+                    MouseScrollDelta::PixelDelta(p) => (p.x, p.y, WheelDeltaUnit::Pixels),
+                };
+                let ev = UiEvent::new(
+                    self.next_id(),
+                    UiEventSource::Pal,
+                    UiEventKind::MouseWheel(MouseWheelEvent {
+                        pointer_id: None,
+                        buttons_down: self.buttons.clone(),
+                        modifiers: self.modifiers,
+                        delta_x: dx,
+                        delta_y: dy,
+                        delta_unit: unit,
+                        coordinates: input::client_coords(self.cursor.0, self.cursor.1, self.dpi()),
+                    }),
+                );
+                self.dispatch(event_loop, ev);
+            }
             _ => {}
         }
     }

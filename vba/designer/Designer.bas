@@ -53,6 +53,18 @@ End Type
 Private History() As UndoPoint
 Private CursorIndex As Long, HistoryCount As Long
 Private GroupMap As String, RenameWarning As String
+Private Type Part
+    Dialog As String
+    Id As String
+    Kind As String
+    Caption As String
+    X As Double
+    Y As Double
+    W As Double
+    H As Double
+End Type
+Private PartsList(0 To 127) As Part
+Private PartCount As Long, FontFamily As String, FontSize As String, Effects As Long, FocusPart As String
 Private Const Bar As Long = &H492D16
 
 Public Sub StartDesigner(ByVal HasHost As Boolean)
@@ -310,6 +322,28 @@ Public Sub SupplyField(ByVal Key As String, ByVal Value As String, ByVal Kind As
         .Content = Value
         .Kind = Kind
         .Choices = Options
+        Select Case Key
+            Case "BorderStyle"
+                .Choices = "0 - fmBorderStyleNone|1 - fmBorderStyleSingle"
+            Case "SpecialEffect"
+                .Choices = "0 - fmSpecialEffectFlat|1 - fmSpecialEffectRaised|2 - fmSpecialEffectSunken|3 - fmSpecialEffectEtched|6 - fmSpecialEffectBump"
+            Case "ScrollBars"
+                .Choices = "0 - fmScrollBarsNone|1 - fmScrollBarsHorizontal|2 - fmScrollBarsVertical|3 - fmScrollBarsBoth"
+            Case "MultiSelect"
+                .Choices = "0 - fmMultiSelectSingle|1 - fmMultiSelectMulti|2 - fmMultiSelectExtended"
+            Case "ListStyle"
+                .Choices = "0 - fmListStylePlain|1 - fmListStyleOption"
+            Case "Orientation"
+                .Choices = "-1 - fmOrientationAuto|0 - fmOrientationVertical|1 - fmOrientationHorizontal"
+            Case "PictureSizeMode"
+                .Choices = "0 - fmPictureSizeModeClip|1 - fmPictureSizeModeStretch|3 - fmPictureSizeModeZoom"
+            Case "PictureAlignment"
+                .Choices = "0 - Top left|1 - Top right|2 - Center|3 - Bottom left|4 - Bottom right"
+            Case "TabOrientation"
+                .Choices = "0 - Top|1 - Bottom|2 - Left|3 - Right"
+            Case "Style"
+                .Choices = "0 - Tabs|1 - Buttons|2 - None"
+        End Select
         .Matches = 1
         Select Case Key
             Case "Left", "Top", "Width", "Height", "Zoom"
@@ -690,6 +724,10 @@ Private Sub Popup(ByVal Kind As String, ByVal Text As String, ByVal X As Double,
 End Sub
 Public Sub DrawPopup()
     Dim List As New CalcFormsExtra.MenuList, I As Long
+    If IsDialog() Then
+        PaintDialog
+        Exit Sub
+    End If
     StartBoard 2, "Menu", MenuW, MenuH, Face
     CurrentBoard.Controls.AddControl List, "Commands"
     List.Width = MenuW
@@ -753,7 +791,9 @@ Private Sub EditField(ByVal Key As String)
     If I = 0 Then Exit Sub
     MenuField = Key
     V = Fields(I).Content
-    If Fields(I).Kind = "bool" Then
+    If Key = "Font" Then
+        OpenFont V
+    ElseIf Fields(I).Kind = "bool" Then
         Popup "list", "True|False", RightPanel, 120
     ElseIf Fields(I).Choices <> "" Then
         Popup "list", Fields(I).Choices, RightPanel, 120
@@ -841,14 +881,12 @@ Private Sub ShowOrder(ByVal Build As Boolean)
         Status = "No controls in this container"
         Exit Sub
     End If
-    For I = 0 To TabCount - 1
-        T = T & N(I + 1) & "   " & TabList(I) & "|"
-    Next I
-    Popup "order", T & "Move up|Move down|Apply tab order", WinW / 2 - 90, 100, TabPick
+    OpenDialog "order"
 End Sub
 Private Sub ChooseOrder(ByVal Index As Long)
     Dim I As Long, J As Long, T As String
     If Index = TabCount + 2 Then
+        MenuKind = ""
         For I = 0 To TabCount - 1
             T = T & "," & Q(TabList(I))
         Next I
@@ -886,6 +924,8 @@ Private Sub ChooseMenu(ByVal Index As Long)
         Case "list"
             If InStr(V, " - ") > 0 Then V = Left$(V, InStr(V, " - ") - 1)
             ApplyField MenuField, V
+        Case "convert"
+            If Index = 0 Then PlacePicture "bmp" Else Status = "Cancelled"
         Case "picture"
             If Index = 0 Then Send "picture" Else ApplyField "Picture", ""
         Case "color"
@@ -939,8 +979,14 @@ Private Sub RunAction(ByVal Title As String)
         Case "save"
             Send "save"
         Case "undo", "redo"
-            If LCase$(Title) = "undo" And CursorIndex = 0 Then Exit Sub
-            If LCase$(Title) = "redo" And CursorIndex = HistoryCount Then Exit Sub
+            If (LCase$(Title) = "undo" And CursorIndex = 0) Or (LCase$(Title) = "redo" And CursorIndex = HistoryCount) Then
+                If Dirty Then
+                    Send "notify" & vbTab & "{""type"":""changed"",""changed"":true}"
+                Else
+                    Send "notify" & vbTab & "{""type"":""changed"",""changed"":false}"
+                End If
+                Exit Sub
+            End If
             Command "{""op"":" & Q(LCase$(Title)) & "}"
         Case "copy", "cut"
             If Picks > 0 Then Send "copy" & vbTab & PickNames()
@@ -1084,6 +1130,10 @@ End Sub
 Private Sub KeyPress(ByVal Key As String, ByVal Shift As Long)
     Dim L As String, I As Long
     L = LCase$(Key)
+    If IsDialog() Then
+        DialogKey Key, Shift
+        Exit Sub
+    End If
     If MenuKind <> "" Then
         Select Case Key
             Case "Escape"
@@ -1190,6 +1240,10 @@ Private Sub KeyPress(ByVal Key As String, ByVal Shift As Long)
 End Sub
 Private Sub Press(ByVal X As Double, ByVal Y As Double, ByVal Shift As Long)
     Dim I As Long, K As String, S As String
+    If IsDialog() Then
+        DialogClick X - MenuX, Y - MenuY
+        Exit Sub
+    End If
     If MenuKind <> "" Then
         If X < MenuX Or X > MenuX + MenuW Or Y < MenuY Or Y > MenuY + MenuH Then
             MenuKind = ""
@@ -1272,7 +1326,9 @@ Public Function InputEvent(ByVal Kind As String, ByVal X As Double, ByVal Y As D
         Case "key"
             KeyPress Text, Shift
         Case "text", "paste"
-            If Editing <> "" Then
+            If MenuKind = "font" Then
+                FontInput Text
+            ElseIf Editing <> "" Then
                 If ReplaceDraft Then Draft = ""
                 ReplaceDraft = False
                 Draft = Draft & Text
@@ -1423,7 +1479,11 @@ End Sub
 ' The host mirrors these names in its platform accessibility tree.
 Public Function Accessible() As String
     Dim I As Long, S As String, Marked As String
-    If MenuKind <> "" Then
+    If IsDialog() Then
+        For I = 1 To PartCount
+            If PartsList(I).Dialog = MenuKind And PartsList(I).Id <> "" Then S = S & "d" & I & vbTab & "0" & vbTab & PartsList(I).Id & " " & PartsList(I).Caption & vbLf
+        Next I
+    ElseIf MenuKind <> "" Then
         For I = 0 To UBound(Choices)
             S = S & "m" & I & vbTab & Abs(CInt(I = Choice)) & vbTab & Choices(I) & vbLf
         Next I
@@ -1451,6 +1511,8 @@ Private Sub UseAccessible(ByVal Id As String)
     Dim I As Long
     I = Val(Mid$(Id, 2))
     Select Case Left$(Id, 1)
+        Case "d"
+            DialogChoose PartsList(I).Id
         Case "b"
             Press 120 + 54.75 * I, 20, 0
         Case "t"
@@ -1462,4 +1524,212 @@ Private Sub UseAccessible(ByVal Id As String)
         Case "p"
             EditField Fields(I).Key
     End Select
+End Sub
+
+Public Sub PickedPicture(ByVal IsPng As Boolean)
+    If IsPng Then
+        Status = "PNG needs conversion to BMP. Transparency will be lost."
+        Popup "convert", "Convert to opaque BMP|Cancel", RightPanel, 120
+    Else
+        PlacePicture "original"
+    End If
+End Sub
+Private Sub PlacePicture(ByVal Mode As String)
+    Dim Targets As String
+    Targets = PickNames()
+    If Picks = 0 Then Targets = Items(0).Id
+    Send "image" & vbTab & Mode & vbTab & Targets
+End Sub
+
+' These are the two trusted form resources, loaded at startup. The dialog
+' follows the positions in the edited .frx for painting and hit testing.
+Public Sub DialogPart(ByVal Dialog As String, ByVal Id As String, ByVal Kind As String, ByVal Caption As String, ByVal L As Double, ByVal T As Double, ByVal W As Double, ByVal H As Double)
+    PartCount = PartCount + 1
+    With PartsList(PartCount)
+        .Dialog = Dialog
+        .Id = Id
+        .Kind = Kind
+        .Caption = Caption
+        .X = L
+        .Y = T
+        .W = W
+        .H = H
+    End With
+End Sub
+Private Function IsDialog() As Boolean
+    IsDialog = MenuKind = "font" Or MenuKind = "order"
+End Function
+Private Sub OpenDialog(ByVal Id As String)
+    Dim I As Long
+    For I = 1 To PartCount
+        With PartsList(I)
+            If .Id = "" And .Dialog = Id Then
+                MenuKind = Id
+                MenuW = .W
+                MenuH = .H
+                MenuX = (WinW - MenuW) / 2
+                MenuY = (WinH - MenuH) / 2
+                Exit Sub
+            End If
+        End With
+    Next I
+End Sub
+Private Sub OpenFont(ByVal Description As String)
+    Dim Fields As Variant, I As Long
+    Fields = Split(Description & "   ", " ")
+    FontSize = CStr(Fields(0))
+    Effects = Val(Fields(1))
+    FontFamily = ""
+    For I = 3 To UBound(Fields)
+        FontFamily = FontFamily & " " & Fields(I)
+    Next I
+    FontFamily = Trim$(FontFamily)
+    If FontSize = "" Then FontSize = "8.25"
+    If FontFamily = "" Then FontFamily = "Tahoma"
+    FocusPart = "Family"
+    ReplaceDraft = True
+    OpenDialog "font"
+End Sub
+Private Function FontBit(ByVal Id As String) As Long
+    Select Case Id
+        Case "Bold"
+            FontBit = 1
+        Case "Italic"
+            FontBit = 2
+        Case "Underline"
+            FontBit = 4
+        Case "Strike"
+            FontBit = 8
+    End Select
+End Function
+Private Sub PaintDialog()
+    Dim I As Long, J As Long, C As MSForms.IOxControl, V As Object
+    Dim List As MSForms.ListBox, T As String, F As MSForms.UserForm
+    StartBoard 2, "Dialog", MenuW, MenuH, Shade
+    Set F = CurrentBoard()
+    For I = 1 To PartCount
+        With PartsList(I)
+            If .Dialog = MenuKind And .Id <> "" Then
+                Set C = F.Controls.Add("Forms." & .Kind & ".1", .Id)
+                Set V = C
+                C.Core.Left = .X
+                C.Core.Top = .Y
+                C.Core.Width = .W
+                C.Core.Height = .H
+                Select Case .Kind
+                    Case "ListBox"
+                        Set List = C
+                        List.IntegralHeight = False
+                        List.Font.Size = 9
+                        For J = 0 To TabCount - 1
+                            List.AddItem N(J + 1) & "    " & TabList(J)
+                        Next J
+                        List.ListIndex = TabPick
+                    Case "TextBox"
+                        T = FontFamily
+                        If .Id = "Points" Then T = FontSize
+                        If .Id = FocusPart Then T = T & "|"
+                        V.Text = T
+                    Case Else
+                        V.Caption = .Caption
+                        If .Kind = "CheckBox" Then V.Value = (Effects And FontBit(.Id)) <> 0
+                        If .Kind <> "CommandButton" Then
+                            C.Core.BackColor = Shade
+                            C.Core.ForeColor = Ink
+                        End If
+                        If .Id = "Heading" Then
+                            V.Font.Bold = True
+                            V.Font.Size = 11
+                        End If
+                End Select
+            End If
+        End With
+    Next I
+    DrawBoard
+End Sub
+Private Sub DialogChoose(ByVal Id As String)
+    Dim Weight As String
+    Select Case Id
+        Case "Dismiss"
+            MenuKind = ""
+            Status = "Cancelled"
+        Case "Accept"
+            If MenuKind = "order" Then
+                ChooseOrder TabCount + 2
+            Else
+                If Trim$(FontFamily) = "" Or Not IsNumeric(FontSize) Or Val(FontSize) < 1 Or Val(FontSize) > 999 Then
+                    Status = "Enter a font name and a size from 1 to 999"
+                    Exit Sub
+                End If
+                Weight = "400"
+                If (Effects And 1) <> 0 Then Weight = "700"
+                MenuKind = ""
+                ApplyField "Font", N(Val(FontSize)) & " " & N(Effects) & " " & Weight & " " & Trim$(FontFamily)
+            End If
+        Case "MoveUp"
+            ChooseOrder TabCount
+        Case "MoveDown"
+            ChooseOrder TabCount + 1
+        Case "Family", "Points"
+            FocusPart = Id
+            ReplaceDraft = True
+        Case Else
+            Effects = Effects Xor FontBit(Id)
+    End Select
+End Sub
+Private Sub DialogClick(ByVal X As Double, ByVal Y As Double)
+    Dim I As Long
+    For I = 1 To PartCount
+        With PartsList(I)
+            If .Dialog = MenuKind And .Id <> "" And X >= .X And X < .X + .W And Y >= .Y And Y < .Y + .H Then
+                If .Id = "Order" Then
+                    TabPick = Small(TabCount - 1, Large(0, Fix((Y - .Y - 2) / 12)))
+                Else
+                    DialogChoose .Id
+                End If
+                Exit Sub
+            End If
+        End With
+    Next I
+End Sub
+Private Sub FontInput(ByVal T As String)
+    If FocusPart = "Family" Then
+        If ReplaceDraft Then FontFamily = ""
+        FontFamily = FontFamily & T
+    Else
+        If ReplaceDraft Then FontSize = ""
+        FontSize = FontSize & T
+    End If
+    ReplaceDraft = False
+End Sub
+Private Sub DialogKey(ByVal Key As String, ByVal Shift As Long)
+    If Key = "Escape" Then
+        DialogChoose "Dismiss"
+    ElseIf Key = "Enter" Then
+        DialogChoose "Accept"
+    ElseIf MenuKind = "order" Then
+        If Key = "ArrowUp" Then
+            If Shift <> 0 Then DialogChoose "MoveUp" Else TabPick = Large(0, TabPick - 1)
+        ElseIf Key = "ArrowDown" Then
+            If Shift <> 0 Then DialogChoose "MoveDown" Else TabPick = Small(TabCount - 1, TabPick + 1)
+        End If
+    ElseIf Key = "Tab" Then
+        If FocusPart = "Family" Then DialogChoose "Points" Else DialogChoose "Family"
+    ElseIf Key = "Backspace" Then
+        If FocusPart = "Family" Then
+            If Len(FontFamily) > 0 Then FontFamily = Left$(FontFamily, Len(FontFamily) - 1)
+        Else
+            If Len(FontSize) > 0 Then FontSize = Left$(FontSize, Len(FontSize) - 1)
+        End If
+        ReplaceDraft = False
+    ElseIf (Shift And 2) <> 0 Then
+        Select Case LCase$(Key)
+            Case "b"
+                DialogChoose "Bold"
+            Case "i"
+                DialogChoose "Italic"
+            Case "u"
+                DialogChoose "Underline"
+        End Select
+    End If
 End Sub

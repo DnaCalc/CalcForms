@@ -275,3 +275,117 @@ impl Node {
         Ok(())
     }
 }
+
+// The GuidAndPicture data immediately follows the property record.
+// A morph control's MouseIcon comes first. A form has its font in between.
+const STD_PICTURE: [u8; 16] = [
+    4, 0x52, 0xe3, 0x0b, 0x91, 0x8f, 0xce, 0x11, 0x9d, 0xe3, 0, 0xaa, 0, 0x4b, 0xb8, 0x51,
+];
+fn replace_picture(
+    r: &mut Record,
+    bit: u8,
+    tail: &[u8],
+    start: usize,
+    picture: &[u8],
+) -> Result<Vec<u8>> {
+    let mut b = Bytes::new(tail);
+    b.take(start)?;
+    if r.has(bit) {
+        b.picture()?;
+    }
+    let mut data = tail[..start].to_vec();
+    if picture.is_empty() {
+        r.mask &= !(1 << bit);
+        r.numbers.remove(&bit);
+    } else {
+        let length = u32::try_from(picture.len()).map_err(|_| "picture too large")?;
+        r.set_number(bit, 0xffff);
+        data.extend(STD_PICTURE);
+        data.extend(0x746cu32.to_le_bytes());
+        data.extend(length.to_le_bytes());
+        data.extend(picture);
+    }
+    data.extend(&tail[b.at..]);
+    Ok(data)
+}
+impl FormData {
+    fn picture_start(&self) -> Result<usize> {
+        let mut b = Bytes::new(&self.before);
+        if self.record.has(15) {
+            b.picture()?;
+        }
+        if self.record.has(20) {
+            if b.take(16)? == TEXT_PROPS_GUID {
+                text_props(&mut b)?;
+            } else {
+                std_font(&mut b)?;
+            }
+        }
+        Ok(b.at)
+    }
+    pub fn picture(&self) -> Result<Option<&[u8]>> {
+        if !self.record.has(21) {
+            return Ok(None);
+        }
+        let mut b = Bytes::new(&self.before);
+        b.take(self.picture_start()?)?;
+        b.picture().map(Some)
+    }
+    pub fn set_picture(&mut self, data: &[u8]) -> Result<()> {
+        let start = self.picture_start()?;
+        self.before = replace_picture(&mut self.record, 21, &self.before, start, data)?;
+        Ok(())
+    }
+}
+impl Node {
+    fn picture_bit(&self) -> Option<u8> {
+        match self.kind()? {
+            ControlKind::Image | ControlKind::Label => Some(10),
+            ControlKind::CommandButton => Some(7),
+            ControlKind::Frame => Some(21),
+            kind if kind.is_check() => Some(28),
+            _ => None,
+        }
+    }
+    pub fn accepts_picture(&self) -> bool {
+        self.picture_bit().is_some()
+    }
+    pub fn picture(&self) -> Result<Option<&[u8]>> {
+        let Some(bit) = self.picture_bit() else {
+            return Ok(None);
+        };
+        if let Some(folder) = &self.nested {
+            return folder.form.picture();
+        }
+        let (wide, layout) = layout(self.kind().ok_or("external class")?)?;
+        let mut b = Bytes::new(&self.object);
+        let r = b.record(0x0200, wide, layout)?;
+        if !r.has(bit) {
+            return Ok(None);
+        }
+        if bit == 28 && r.has(27) {
+            b.picture()?;
+        }
+        b.picture().map(Some)
+    }
+    pub fn set_picture(&mut self, data: &[u8]) -> Result<()> {
+        let bit = self
+            .picture_bit()
+            .ok_or("control does not accept a picture")?;
+        if let Some(folder) = &mut self.nested {
+            return folder.form.set_picture(data);
+        }
+        let (wide, layout) = layout(self.kind().ok_or("external class")?)?;
+        let mut b = Bytes::new(&self.object);
+        let mut r = b.record(0x0200, wide, layout)?;
+        let offset = b.at;
+        if bit == 28 && r.has(27) {
+            b.picture()?;
+        }
+        let tail = replace_picture(&mut r, bit, &self.object[offset..], b.at - offset, data)?;
+        let mut object = r.write(0x0200, wide, layout)?;
+        object.extend(tail);
+        self.object = object;
+        Ok(())
+    }
+}

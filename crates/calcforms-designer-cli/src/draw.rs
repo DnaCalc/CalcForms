@@ -144,6 +144,33 @@ mod tests {
         let reopened = Designer::new(calcforms_formfile::FormFile::open(&frm, &frx, false)?);
         assert_eq!(reopened.show()?, e.document.show()?);
         e.host(&json!({"type":"select","names":["Collect"]}))?;
+        input(&mut e, "key", 0., 0., 4, "v")?;
+        input(&mut e, "key", 0., 0., 0, "ArrowDown")?;
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
+        assert!(e
+            .accessibility()?
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["label"].as_str().unwrap_or("").starts_with("MoveUp")));
+        input(&mut e, "key", 0., 0., 0, "Escape")?;
+        input(&mut e, "key", 0., 0., 0, "F4")?;
+        input(&mut e, "key", 0., 0., 0, "f")?;
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
+        assert!(e
+            .accessibility()?
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["label"].as_str().unwrap_or("").starts_with("Family ")));
+        input(&mut e, "key", 0., 0., 0, "Tab")?;
+        input(&mut e, "text", 0., 0., 0, "12")?;
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
+        assert!(e.document.show()?["controls"][1]["Font"]
+            .as_str()
+            .unwrap()
+            .starts_with("12 "));
+
         input(&mut e, "key", 0., 0., 2, "s")?;
         assert!(e.events.iter().any(|m| m["type"] == "write"));
         Ok(())

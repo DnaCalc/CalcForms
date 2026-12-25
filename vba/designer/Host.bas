@@ -162,3 +162,7 @@ End Function
 Public Function CurrentBoard() As MSForms.UserForm
     Set CurrentBoard = Form
 End Function
+
+Public Sub BoardPicture(ByVal Value As String)
+    Form.Picture = Value
+End Sub

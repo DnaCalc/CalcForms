@@ -73,7 +73,15 @@ constrain motion. Use the wheel to pan and Ctrl-wheel to zoom.
 Select a property value to edit it. Enter accepts and Escape cancels.
 Colors are OLE values, with red in the low byte. Select a Frame before
 opening View → Tab order to change only that group's tab sequence.
-Click a name, use Move up or Move down, then Apply tab order.
+Click a name, use Move up or Move down, then OK. With the keyboard,
+use the arrows to select, Shift+arrows to reorder and Enter to accept.
+
+Select Font to open the font dialog. Tab switches between family and size.
+Ctrl+B, Ctrl+I and Ctrl+U toggle bold, italic and underline. Select Picture
+to load or clear an image. The Windows picker and embedded host accept
+BMP, GIF, JPEG and ICO. A PNG needs conversion to BMP, which loses
+transparency. The editor asks before converting. The image limit is
+16 MB and 4096 pixels on each side. Animated GIFs show their first frame.
 
 Renaming a component changes the VBA name. The export files retain the paths
 you chose, as observed in Excel. Event procedures keep their old names.

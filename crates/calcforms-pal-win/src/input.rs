@@ -111,7 +111,7 @@ fn named_key(named: NamedKey) -> KeyCode {
     }
 }
 
-fn client_coords(x: f64, y: f64, dpi: DpiScale) -> CoordinatePayload {
+pub(crate) fn client_coords(x: f64, y: f64, dpi: DpiScale) -> CoordinatePayload {
     CoordinatePayload {
         client_pixels: Some(PixelPoint::new(x, y)),
         dpi: Some(dpi),
