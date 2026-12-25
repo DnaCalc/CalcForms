@@ -15,6 +15,7 @@ pub struct Editor {
     hosted: bool,
     writing: bool,
     image: Vec<u8>,
+    blocked: Option<String>,
 }
 
 impl Studio {
@@ -27,6 +28,7 @@ impl Studio {
     }
     fn snapshot(&self) -> Result<Scene> {
         self.surface
+            .ui
             .snapshot()?
             .scene
             .ok_or("missing CalcForms scene".into())
@@ -77,19 +79,10 @@ impl Editor {
                 )?;
             }
         }
-        let procedures = document
-            .file
-            .header
-            .code
-            .lines()
-            .filter_map(|l| {
-                let mut words = l.split_whitespace();
-                words.find(|w| w.eq_ignore_ascii_case("Sub"))?;
-                words.next()?.split('(').next()
-            })
-            .collect::<Vec<_>>()
-            .join("\t");
-        studio.call("Procedures", &[s(&procedures)])?;
+        studio.call(
+            "ExportName",
+            &[s(&format!("{}.frm", document.file.header.name))],
+        )?;
         let form = studio.draw(&document)?;
         let mut e = Self {
             studio,
@@ -102,25 +95,58 @@ impl Editor {
             hosted,
             writing: false,
             image: vec![],
+            blocked: None,
         };
         e.sync()?;
         e.flush()?;
         Ok(e)
     }
     fn sync(&mut self) -> Result<()> {
-        let model = self.document.show()?;
+        if !self.hosted || self.model.is_null() {
+            let names = self
+                .document
+                .file
+                .header
+                .procedures()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>()
+                .join("\t");
+            self.studio.call("Procedures", &[s(&names)])?;
+        }
+        let model = self.studio.previous.clone();
         let (w, h) = client(&self.document)?;
         let rows = model["controls"].as_array().ok_or("missing controls")?;
-        self.studio.call(
-            "BeginSites",
-            &[
-                int(rows.len() as i32),
-                num(w),
-                num(h),
-                flag(self.document.changed()),
-            ],
-        )?;
+        let old = self.model["controls"].as_array();
+        let incremental = old.filter(|prior| {
+            prior.len() == rows.len()
+                && prior.iter().zip(rows).all(|(a, b)| {
+                    a["Name"] == b["Name"]
+                        && a["kind"] == b["kind"]
+                        && a["parent"] == ""
+                        && b["parent"] == ""
+                        && b["tabs"].is_null()
+                })
+        });
+        if incremental.is_some() {
+            self.studio.call(
+                "UpdateSites",
+                &[num(w), num(h), flag(self.document.changed())],
+            )?;
+        } else {
+            self.studio.call(
+                "BeginSites",
+                &[
+                    int(rows.len() as i32),
+                    num(w),
+                    num(h),
+                    flag(self.document.changed()),
+                ],
+            )?;
+        }
         for (i, r) in std::iter::once(&model).chain(rows).enumerate() {
+            if i > 0 && incremental.is_some_and(|prior| prior[i - 1] == *r) {
+                continue;
+            }
             let name = word(r, "Name");
             let active = self
                 .studio
@@ -182,6 +208,22 @@ impl Editor {
         self.studio.call("Viewport", &[num(w), num(h)])?;
         Ok(())
     }
+    pub fn export_name(&self, name: &str) -> Result<()> {
+        self.studio.call("ExportName", &[s(name)])?;
+        Ok(())
+    }
+    pub fn read_only(&mut self, reason: &str) -> Result<()> {
+        self.studio.call("ReadOnlyView", &[s(reason)])?;
+        self.blocked = Some(reason.into());
+        self.events.clear();
+        Ok(())
+    }
+    pub fn writable(&self) -> Result<()> {
+        match &self.blocked {
+            Some(e) => Err(e.clone()),
+            None => Ok(()),
+        }
+    }
     pub fn notice(&self, message: &str) -> Result<()> {
         self.studio
             .call("Notice", &[s(message), flag(self.document.changed())])?;
@@ -201,6 +243,8 @@ impl Editor {
         self.history.clear();
         self.writing = false;
         self.notice("Saved")?;
+        self.studio.call("DidSave", &[])?;
+        self.flush()?;
         self.events.push(json!({"type":"changed","changed":false}));
         Ok(())
     }
@@ -211,6 +255,7 @@ impl Editor {
         Ok(())
     }
     pub fn command(&mut self, cmd: &Value) -> Result<()> {
+        self.writable()?;
         if self.writing {
             return Err("Save in progress".into());
         }
@@ -312,6 +357,18 @@ impl Editor {
                         )
                     }
                     "paste" | "quit" | "picture" => self.events.push(json!({"type":kind})),
+                    "locate" => {
+                        let line = self
+                            .document
+                            .file
+                            .header
+                            .procedures()
+                            .find_map(|(name, line)| {
+                                name.eq_ignore_ascii_case(data).then_some(line)
+                            })
+                            .unwrap_or(0);
+                        self.studio.call("Location", &[s(data), int(line as i32)])?;
+                    }
                     "notify" => self
                         .events
                         .push(serde_json::from_str(data).map_err(|e| e.to_string())?),
@@ -322,6 +379,9 @@ impl Editor {
         Err("unexpected recursive editor action".into())
     }
     pub fn host(&mut self, m: &Value) -> Result<()> {
+        if !matches!(word(m, "type"), "theme" | "close" | "procedures" | "error") {
+            self.writable()?;
+        }
         match word(m, "type") {
             "command" => self.command(&m["command"])?,
             "select" | "procedures" => {
@@ -384,6 +444,9 @@ impl Editor {
         self.studio.text("Layers", &[])
     }
     pub fn scene(&mut self, fast: bool) -> Result<Scene> {
+        self.compose(fast, false)
+    }
+    pub(crate) fn compose(&mut self, fast: bool, overlay_only: bool) -> Result<Scene> {
         if self.panels.is_none() || !fast {
             self.studio.call("DrawEditor", &[])?;
             self.panels = Some(self.studio.snapshot()?);
@@ -406,6 +469,9 @@ impl Editor {
                 return Err(format!("invalid drawing {line}"));
             };
             let rect = RectF::new(x, y, w, h);
+            if overlay_only && matches!(op, "form" | "grid") {
+                continue;
+            }
             match op {
                 "clip" => {
                     clip = rect;
@@ -424,7 +490,32 @@ impl Editor {
                     );
                 }
                 "menu" => popup = Some(rect),
-                "grid" => dots(&mut overlay, clip.intersect(form), form, [x, y]),
+                "guide" => overlay.prims.push(Prim::FillRect {
+                    rect,
+                    paint: Paint::Solid(Color::rgba(205, 38, 108, 230)),
+                }),
+                "grid" => {
+                    // The form paints its background first, then the grid, then
+                    // its children. Never paint dots over the control faces.
+                    let id = NodeId((1 << 48) + 1 + self.form.root.0);
+                    if let Some(root) = out.nodes.iter_mut().find(|n| n.id == id) {
+                        let (w, h) = client(&self.document)?;
+                        let z = form.w / w as f32;
+                        let visible = clip.intersect(form);
+                        let local = RectF::new(
+                            (visible.x - form.x) / z,
+                            (visible.y - form.y) / z,
+                            visible.w / z,
+                            visible.h / z,
+                        );
+                        dots(
+                            root,
+                            local,
+                            RectF::new(0., 0., w as f32, h as f32),
+                            [x / z, y / z],
+                        );
+                    }
+                }
                 _ => {
                     let blue = Paint::Solid(Color::rgba(24, 107, 195, 255));
                     if op != "stroke" {
@@ -446,6 +537,12 @@ impl Editor {
                     });
                 }
             }
+        }
+        if overlay_only {
+            overlay.parent = None;
+            out.root = overlay.id;
+            out.nodes = vec![overlay];
+            return Ok(out);
         }
         child(&mut out, overlay);
         if let Some(r) = popup {

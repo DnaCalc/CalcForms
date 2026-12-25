@@ -121,6 +121,25 @@ impl Header {
             .insert(end, format!("   {key:<16}=   {value}{}", self.newline()));
         Ok(())
     }
+    /// Procedure names and one-based lines in the exported file. This is
+    /// a declaration scan, so no code from the component needs to run.
+    pub fn procedures(&self) -> impl Iterator<Item = (&str, usize)> {
+        self.code.lines().enumerate().filter_map(|(i, line)| {
+            let mut words = line.split_whitespace();
+            let mut keyword = words.next()?;
+            while ["private", "public", "friend", "static"]
+                .iter()
+                .any(|k| keyword.eq_ignore_ascii_case(k))
+            {
+                keyword = words.next()?;
+            }
+            if !keyword.eq_ignore_ascii_case("sub") {
+                return None;
+            }
+            let name = words.next()?.split('(').next()?;
+            Some((name, self.lines.len() + i + 1))
+        })
+    }
     pub fn encode(&self) -> Result<Vec<u8>> {
         let text = self.lines.concat() + &self.code;
         if self.utf8 {

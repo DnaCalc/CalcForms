@@ -8,6 +8,30 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 fn run(args: &[String]) -> Result<()> {
+    // Double-click the executable, or drop a form on it in Explorer.
+    #[cfg(windows)]
+    if args.is_empty() {
+        if let Some(file) = rfd::FileDialog::new()
+            .add_filter("VBA UserForm", &["frm"])
+            .pick_file()
+        {
+            return run(&[
+                "open".into(),
+                file.into_os_string()
+                    .into_string()
+                    .map_err(|_| "invalid file name")?,
+            ]);
+        }
+        return Ok(());
+    }
+    if let [file] = args {
+        if Path::new(file)
+            .extension()
+            .is_some_and(|v| v.eq_ignore_ascii_case("frm"))
+        {
+            return run(&["open".into(), file.clone()]);
+        }
+    }
     let usage="calcforms-designer new|open|serve|snapshot|draw|show|check|apply Form.frm [edits.json] [--out Other.frm] [--size 240x180] [--utf8]";
     let [op, name, rest @ ..] = args else {
         return Err(usage.into());
@@ -43,7 +67,11 @@ fn run(args: &[String]) -> Result<()> {
         )?;
         return Pair::new(path, project)?.save(&mut Designer::new(form));
     }
-    let (mut pair, mut d) = Pair::load(path, project)?;
+    let (mut pair, mut d) = if matches!(op.as_str(), "open" | "serve") {
+        Pair::for_editor(path, project)?
+    } else {
+        Pair::load(path, project)?
+    };
     match op.as_str() {
         "open" => native::open(pair, d)?,
         "serve" => server::serve(pair, d, rest.iter().any(|v| v == "--host"))?,

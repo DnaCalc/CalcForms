@@ -23,10 +23,13 @@ impl Session {
             Some("load") => {
                 let (frm, frx) = self.editor.file.encode()?;
                 Ok(
-                    json!({"type":"loaded","frm":frm,"frx":frx,"revision":self.revision,"project":self.pair.project}),
+                    json!({"type":"loaded","reason":self.pair.read_only,"frm":frm,"frx":frx,"revision":self.revision,"project":self.pair.project}),
                 )
             }
             Some("write") => {
+                if let Some(reason) = &self.pair.read_only {
+                    return Err(reason.clone());
+                }
                 if m["revision"] != self.revision {
                     return Err("another editor saved changes. Reopen the file.".into());
                 }
@@ -56,7 +59,7 @@ struct Server {
     glue: Vec<u8>,
 }
 fn response(stream: &mut TcpStream, status: &str, kind: &str, data: &[u8]) -> io::Result<()> {
-    write!(stream,"HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'\r\n\r\n",data.len())?;
+    write!(stream,"HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' blob: data:; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'\r\n\r\n",data.len())?;
     stream.write_all(data)
 }
 impl Server {

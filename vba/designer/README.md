@@ -21,6 +21,12 @@ and save requests and composes the PAL scenes. A transaction that fails
 validation leaves the live document unchanged. The editor restores its
 selection when moving through the snapshot history.
 
+The VBA project retains the toolbox and property grid between edits,
+refreshes the affected site data on flat forms, and emits alignment guides
+and selection handles as a separate layer. The host keeps the preview
+and editor surfaces separate so that UserForm.Render can update a single
+control. The canvas host caches the static layer during a drag.
+
 Run cargo test -p calcforms-designer-cli to exercise the VBA project
 through its input entry point. The CLI snapshot command renders both the
 form and the editor to a PNG using the native renderer.

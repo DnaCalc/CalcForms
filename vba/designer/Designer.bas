@@ -46,6 +46,7 @@ Private Drag As String, StartX As Double, StartY As Double, DeltaX As Double, De
 Private TabList() As String, TabCount As Long, TabPick As Long, TabOwner As String
 Private GroupId As Long, BeforeNames As String, NextName As String, Selection As String
 Private StoredProcedures As String
+Private FileName As String, CloseAfterSave As Boolean
 Private Type UndoPoint
     Before As String
     After As String
@@ -65,6 +66,12 @@ Private Type Part
 End Type
 Private PartsList(0 To 127) As Part
 Private PartCount As Long, FontFamily As String, FontSize As String, Effects As Long, FocusPart As String
+Private PaletteView As CalcFormsExtra.OxPaletteView
+Private ColorSpec As String
+Private OrderTop As Long
+Private ReadProblem As String
+Private PanelLayout As String
+Private AlignX() As Double, AlignY() As Double, Neighbours As Long
 Private Const Bar As Long = &H492D16
 
 Public Sub StartDesigner(ByVal HasHost As Boolean)
@@ -155,6 +162,13 @@ Private Function FindSite(ByVal Id As String) As Long
     Next I
 End Function
 
+' Skip rebuilding the entire site list for an edit on a flat form.
+Public Sub UpdateSites(ByVal W As Double, ByVal H As Double, ByVal Changed As Boolean)
+    ClientW = W
+    ClientH = H
+    Dirty = Changed
+End Sub
+
 Public Sub BeginSites(ByVal Total As Long, ByVal W As Double, ByVal H As Double, ByVal Changed As Boolean)
     ClientW = W
     ClientH = H
@@ -171,7 +185,7 @@ End Sub
 Public Sub SiteData(ByVal I As Long, ByVal Id As String, ByVal Kind As String, ByVal ParentName As String, ByVal L As Double, ByVal T As Double, ByVal W As Double, ByVal H As Double, ByVal Tab As Long, ByVal Active As Long, ByVal Pages As Long, ByVal Title As String)
     Dim P As Long, J As Long, PageNumber As Long
     P = FindSite(ParentName)
-    Count = I
+    If I > Count Then Count = I
     With Items(I)
         .Id = Id
         J = InStr(GroupMap, vbTab & Id & "=")
@@ -244,7 +258,8 @@ Private Sub SelectionChanged()
     Selection = PickNames()
     FirstRow = 0
     With Items(Ref)
-        Status = .Id & "     " & N(.LocalX) & ", " & N(.LocalY) & " pt     " & N(.W) & " x " & N(.H) & " pt"
+        Status = .Id & "     " & N(Round(.LocalX, 2)) & ", " & N(Round(.LocalY, 2)) & " pt     " & N(Round(.W, 2)) & " x " & N(Round(.H, 2)) & " pt"
+        If Ref = 0 Then Status = .Id & "     " & N(.W + .LocalX) & " x " & N(.H + .LocalY) & " pt"
     End With
     Send "selection" & vbTab & Selection
 End Sub
@@ -361,17 +376,21 @@ Private Function Common(ByVal I As Long) As Boolean
     Common = Fields(I).Matches = Large(Picks, 1) And Not (Picks > 1 And Fields(I).Key = "Name")
 End Function
 
-Private Sub DrawProperties()
+Private Sub DrawProperties(ByVal Reuse As Boolean)
     Dim I As Long, J As Long, Sections As Variant, E As String, S As String, V As String
-    Set Grid = New PropertyGrid
-    CurrentBoard.Controls.AddControl Grid, "Properties"
-    Grid.Left = RightPanel + 7.5
-    Grid.Top = 127.5
-    Grid.Width = 201
-    Grid.Height = WinH - 152
-    Grid.Font.Name = "Segoe UI"
-    Grid.Font.Size = 9
-    Grid.Dark = DarkMode
+    If Reuse Then
+        Grid.Clear
+    Else
+        Set Grid = New PropertyGrid
+        CurrentBoard.Controls.AddControl Grid, "Properties"
+        Grid.Left = RightPanel + 7.5
+        Grid.Top = 127.5
+        Grid.Width = 201
+        Grid.Height = WinH - 152
+        Grid.Font.Name = "Segoe UI"
+        Grid.Font.Size = 9
+        Grid.Dark = DarkMode
+    End If
     Sections = Split("Appearance|Behavior|Data|Position", "|")
     For J = 0 To UBound(Sections)
         S = CStr(Sections(J))
@@ -380,7 +399,7 @@ Private Sub DrawProperties()
             If Common(I) And (Not Categorized Or Fields(I).Section = S) Then
                 With Fields(I)
                     E = "text"
-                    V = .Content
+                    V = DisplayValue(.Key, .Content, .Kind, .Choices)
                     If Len(.Choices) > 0 Or .Kind = "bool" Then E = "list"
                     If Right$(.Key, 5) = "Color" Then E = "color"
                     If .Key = "Font" Or .Key = "Picture" Then E = "dialog"
@@ -399,8 +418,34 @@ End Sub
 Public Sub DrawEditor()
     Dim I As Long, R As Double, Label As String, Mode As Long, T As String, Back As Long, Fore As Long
     Dim Palette As CalcFormsExtra.Gallery
+    Dim Layout As String, Title As String, Message As String
     R = RightPanel
+    Label = Items(Ref).Id & "   -   " & Items(Ref).Kind
+    If Picks > 1 Then Label = CStr(Picks) & " controls"
+    Title = Items(0).Title
+    If Dirty Then Title = Title & "  *"
+    Message = Status
+    If Editing <> "" Then Message = Editing & "   " & Draft & "|    " & Status
+    ' Only geometry, tool and view settings require rebuilding the panels.
+    Layout = N(WinW) & "|" & N(WinH) & "|" & N(OriginX) & "|" & N(OriginY) & "|" & N(ClientW) & "|" & N(Zoom)
+    Layout = Layout & "|" & N(GridX) & "|" & N(GridY) & "|" & Tool & "|" & CStr(DarkMode) & "|" & CStr(Categorized) & "|" & Items(0).Id
+    If Layout = PanelLayout And ReadProblem = "" Then
+        ChooseBoard 1
+        PanelText "Objects", "  " & Label
+        PanelText "Message", "  " & Message
+        If OriginX < R And OriginY > 62 Then PanelText "WindowTitle", "  " & Title
+        DrawProperties True
+        DrawBoard
+        Exit Sub
+    End If
+    PanelLayout = ""
     StartBoard 1, "Designer", WinW, WinH, Ground
+    If ReadProblem <> "" Then
+        PanelRow "Reason", "Cannot edit this form", 18, 20, WinW - 36, 25, Ground, Ink, True, 14
+        PanelRow "Detail", ReadProblem, 18, 60, WinW - 36, 48, Ground, Ink, False, 10
+        DrawBoard
+        Exit Sub
+    End If
     PanelRow "TopBar", "", 0, 0, WinW, 40, Bar, Ink, False, 9
     PanelRow "Brand", "  CalcForms", 7, 11, 98, 24, Bar, &HFFFFFF, True, 13
     For I = 0 To 6
@@ -427,8 +472,6 @@ Public Sub DrawEditor()
     Palette.ListIndex = Tool
     PanelRow "Side", "", R, 40.5, 217.5, WinH - 62.25, Face, Ink, False, 9
     PanelRow "PropertyTitle", "PROPERTIES", R + 11, 53, 187, 18, Face, Muted, True, 9
-    Label = Items(Ref).Id & "   -   " & Items(Ref).Kind
-    If Picks > 1 Then Label = CStr(Picks) & " controls"
     PanelRow "Objects", "  " & Label, R + 8, 75, 200, 21, Shade, Ink, True, 10
     For I = 0 To 1
         Back = Shade
@@ -441,16 +484,15 @@ Public Sub DrawEditor()
         If I = 1 Then T = "Categorized"
         PanelRow "Category" & I, "  " & T, R + 8 + I * 100, 100.5, 98, 18, Back, Fore, False, 9
     Next I
-    DrawProperties
-    T = Items(0).Title
-    If Dirty Then T = T & "  *"
+    DrawProperties False
+    T = Title
     If OriginX < R And OriginY > 62 Then PanelRow "WindowTitle", "  " & T, Large(120, OriginX), OriginY - 21, Large(1, Small(OriginX + ClientW * Zoom, R) - Large(120, OriginX)), 21, &H7B5435, &HFFFFFF, True, 10
     PanelRow "Foot", "", 0, WinH - 21, WinW, 21, Bar, Ink, False, 9
-    T = Status
-    If Editing <> "" Then T = Editing & "   " & Draft & "|    " & Status
+    T = Message
     PanelRow "Message", "  " & T, 2, WinH - 18, WinW - 200, 18, Bar, &HFFFFFF, False, 9
     PanelRow "Spacing", "Grid  " & N(GridX) & " x " & N(GridY) & " pt     " & Items(0).Id, WinW - 190, WinH - 18, 190, 18, Bar, &HFAE8D8, False, 9
     DrawBoard
+    PanelLayout = Layout
 End Sub
 
 ' Simple scene instructions for the transparent layer above the two UserForms.
@@ -513,10 +555,32 @@ Private Sub Preview(ByVal I As Long, ByRef X As Double, ByRef Y As Double, ByRef
 End Sub
 Public Function Layers() As String
     Dim I As Long, J As Long, L As Double, T As Double, W As Double, H As Double, Lines As String, Style As String
+    If ReadProblem <> "" Then Exit Function
     Lines = RectLine("clip", 120, 40.5, RightPanel - 120, WinH - 62)
     Lines = Lines & RectLine("form", OriginX, OriginY, ClientW * Zoom, ClientH * Zoom)
+    If Drag = "move" Then
+        Preview Ref, L, T, W, H
+        For I = 1 To Neighbours
+            If Abs(AlignX(I) - L) < 0.5 Then
+                Lines = Lines & RectLine("guide", OriginX + L * Zoom, OriginY, 0.5, ClientH * Zoom)
+                Exit For
+            End If
+        Next I
+        For I = 1 To Neighbours
+            If Abs(AlignY(I) - T) < 0.5 Then
+                Lines = Lines & RectLine("guide", OriginX, OriginY + T * Zoom, ClientW * Zoom, 0.5)
+                Exit For
+            End If
+        Next I
+    End If
     If ShowDots Then Lines = Lines & RectLine("grid", GridX * Zoom, GridY * Zoom, 0, 0)
-    For I = 0 To Count
+    Dim First As Long, Last As Long
+    Last = Count
+    If Picks <= 1 Then
+        First = Ref
+        Last = Ref
+    End If
+    For I = First To Last
         If (I = 0 And Picks = 0) Or Items(I).Picked > 0 Then
             Preview I, L, T, W, H
             L = OriginX + L * Zoom
@@ -602,6 +666,17 @@ Private Sub PressSurface(ByVal X As Double, ByVal Y As Double, ByVal Shift As Lo
             SelectionChanged
         End If
         Drag = "move"
+        ' Neighbour positions stay fixed throughout a drag.
+        ReDim AlignX(0 To Count)
+        ReDim AlignY(0 To Count)
+        Neighbours = 0
+        For J = 1 To Count
+            If Items(J).Shown And Items(J).Picked = 0 And Items(J).Owner = Items(Ref).Owner Then
+                Neighbours = Neighbours + 1
+                AlignX(Neighbours) = Items(J).X
+                AlignY(Neighbours) = Items(J).Y
+            End If
+        Next J
     End If
 End Sub
 Private Sub Track(ByVal X As Double, ByVal Y As Double, ByVal Shift As Long)
@@ -700,7 +775,19 @@ Private Sub DropAt(ByVal X As Double, ByVal Y As Double, ByVal Shift As Long)
     Drag = ""
 End Sub
 
+Public Sub ExportName(ByVal Path As String)
+    FileName = Path
+End Sub
+Public Sub Location(ByVal Proc As String, ByVal Line As Long)
+    Status = Proc & "   Line " & Line & "   " & FileName
+    If Dirty Then Status = "After save   " & Status
+End Sub
+Public Sub DidSave()
+    If CloseAfterSave Then Send "quit"
+    CloseAfterSave = False
+End Sub
 Public Sub Failed(ByVal Message As String)
+    CloseAfterSave = False
     Status = Message
     Drag = ""
     NextName = ""
@@ -724,6 +811,10 @@ Private Sub Popup(ByVal Kind As String, ByVal Text As String, ByVal X As Double,
 End Sub
 Public Sub DrawPopup()
     Dim List As New CalcFormsExtra.MenuList, I As Long
+    If MenuKind = "swatches" Then
+        PaintColors
+        Exit Sub
+    End If
     If IsDialog() Then
         PaintDialog
         Exit Sub
@@ -798,7 +889,7 @@ Private Sub EditField(ByVal Key As String)
     ElseIf Fields(I).Choices <> "" Then
         Popup "list", Fields(I).Choices, RightPanel, 120
     ElseIf Right$(Key, 5) = "Color" Then
-        Popup "color", "Black|White|Red|Green|Blue|Yellow|Button face|Window|Window text|Button text|Custom...", RightPanel, 120
+        OpenColors
     ElseIf Key = "Picture" Then
         Popup "picture", "Load picture...|Clear picture", RightPanel, 120
     Else
@@ -928,18 +1019,24 @@ Private Sub ChooseMenu(ByVal Index As Long)
             If Index = 0 Then PlacePicture "bmp" Else Status = "Cancelled"
         Case "picture"
             If Index = 0 Then Send "picture" Else ApplyField "Picture", ""
-        Case "color"
-            Colors = Split("0|16777215|255|32768|16711680|65535|2147483663|2147483653|2147483656|2147483666", "|")
-            If Index = 10 Then
-                StartField MenuField, Fields(FieldNumber(MenuField)).Content
+        Case "swatches"
+            If Index < PaletteView.Count Then
+                ApplyField MenuField, N(OleFromPalette(PaletteView.ColorOf(Index)))
+            ElseIf Index = PaletteView.Count Then
+                Popup "system", "Scroll bar|Desktop|Active title bar|Inactive title bar|Menu|Window|Window frame|Menu text|Window text|Title text|Active border|Inactive border|Application area|Highlight|Highlight text|Button face|Button shadow|Gray text|Button text|Inactive title text|Button highlight|Dark shadow|Light shadow|Info text|Info background", RightPanel, 100
             Else
-                ApplyField MenuField, CStr(Colors(Index))
+                StartField MenuField, Fields(FieldNumber(MenuField)).Content
             End If
+        Case "system"
+            ApplyField MenuField, N(2147483648# + Index)
         Case "order"
             ChooseOrder Index
         Case "close"
             If Index = 1 Then Send "quit"
-            If Index = 0 Then Send "save"
+            If Index = 0 Then
+                CloseAfterSave = True
+                Send "save"
+            End If
         Case Else
             Action V
     End Select
@@ -967,8 +1064,9 @@ Private Sub EventCode(ByVal WithEvent As Boolean)
         Send "notify" & vbTab & "{""type"":""open_code"",""control"":" & Q(Control) & ",""event"":" & Q(EventName) & ",""declaration"":" & Q(Declaration) & "}"
     ElseIf WithEvent Then
         Command BeginOp("event", Ref) & "}"
+        Send "locate" & vbTab & Control & "_" & EventName
     Else
-        Status = "Open the .frm in your code editor"
+        Status = "Open " & FileName & " in your code editor"
     End If
 End Sub
 
@@ -1135,12 +1233,39 @@ Private Sub KeyPress(ByVal Key As String, ByVal Shift As Long)
         Exit Sub
     End If
     If MenuKind <> "" Then
+        If MenuKind = "swatches" Then
+            Select Case Key
+                Case "ArrowLeft"
+                    Choice = Large(0, Choice - 1)
+                Case "ArrowRight"
+                    Choice = Small(UBound(Choices), Choice + 1)
+                Case "ArrowUp"
+                    Choice = Large(0, Choice - 8)
+                Case "ArrowDown"
+                    Choice = Small(UBound(Choices), Choice + 8)
+                Case "Home"
+                    Choice = 0
+                Case "End"
+                    Choice = UBound(Choices)
+                Case "Escape"
+                    MenuKind = ""
+                Case "Enter"
+                    ChooseMenu Choice
+            End Select
+            If MenuKind = "swatches" Then Status = CStr(Choices(Choice))
+            Exit Sub
+        End If
         Select Case Key
             Case "Escape"
                 MenuKind = ""
                 Exit Sub
             Case "Enter"
-                ChooseMenu Choice
+                If MenuKind = "Objects" And (Shift And 2) <> 0 And Choice > 0 Then
+                    MenuKind = ""
+                    TogglePick Choice
+                Else
+                    ChooseMenu Choice
+                End If
                 Exit Sub
             Case "ArrowDown", "Tab"
                 Choice = (Choice + 1) Mod (UBound(Choices) + 1)
@@ -1189,6 +1314,8 @@ Private Sub KeyPress(ByVal Key As String, ByVal Shift As Long)
                 ShowMenu "View", 390, 36
             Case "p"
                 ShowMenu "Page", 444, 36
+            Case "b"
+                ShowMenu "Objects", RightPanel, 98
             Case "t"
                 ShowMenu "Tools", 12, 72
         End Select
@@ -1240,6 +1367,17 @@ Private Sub KeyPress(ByVal Key As String, ByVal Shift As Long)
 End Sub
 Private Sub Press(ByVal X As Double, ByVal Y As Double, ByVal Shift As Long)
     Dim I As Long, K As String, S As String
+    If MenuKind = "swatches" Then
+        If X < MenuX Or Y < MenuY Or X > MenuX + MenuW Or Y > MenuY + MenuH Then
+            MenuKind = ""
+            Exit Sub
+        End If
+        I = PaletteView.PartAt(X - MenuX, Y - MenuY)
+        If I = -3 Then I = PaletteView.Count
+        If I = -4 Then I = PaletteView.Count + 1
+        If I >= 0 Then ChooseMenu I
+        Exit Sub
+    End If
     If IsDialog() Then
         DialogClick X - MenuX, Y - MenuY
         Exit Sub
@@ -1296,6 +1434,11 @@ Private Sub Press(ByVal X As Double, ByVal Y As Double, ByVal Shift As Long)
     End If
 End Sub
 Public Function InputEvent(ByVal Kind As String, ByVal X As Double, ByVal Y As Double, ByVal Shift As Long, ByVal Text As String) As String
+    If ReadProblem <> "" Then
+        If Kind = "close" Then Send "quit"
+        Exit Function
+    End If
+    Dim OldX As Double, OldY As Double
     InputEvent = "all"
     Select Case Kind
         Case "down"
@@ -1304,13 +1447,16 @@ Public Function InputEvent(ByVal Kind As String, ByVal X As Double, ByVal Y As D
             If Drag = "" Then
                 InputEvent = ""
             ElseIf Kind = "move" Then
+                OldX = DeltaX
+                OldY = DeltaY
                 Track (X - OriginX) / Zoom, (Y - OriginY) / Zoom, Shift
-                InputEvent = "overlay"
+                If OldX <> DeltaX Or OldY <> DeltaY Then InputEvent = "overlay"
             Else
                 DropAt (X - OriginX) / Zoom, (Y - OriginY) / Zoom, Shift
             End If
         Case "double"
             Drag = ""
+            If MenuKind <> "" Or Editing <> "" Then Exit Function
             If X < 120 And Tool > 0 Then
                 Sticky = True
                 Status = "Draw " & Tools(Tool) & " controls. Escape to finish"
@@ -1324,6 +1470,7 @@ Public Function InputEvent(ByVal Kind As String, ByVal X As Double, ByVal Y As D
         Case "context"
             ShowMenu "Edit", X, Y
         Case "key"
+            If Text = "Control" Or Text = "Alt" Or Text = "Shift" Or Text = "Meta" Then InputEvent = "": Exit Function
             KeyPress Text, Shift
         Case "text", "paste"
             If MenuKind = "font" Then
@@ -1479,6 +1626,10 @@ End Sub
 ' The host mirrors these names in its platform accessibility tree.
 Public Function Accessible() As String
     Dim I As Long, S As String, Marked As String
+    If ReadProblem <> "" Then
+        Accessible = "error" & vbTab & "0" & vbTab & ReadProblem
+        Exit Function
+    End If
     If IsDialog() Then
         For I = 1 To PartCount
             If PartsList(I).Dialog = MenuKind And PartsList(I).Id <> "" Then S = S & "d" & I & vbTab & "0" & vbTab & PartsList(I).Id & " " & PartsList(I).Caption & vbLf
@@ -1625,6 +1776,8 @@ Private Sub PaintDialog()
                             List.AddItem N(J + 1) & "    " & TabList(J)
                         Next J
                         List.ListIndex = TabPick
+                        List.TopIndex = Large(0, TabPick - 12)
+                        OrderTop = Large(0, List.TopIndex)
                     Case "TextBox"
                         T = FontFamily
                         If .Id = "Points" Then T = FontSize
@@ -1683,7 +1836,7 @@ Private Sub DialogClick(ByVal X As Double, ByVal Y As Double)
         With PartsList(I)
             If .Dialog = MenuKind And .Id <> "" And X >= .X And X < .X + .W And Y >= .Y And Y < .Y + .H Then
                 If .Id = "Order" Then
-                    TabPick = Small(TabCount - 1, Large(0, Fix((Y - .Y - 2) / 12)))
+                    TabPick = Small(TabCount - 1, OrderTop + Large(0, Fix((Y - .Y - 2) / 10.5)))
                 Else
                     DialogChoose .Id
                 End If
@@ -1732,4 +1885,69 @@ Private Sub DialogKey(ByVal Key As String, ByVal Shift As Long)
                 DialogChoose "Underline"
         End Select
     End If
+End Sub
+
+Private Function DisplayValue(ByVal Key As String, ByVal Content As String, ByVal Kind As String, ByVal Options As String) As String
+    Dim A As Variant, I As Long, C As Double, Family As String
+    DisplayValue = Content
+    If Content = "" Then Exit Function
+    If Kind = "number" Then DisplayValue = N(Round(Val(Content), 2))
+    If Right$(Key, 5) = "Color" Then
+        C = Val(Content)
+        If C > 2147483647# Then C = C - 4294967296#
+        DisplayValue = "&H" & Right$("00000000" & Hex$(CLng(C)), 8)
+    ElseIf Key = "Font" Then
+        A = Split(Content, " ")
+        For I = 3 To UBound(A)
+            Family = Family & " " & A(I)
+        Next I
+        DisplayValue = Trim$(Family) & ", " & A(0) & " pt"
+    ElseIf Key = "Picture" And InStr(Content, "#") > 0 Then
+        DisplayValue = Trim$(Left$(Content, InStr(Content, "#") - 1))
+    ElseIf Options <> "" Then
+        A = Split(Options, "|")
+        For I = 0 To UBound(A)
+            If Left$(A(I), Len(Content) + 3) = Content & " - " Then DisplayValue = A(I)
+        Next I
+    End If
+End Function
+
+' CalcFormsExtra palettes store RRGGBB. VBA persists OLE_COLOR as BBGGRR.
+Private Function OleFromPalette(ByVal C As Long) As Long
+    OleFromPalette = (C And 255&) * 65536& + (C And 65280&) + (C \ 65536&)
+End Function
+
+Private Sub OpenColors()
+    Dim Texts As Collection, I As Long, Names As String
+    ColorSpec = "Colors" & vbTab & "000000 Black" & vbTab & "FFFFFF White" & vbTab & "FF0000 Red" & vbTab & "008000 Green" & vbTab & "0000FF Blue" & vbTab & "FFFF00 Yellow" & vbTab & "00FFFF Cyan" & vbTab & "FF00FF Magenta"
+    ColorSpec = ColorSpec & vbTab & "606060 Gray" & vbTab & "C0C0C0 Silver" & vbTab & "800000 Maroon" & vbTab & "008080 Teal" & vbTab & "000080 Navy" & vbTab & "FFC000 Gold" & vbTab & "FF8000 Orange" & vbTab & "800080 Purple"
+    ColorSpec = ColorSpec & vbTab & "E7E6E6 Mist" & vbTab & "D9E1F2 Sky" & vbTab & "F8CBAD Peach" & vbTab & "C6E0B4 Mint" & vbTab & "BDD7EE Powder" & vbTab & "FFF2CC Ivory" & vbTab & "FCE4D6 Sand" & vbTab & "E4DFEC Lilac"
+    Set PaletteView = New CalcFormsExtra.OxPaletteView
+    PaletteView.Read ColorSpec
+    Set Texts = PaletteView.LayOut(8, "", "System colors", "Custom value...")
+    For I = 0 To PaletteView.Count - 1
+        Names = Names & PaletteView.NameOf(I) & "|"
+    Next I
+    Popup "swatches", Names & "System colors|Custom value...", RightPanel, 130
+    MenuW = PaletteView.Width
+    MenuH = PaletteView.Height
+    MenuY = Small(130, WinH - MenuH - 10)
+End Sub
+Private Sub PaintColors()
+    Dim C As New CalcFormsExtra.ColorPalette
+    StartBoard 2, "Colors", MenuW, MenuH, Face
+    CurrentBoard.Controls.AddControl C, "Palette"
+    C.Columns = 8
+    C.Colors = ColorSpec
+    C.AutomaticCaption = ""
+    C.NoColorCaption = "System colors"
+    C.MoreCaption = "Custom value..."
+    C.Width = MenuW
+    C.Height = MenuH
+    If Choice < PaletteView.Count Then C.Value = Choice
+    DrawBoard
+End Sub
+
+Public Sub ReadOnlyView(ByVal Reason As String)
+    ReadProblem = Reason
 End Sub

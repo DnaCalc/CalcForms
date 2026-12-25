@@ -20,4 +20,7 @@ explicitly with exampleHost.save(). The address grants access to this one
 file pair. Do not publish it. The sample runs only with --host.
 
 The automated check.cjs uses the standard input and output transport on
-the same server. See [the guide](../../docs/FORMS_DESIGNER.md).
+the same server. The embedded.cjs test loads the iframe, exercises
+postMessage and performs the edits with the keyboard. The readonly.cjs test checks an unreadable pair. The benchmark.cjs
+script measures four drags on a form with 200 labels. It times browser
+event dispatch through the canvas calls, excluding display refresh. See [the guide](../../docs/FORMS_DESIGNER.md).

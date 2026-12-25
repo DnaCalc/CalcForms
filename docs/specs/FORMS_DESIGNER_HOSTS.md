@@ -12,7 +12,7 @@ Wait for ready before sending commands.
 | Direction | Type | Fields |
 |---|---|---|
 | Out | serving | address |
-| Out | ready | name, read_only |
+| Out | ready | name, read_only, reason (diagnostic if read-only) |
 | Out | changed | changed (boolean) |
 | Out | saved | files (paths to the pair), revision |
 | Out | renamed | old, new |

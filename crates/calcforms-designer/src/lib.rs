@@ -366,16 +366,11 @@ fn edit(file: &mut FormFile, cmd: &Value) -> Result<()> {
             return Err("invalid event name".into());
         }
         let procedure = format!("{control}_{event}");
-        if !file.header.code.lines().any(|line| {
-            let mut words = line.split_whitespace();
-            words.any(|s| s.eq_ignore_ascii_case("sub"))
-                && words.next().is_some_and(|word| {
-                    word.split('(')
-                        .next()
-                        .unwrap_or_default()
-                        .eq_ignore_ascii_case(&procedure)
-                })
-        }) {
+        if !file
+            .header
+            .procedures()
+            .any(|(name, _)| name.eq_ignore_ascii_case(&procedure))
+        {
             let nl = file.header.newline();
             file.header
                 .code

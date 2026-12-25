@@ -483,3 +483,43 @@ the resulting Ev with 25 controls, Collect at tab 1, Send by post at tab
 0 and Default, Cancel and Apply at Top 324. The standalone process opened
 Ev, responded to the close request and exited successfully. Workspace
 Clippy with warnings denied passed. See the [sample host](../../experiments/designer-host/README.md).
+
+### Keyboard editing, performance and safe opening
+
+The [embedded test](../../experiments/designer-host/embedded.cjs) uses the
+sample host and the same VBA project as the native window. It edits Ev by
+keyboard, including the form height, a Frame, two option buttons, colors,
+tab order, the third button and the alignment of the three buttons. It
+undoes and redoes all 21 edits. Excel 16 on Windows imported the resulting
+pair with 25 controls. Collect had ForeColor 255 and TabIndex 1, Send by
+post had TabIndex 0. Default, Cancel and Apply each had Top 312. Excel
+exported it again. This checked the design without executing Ev's code.
+
+![Keyboard edits in the embedded host](../evidence/W012_forms_designer/keyboard.png)
+
+The [drag test](../../experiments/designer-host/benchmark.cjs) creates
+200 labels on a 450 by 400 point form. Alt disables snap so every move
+changes the outline. On Windows, Ryzen 7 4800H and Chrome 159.0.8154.113,
+48 pointer moves took 1.8 ms median and 2.0 ms maximum. Four drops took
+78.1 ms median and 80.6 ms maximum. Times cover input through canvas
+drawing calls, excluding display refresh. This measurement is specific to
+the embedded host and this test form. The desktop window has its own PAL.
+
+The Windows tests cover the standalone event procedure, exact exported
+line number, palette conversion and waiting for save before closing. The
+[read-only test](../../experiments/designer-host/readonly.cjs) checks that
+a malformed pair shows a reason, rejects a host edit and save, and retains
+both original files. Double-click the Windows executable for a file picker.
+
+Remaining verification includes Linux, screen reader behavior, a full
+property-by-control checklist and pixel comparisons against every running
+fixture at both scales. The [Excel checklist](../evidence/W012_forms_designer/excel-checks/README.md)
+records interactions still to verify. The Windows adapter suite had the
+same three failures as before W012, in saved_controls and dna_calc_forms
+for RowSource and ControlSource.
+
+The fixed-seed Ev test verifies 60 edits with the runtime reader and
+checks byte-identical undo. A separate test checks that changes elsewhere
+leave a non-MSForms site and its object bytes intact. The native live
+preview of the Excel Samples export after editing two controls matched
+the saved and reopened preview pixel for pixel at 100% and 150%.

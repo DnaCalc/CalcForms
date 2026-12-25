@@ -84,10 +84,11 @@ function receive(m,server=false){
   if(server && m.type==='loaded'){
    revision=m.revision;
    page=new Page(ctx,new Uint8Array(m.frm),new Uint8Array(m.frx),m.project,m.host);
+   if(m.reason)page.read_only(m.reason);
    const name=JSON.parse(page.model()).Name;
    document.title=name+' · CalcForms Designer';
    page.message(JSON.stringify({version:1,type:'theme',theme:scheme.matches?'dark':'light'}));
-   resize();input.focus();send({type:'ready',name,read_only:false});return;
+   resize();input.focus();send({type:'ready',name,read_only:!!m.reason,reason:m.reason});return;
   }
   if(server&&m.type==='saved')revision=m.revision;
   if(m.type==='theme'){system=m.theme==='system';if(system)m={...m,theme:scheme.matches?'dark':'light'}}

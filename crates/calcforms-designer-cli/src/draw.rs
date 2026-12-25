@@ -171,8 +171,31 @@ mod tests {
             .unwrap()
             .starts_with("12 "));
 
-        input(&mut e, "key", 0., 0., 2, "s")?;
+        input(&mut e, "key", 0., 0., 0, "F4")?;
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
+        input(&mut e, "key", 0., 0., 0, "ArrowRight")?;
+        input(&mut e, "key", 0., 0., 0, "ArrowRight")?;
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
+        assert_eq!(e.document.show()?["controls"][1]["BackColor"], 255);
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
+        let header = &e.document.file.header;
+        let (_, line) = header
+            .procedures()
+            .find(|(name, _)| *name == "Collect_Click")
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(header.encode()?)
+                .unwrap()
+                .lines()
+                .nth(line - 1),
+            Some("Private Sub Collect_Click()")
+        );
+        input(&mut e, "close", 0., 0., 0, "")?;
+        input(&mut e, "key", 0., 0., 0, "Enter")?;
         assert!(e.events.iter().any(|m| m["type"] == "write"));
+        assert!(!e.events.iter().any(|m| m["type"] == "quit"));
+        e.saved()?;
+        assert!(e.events.iter().any(|m| m["type"] == "quit"));
         Ok(())
     }
     #[test]
@@ -184,5 +207,57 @@ mod tests {
             .join()
             .unwrap()
             .unwrap();
+    }
+
+    #[test]
+    fn live_and_reopened_pixels_match() {
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn(compare_pixels)
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+    }
+    fn compare_pixels() -> Result<()> {
+        use calcforms_formfile::FormFile;
+        use calcforms_pal_win::render_scene_to_rgba;
+        let mut d = Designer::new(FormFile::open(
+            include_bytes!("../../calcforms-formfile/templates/Samples.frm"),
+            include_bytes!("../../calcforms-formfile/templates/Samples.frx"),
+            false,
+        )?);
+        let (table, shaper) = fonts()?;
+        let mut live = Studio::new(shaper.clone())?;
+        let before = live.draw(&d)?;
+        d.file.header.code.push_str("\r\nPrivate Sub UserForm_Initialize()\r\nLabel1.Caption = \"Do not execute\"\r\nEnd Sub\r\n");
+        d.command(&json!([
+            {"op":"move","name":"Label1","left":24,"top":24},
+            {"op":"set","name":"Label1","property":"Caption","value":"New label"},
+            {"op":"move","name":"CommandButton1","left":120,"top":96},
+            {"op":"set","name":"CommandButton1","property":"BackColor","value":255}
+        ]))?;
+        let edited = live.draw(&d)?;
+        let (frm, frx) = d.file.encode()?;
+        let reopened =
+            Studio::new(shaper)?.draw(&Designer::new(FormFile::open(&frm, &frx, false)?))?;
+        let (w, h) = client(&d)?;
+        for scale in [1., 1.5] {
+            let pixels = |scene: &_| {
+                render_scene_to_rgba(
+                    scene,
+                    (w * scale * 4. / 3.).ceil() as u32,
+                    (h * scale * 4. / 3.).ceil() as u32,
+                    &table,
+                )
+            };
+            let image = pixels(&edited);
+            assert!(image != pixels(&before), "unchanged display at {scale}");
+            assert!(
+                image == pixels(&reopened),
+                "different pixels after reopening at {scale}"
+            );
+        }
+        Ok(())
     }
 }

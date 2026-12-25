@@ -10,6 +10,8 @@ use web_sys::CanvasRenderingContext2d as Canvas;
 pub struct Page {
     editor: Editor,
     canvas: Canvas,
+    backdrop: Option<web_sys::OffscreenCanvas>,
+    capture: bool,
 }
 #[wasm_bindgen]
 impl Page {
@@ -26,7 +28,12 @@ impl Page {
         Ok(Self {
             editor: Editor::new(studio, document, hosted)?,
             canvas,
+            backdrop: None,
+            capture: false,
         })
+    }
+    pub fn read_only(&mut self, reason: &str) -> Result<()> {
+        self.editor.read_only(reason)
     }
     pub fn picture(&mut self, data: &[u8]) -> Result<()> {
         self.editor.picture(data.to_vec())
@@ -52,6 +59,10 @@ impl Page {
         modifiers: i32,
         text: &str,
     ) -> Result<String> {
+        self.capture = kind == "down";
+        if kind != "move" {
+            self.backdrop = None;
+        }
         self.editor.input(kind, x, y, modifiers, text)
     }
     pub fn error(&mut self, text: &str) -> Result<()> {
@@ -61,6 +72,7 @@ impl Page {
         json!(std::mem::take(&mut self.editor.events)).to_string()
     }
     pub fn save_bytes(&self) -> Result<String> {
+        self.editor.writable()?;
         let (frm, frx) = self.editor.document.file.encode()?;
         Ok(json!({"frm":frm,"frx":frx}).to_string())
     }
@@ -68,10 +80,54 @@ impl Page {
         self.editor.viewport(w, h)
     }
     pub fn paint(&mut self, scale: f64, fast: bool) -> Result<()> {
-        paint(&self.canvas, &self.editor.scene(fast)?, scale);
+        // A pointer drag changes just the outlines. Keep the static layer
+        // offscreen until the next full paint, including resize or theme.
+        if fast {
+            if let Some(sheet) = &self.backdrop {
+                if self
+                    .canvas
+                    .draw_image_with_offscreen_canvas(sheet, 0., 0.)
+                    .is_ok()
+                {
+                    paint(&self.canvas, &self.editor.compose(true, true)?, scale);
+                    return Ok(());
+                }
+            }
+        }
+        self.backdrop = None;
+        let mut scene = self.editor.scene(fast)?;
+        if std::mem::take(&mut self.capture) {
+            let overlay = calcforms_pal::scene::NodeId(3 << 48);
+            if let Some(n) = scene.nodes.iter_mut().find(|n| n.id == overlay) {
+                n.visible = false;
+                paint(&self.canvas, &scene, scale);
+                self.backdrop = self.capture_layer();
+                scene.root = overlay;
+                if let Some(n) = scene.nodes.iter_mut().find(|n| n.id == overlay) {
+                    n.visible = true
+                }
+            }
+        }
+        paint(&self.canvas, &scene, scale);
         Ok(())
     }
     pub fn accessibility(&self) -> Result<String> {
         Ok(self.editor.accessibility()?.to_string())
+    }
+}
+
+impl Page {
+    fn capture_layer(&self) -> Option<web_sys::OffscreenCanvas> {
+        let source = self.canvas.canvas()?;
+        let dest = web_sys::OffscreenCanvas::new(source.width(), source.height()).ok()?;
+        let context = dest
+            .get_context("2d")
+            .ok()??
+            .dyn_into::<web_sys::OffscreenCanvasRenderingContext2d>()
+            .ok()?;
+        context
+            .draw_image_with_html_canvas_element(&source, 0., 0.)
+            .ok()?;
+        Some(dest)
     }
 }

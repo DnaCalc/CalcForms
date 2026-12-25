@@ -22,7 +22,7 @@ crate-type = ["cdylib", "rlib"]
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 calcforms-pal-web = { path = "../calcforms-pal-web" }
 wasm-bindgen = "=0.2.117"
-web-sys = { version = "=0.3.94", features = ["CanvasRenderingContext2d"] }
+web-sys = { version = "=0.3.94", features = ["CanvasRenderingContext2d", "HtmlCanvasElement", "OffscreenCanvas", "OffscreenCanvasRenderingContext2d"] }
 
 [build-dependencies]
 calcforms-calcvba-adapter = { path = "../calcforms-calcvba-adapter", default-features = false }

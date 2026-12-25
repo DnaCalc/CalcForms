@@ -20,6 +20,11 @@ target/debug/calcforms-designer new Demo.frm --size 420x300
 target/debug/calcforms-designer open Demo.frm
 ```
 
+For a faster native build, run `cargo build --profile designer -p calcforms-designer-cli`.
+On Windows double-click `target/designer/calcforms-designer.exe` to pick an
+exported form, or drop a .frm onto the executable in Explorer. Keep its
+matching .frx in the same directory.
+
 For the optional embedded host, install the wasm32-unknown-unknown target
 and wasm-bindgen 0.2.117. Run `pwsh -File tools/Build-Designer.ps1`.
 The equivalent Cargo commands are
@@ -60,6 +65,7 @@ constrain motion. Use the wheel to pan and Ctrl-wheel to zoom.
 
 | Keys | Action |
 |---|---|
+| Alt+B | Choose an object. Ctrl+Enter adds or removes it from the selection |
 | Alt+T | Choose a tool with arrow keys and Enter |
 | Alt+E, Alt+O, Alt+V, Alt+P | Edit, Format, View and Page menus |
 | F2, F4 | Rename or choose a property |
@@ -71,7 +77,8 @@ constrain motion. Use the wheel to pan and Ctrl-wheel to zoom.
 | F7, double-click | Request code or a default event |
 
 Select a property value to edit it. Enter accepts and Escape cancels.
-Colors are OLE values, with red in the low byte. Select a Frame before
+For a color, pick a swatch with the mouse or arrow keys. The palette also
+offers system colors and a custom OLE value with red in the low byte. Select a Frame before
 opening View → Tab order to change only that group's tab sequence.
 Click a name, use Move up or Move down, then OK. With the keyboard,
 use the arrows to select, Shift+arrows to reorder and Enter to accept.
@@ -82,6 +89,12 @@ to load or clear an image. The Windows picker and embedded host accept
 BMP, GIF, JPEG and ICO. A PNG needs conversion to BMP, which loses
 transparency. The editor asks before converting. The image limit is
 16 MB and 4096 pixels on each side. Animated GIFs show their first frame.
+
+In the standalone editor double-clicking a control or pressing Enter
+locates its default event in the exported file. If the procedure is
+missing the designer stages an empty procedure for the next save.
+The status bar shows its line number. A host receives an open_code
+request instead and owns all changes to the module text.
 
 Renaming a component changes the VBA name. The export files retain the paths
 you chose, as observed in Excel. Event procedures keep their old names.
@@ -112,7 +125,9 @@ An array nested inside the outer array is one undo step.
 ```
 
 Omitting --out updates the original pair. A save rereads code from disk.
-A competing design change stops the save. Recovery files ending in .bak
+A competing design change stops the save. If the editor cannot parse the
+pair, the window displays a read-only diagnostic and refuses edits and
+saves. The CLI check command also reports the error. Recovery files ending in .bak
 hold the previous pair if replacement was interrupted. Copy both to a safe
 directory and remove the .bak suffix there before reopening. Keep .new
 files for diagnosis until you have verified the recovered pair.
@@ -120,7 +135,9 @@ files for diagnosis until you have verified the recovered pair.
 ## Verification
 
 Set PLAYWRIGHT to the installed Node module directory and CHROME to the
-browser executable. Run `pwsh -File tools/Test-Designer.ps1`. The test
-creates a fresh folder under target and prints its path. The
+browser executable. Run `pwsh -File tools/Test-Designer.ps1`. This runs the
+file, edit and desktop tests, builds both hosts and exercises mouse and
+keyboard editing in Chrome. It also reports how long drag events take
+on a 200-label form. Each browser test prints its own folder under target. The
 [Excel checklist](evidence/W012_forms_designer/excel-checks/README.md)
 includes a saved pair and the Windows observations.

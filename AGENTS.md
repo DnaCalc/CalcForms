@@ -37,7 +37,8 @@ As code lands, keep this list current:
 | Designer commands | `cargo test -p calcforms-designer -p calcforms-designer-cli` |
 | Native VBA designer | `cargo build -p calcforms-designer-cli` |
 | Embedded designer and CLI | `pwsh -File tools/Build-Designer.ps1` |
-| Designer browser check | `pwsh -File tools/Test-Designer.ps1` |
+| Optimized desktop designer | `cargo build --profile designer -p calcforms-designer-cli` |
+| Designer tests and embedded host | `pwsh -File tools/Test-Designer.ps1` |
 | Rust format | `cargo fmt --check` |
 | Rust lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Rust tests | `cargo test --workspace` |

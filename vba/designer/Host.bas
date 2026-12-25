@@ -7,6 +7,7 @@ Private Item As Object
 Private Book As MSForms.MultiPage
 Private Strip As MSForms.TabStrip
 Private Pages As Collection
+Private PreviewReady As Boolean
 
 Public Sub Release(ByVal Id As Long)
     If Not Board(Id) Is Nothing Then Board(Id).Dissolve
@@ -20,6 +21,7 @@ End Sub
 
 Public Sub StartBoard(ByVal Id As Long, ByVal Title As String, ByVal W As Double, ByVal H As Double, ByVal Ground As Long)
     Release Id
+    If Id = 0 Then PreviewReady = False
     Set Form = New MSForms.UserForm
     Set Board(Id) = Form
     Set Pages = New Collection
@@ -132,7 +134,12 @@ Public Sub SetField(ByVal Key As String, ByVal V As Variant)
 End Sub
 
 Public Sub DrawBoard()
-    Form.MarkDesigned
+    If Form Is Board(0) Then
+        If Not PreviewReady Then Form.MarkDesigned
+        PreviewReady = True
+    Else
+        Form.MarkDesigned
+    End If
     Form.Render 96, 96
 End Sub
 
@@ -165,4 +172,10 @@ End Function
 
 Public Sub BoardPicture(ByVal Value As String)
     Form.Picture = Value
+End Sub
+
+Public Sub PanelText(ByVal Id As String, ByVal Text As String)
+    Dim Line As MSForms.Label
+    Set Line = Form.ControlByName(Id)
+    If Line.Caption <> Text Then Line.Caption = Text
 End Sub

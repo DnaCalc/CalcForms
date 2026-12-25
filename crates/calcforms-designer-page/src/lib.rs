@@ -3,6 +3,7 @@ use calcforms_calcvba_adapter::surface::{self, SharedShaper, SurfaceFactory};
 use calcforms_designer::{Designer, Result};
 use calcforms_formfile::{ControlKind as K, Folder, Node};
 use calcforms_pal::{picture::Picture, scene::Scene};
+use calcvba_com::platform::portable::{PortableDispatch, PortableObjectFactory};
 use calcvba_hal::{
     adapters::builder::HostBuilder,
     callbacks::HostCallbacks,
@@ -11,6 +12,7 @@ use calcvba_hal::{
 use calcvba_host::{Backend, BoundProcedure, Module, OwnedSession};
 use calcvba_runtime::Variant as V;
 use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{collections::BTreeMap, sync::Arc};
 
 struct Quiet;
@@ -46,18 +48,64 @@ fn color(v: &Value, key: &str) -> V {
     int(v[key].as_u64().unwrap_or(0) as i32)
 }
 
+// UserForm.Render patches its last resident scene. Keep that scene when
+// the VBA editor renders its own panels and dialogs between form edits.
+#[derive(Debug)]
+struct Surfaces {
+    preview: SurfaceFactory,
+    ui: SurfaceFactory,
+    drawing_form: Arc<AtomicBool>,
+}
+// A session can reuse a dispatch object across renders. Route at invocation.
+struct DrawingTarget {
+    preview: Box<dyn PortableDispatch>,
+    ui: Box<dyn PortableDispatch>,
+    drawing_form: Arc<AtomicBool>,
+}
+impl PortableObjectFactory for Surfaces {
+    fn create(&self) -> Box<dyn PortableDispatch> {
+        Box::new(DrawingTarget {
+            preview: self.preview.create(),
+            ui: self.ui.create(),
+            drawing_form: self.drawing_form.clone(),
+        })
+    }
+}
+impl PortableDispatch for DrawingTarget {
+    fn invoke(&self, member: &str, args: &[V]) -> Result<V> {
+        if self.drawing_form.load(Ordering::Relaxed) {
+            self.preview.invoke(member, args)
+        } else {
+            self.ui.invoke(member, args)
+        }
+    }
+    fn get(&self, member: &str) -> Result<V> {
+        self.ui.get(member)
+    }
+    fn put(&self, member: &str, v: V) -> Result<()> {
+        self.ui.put(member, v)
+    }
+    fn member_names(&self) -> Vec<String> {
+        self.ui.member_names()
+    }
+}
+
 pub struct Studio {
     session: OwnedSession,
     calls: BTreeMap<String, BoundProcedure>,
-    surface: Arc<SurfaceFactory>,
+    surface: Arc<Surfaces>,
     previous: Value,
     active: BTreeMap<String, usize>,
 }
 impl Studio {
     pub fn new(shaper: SharedShaper) -> Result<Self> {
-        let surface = Arc::new(SurfaceFactory::with_shaper(shaper));
+        let surface = Arc::new(Surfaces {
+            preview: SurfaceFactory::with_shaper(shaper.clone()),
+            ui: SurfaceFactory::with_shaper(shaper),
+            drawing_form: Arc::default(),
+        });
         let objects = Arc::new(calcvba_com::PortableComProjection::new());
-        surface::register_surface(&objects, surface.clone());
+        objects.register_object(surface::SURFACE_PROG_ID, surface.clone());
         let host = HostBuilder::new()
             .profile(if cfg!(target_arch = "wasm32") {
                 HalProfileId::Wasm
@@ -102,7 +150,11 @@ impl Studio {
     }
     fn render(&self) -> Result<Scene> {
         self.call("DrawBoard", &[])?;
-        self.surface.snapshot()?.scene.ok_or("empty scene".into())
+        self.surface
+            .preview
+            .snapshot()?
+            .scene
+            .ok_or("empty scene".into())
     }
     fn field(&self, key: &str, v: V) -> Result<()> {
         self.call("SetField", &[s(key), v])
@@ -231,6 +283,12 @@ impl Studio {
         Ok(())
     }
     pub fn draw(&mut self, d: &Designer) -> Result<Scene> {
+        self.surface.drawing_form.store(true, Ordering::Relaxed);
+        let result = self.draw_form(d);
+        self.surface.drawing_form.store(false, Ordering::Relaxed);
+        result
+    }
+    fn draw_form(&mut self, d: &Designer) -> Result<Scene> {
         let model = d.show()?;
         let create = structure(&model) != structure(&self.previous);
         let old = if create {

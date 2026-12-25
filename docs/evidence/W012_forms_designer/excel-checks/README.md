@@ -23,3 +23,20 @@ Top 324. Excel exported the component again. The check did not run macros.
    Include the ShapeCookie and client-size rectangle checks in W012 §11.
 
 ![Browser designer](designer.png)
+
+## Rules awaiting a direct VBE check
+
+The following behaviors are assumed from the brief or from programmatic
+creation. Recheck each with the same version and DPI in Excel.
+
+| Assumed behavior | Check in Excel |
+|---|---|
+| A click uses the [programmatic sizes](../../../../crates/calcforms-formfile/templates/README.md). | Click once with each tool and compare Width and Height. |
+| The initial grid is 6 pt. | Inspect the Options dialog in a fresh profile and export a new form. |
+| Default Click and Change declarations have no parameters. | Double-click each control and compare the first procedure line. |
+| A drop onto a Frame changes the parent. | Drag in and out, then inspect the Frame's Controls collection. |
+| The last selection anchors alignment and spacing changes use the grid. | Set three unequal sizes and record the results of Increase, Decrease, Center and Arrange. |
+| Paste offsets the copy by one grid step and appends it in tab order. | Paste twice and inspect positions and TabIndex. |
+| Later controls paint over earlier ones. | Overlap labels, change the order, export, reopen and compare. |
+| A structure change advances ShapeCookie. | Export before and after moving, adding and deleting one control and compare the records. |
+| A client-sized resource rectangle can be retained during edits. | Import, resize, export and compare the rectangle and ClientWidth and ClientHeight. |

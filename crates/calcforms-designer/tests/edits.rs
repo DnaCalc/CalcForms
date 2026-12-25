@@ -222,3 +222,85 @@ fn folder_project() {
         }
     }
 }
+
+#[test]
+fn seeded_edits_reopen_in_the_runtime_reader() {
+    let mut d = real();
+    let original = d.file.encode().unwrap();
+    let mut seed = 0x5120_2026_u32;
+    let mut sample = |max| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) % max
+    };
+    let names = [
+        "Label1",
+        "CommandButton1",
+        "CommandButton2",
+        "CheckBox1",
+        "OptionButton1",
+    ];
+    for i in 0..60 {
+        let name = names[sample(names.len() as u32) as usize];
+        let x = sample(240u32);
+        let y = sample(200u32);
+        let caption = format!("Sample {i}");
+        d.command(&json!([
+            {"op":"move","name":name,"left":x,"top":y},
+            {"op":"set","name":name,"property":"Caption","value":caption}
+        ]))
+        .unwrap();
+        let (frm, frx) = d.file.encode().unwrap();
+        let opened = Designer::new(FormFile::open(&frm, &frx, true).unwrap());
+        assert_eq!(opened.show().unwrap(), d.show().unwrap());
+        let runtime = calcforms_formfile::read(&frx[24..], std::path::Path::new("/")).unwrap();
+        let c = runtime.controls.iter().find(|c| c.name == name).unwrap();
+        assert!((c.left - f64::from(x)).abs() < 0.03 && (c.top - f64::from(y)).abs() < 0.03);
+        assert_eq!(c.caption, caption);
+    }
+    for _ in 0..60 {
+        d.command(&json!({"op":"undo"})).unwrap();
+    }
+    assert!(d.file.encode().unwrap() == original);
+}
+
+#[test]
+fn unrecognized_site_survives_edits_to_other_controls() {
+    let mut d = real();
+    let site = d
+        .file
+        .root
+        .children
+        .iter_mut()
+        .find(|n| n.name() == "Label1")
+        .unwrap();
+    // A non-cached class index leaves an opaque object on the form.
+    site.site.set_number(7, 0x7fff);
+    let mut d = reload(&d);
+    let find = |d: &Designer| {
+        d.file
+            .root
+            .children
+            .iter()
+            .find(|n| n.name() == "Label1")
+            .unwrap()
+            .clone()
+    };
+    let opaque = find(&d);
+    assert!(opaque.kind().is_none() && !opaque.object.is_empty());
+    d.command(&json!([
+        {"op":"set","name":"CommandButton1","property":"Caption","value":"Continue"},
+        {"op":"add","kind":"Frame","name":"Additional"},
+        {"op":"move","name":"CommandButton2","left":20,"top":32}
+    ]))
+    .unwrap();
+    let opened = reload(&d);
+    assert_eq!(find(&opened), opaque);
+    let (_, frx) = opened.file.encode().unwrap();
+    assert!(
+        calcforms_formfile::read(&frx[24..], std::path::Path::new("/"))
+            .unwrap()
+            .missing
+            .iter()
+            .any(|n| n == "Label1")
+    );
+}

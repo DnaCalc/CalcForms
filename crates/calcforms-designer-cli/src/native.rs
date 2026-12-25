@@ -167,7 +167,11 @@ pub fn open(pair: Pair, d: Designer) -> Result<()> {
         .spawn(move || {
             let start = || -> Result<Desktop> {
                 let studio = Studio::new(shaper)?;
-                let editor = Editor::new(studio, d, false)?;
+                let mut editor = Editor::new(studio, d, false)?;
+                editor.export_name(&pair.paths[0].display().to_string())?;
+                if let Some(reason) = pair.read_only.as_deref() {
+                    editor.read_only(reason)?;
+                }
                 editor.viewport(960., 600.)?;
                 Ok(Desktop {
                     editor,

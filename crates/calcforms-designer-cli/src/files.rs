@@ -29,6 +29,7 @@ pub struct Pair {
     pub(crate) paths: [PathBuf; 2],
     original: Option<[Vec<u8>; 2]>,
     pub(crate) project: bool,
+    pub read_only: Option<String>,
 }
 impl Pair {
     pub fn new(path: &Path, project: bool) -> Result<Self> {
@@ -39,6 +40,7 @@ impl Pair {
         Ok(Self {
             paths,
             original: None,
+            read_only: None,
             project,
         })
     }
@@ -57,12 +59,38 @@ impl Pair {
             Self {
                 paths,
                 original: Some(original),
+                read_only: None,
                 project,
             },
             Designer::new(file),
         ))
     }
+    pub fn for_editor(path: &Path, project: bool) -> Result<(Self, Designer)> {
+        let original = Self::load(path, project);
+        let Err(reason) = original else {
+            return original;
+        };
+        // No fallback for a missing path. Unsupported inputs are shown in
+        // an inert diagnostics view, with no writable file model.
+        let paths = paths(path)?;
+        if !paths[0].is_file() {
+            return Err(reason);
+        }
+        let view = Designer::new(calcforms_designer::blank("UnreadableForm", 240., 180.)?);
+        Ok((
+            Self {
+                paths,
+                project,
+                original: None,
+                read_only: Some(reason),
+            },
+            view,
+        ))
+    }
     pub fn save(&mut self, d: &mut Designer) -> Result<()> {
+        if let Some(reason) = &self.read_only {
+            return Err(reason.clone());
+        }
         let mut file = d.file.clone();
         if let Some(old) = &self.original {
             let current = read(&self.paths[0])?;
@@ -180,6 +208,10 @@ mod tests {
         let before = pair.original.clone().unwrap();
         fs::write(&path, b"changed design").unwrap();
         assert!(pair.save(&mut d).is_err());
+        let (mut blocked, mut view) = Pair::for_editor(&path, false).unwrap();
+        assert!(blocked.read_only.is_some());
+        assert!(blocked.save(&mut view).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"changed design");
         fs::write(&path, &before[0]).unwrap();
         assert!(pair.replace(&[vec![1], vec![2]], true).is_err());
         assert_eq!(fs::read(dir.join("Sample.frm.bak")).unwrap(), before[0]);
