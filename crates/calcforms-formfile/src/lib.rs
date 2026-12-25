@@ -863,7 +863,7 @@ impl Record {
         self.texts(bit).first().cloned().unwrap_or_default()
     }
     /// The size in points. Every control stores one.
-    fn size(&self, bit: u8) -> Result<(f64, f64)> {
+    pub fn size(&self, bit: u8) -> Result<(f64, f64)> {
         match self.pairs.get(&bit) {
             Some(&(width, height)) if width >= 0 && height >= 0 => {
                 Ok((points(width), points(height)))

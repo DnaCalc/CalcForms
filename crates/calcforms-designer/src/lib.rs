@@ -2,6 +2,8 @@
 use calcforms_formfile::*;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+mod clipboard;
+mod format;
 mod properties;
 use properties::*;
 
@@ -256,6 +258,12 @@ fn edit(file: &mut FormFile, cmd: &Value) -> Result<()> {
         return Ok(());
     }
     let op = required(cmd, "op")?;
+    if op == "paste" {
+        return clipboard::paste(file, cmd);
+    }
+    if op == "format" {
+        return format::format_controls(file, cmd);
+    }
     let to = cmd["parent"].as_str().unwrap_or("");
     let mut used = names(file);
     if op == "add" {
@@ -326,6 +334,48 @@ fn edit(file: &mut FormFile, cmd: &Value) -> Result<()> {
         return Ok(());
     }
     let name = required(cmd, "name")?;
+    if op == "event" {
+        let (control, event) = if name.eq_ignore_ascii_case(&file.header.name) {
+            ("UserForm", "Click")
+        } else {
+            let (folder, i) = find(&mut file.root, name).ok_or("unknown control")?;
+            let kind = folder.children[i].kind().ok_or("unknown control type")?;
+            let event = if matches!(
+                kind,
+                ControlKind::TextBox
+                    | ControlKind::ComboBox
+                    | ControlKind::ScrollBar
+                    | ControlKind::SpinButton
+                    | ControlKind::MultiPage
+                    | ControlKind::TabStrip
+            ) {
+                "Change"
+            } else {
+                "Click"
+            };
+            (name, event)
+        };
+        if !valid_name(control) {
+            return Err("invalid event name".into());
+        }
+        let procedure = format!("{control}_{event}");
+        if !file.header.code.lines().any(|line| {
+            let mut words = line.split_whitespace();
+            words.any(|s| s.eq_ignore_ascii_case("sub"))
+                && words.next().is_some_and(|word| {
+                    word.split('(')
+                        .next()
+                        .unwrap_or_default()
+                        .eq_ignore_ascii_case(&procedure)
+                })
+        }) {
+            let nl = file.header.newline();
+            file.header
+                .code
+                .push_str(&format!("{nl}Private Sub {procedure}(){nl}{nl}End Sub{nl}"));
+        }
+        return Ok(());
+    }
     if matches!(op, "add_page" | "delete_page" | "move_page" | "rename_page") {
         let id = next_id(file)?;
         let (folder, i) = find(&mut file.root, name).ok_or("control not found")?;

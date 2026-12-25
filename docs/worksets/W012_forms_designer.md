@@ -399,3 +399,28 @@ the Ev form with nested option buttons, captions, color, tab order and
 undo/redo. Excel 16.0 imported a new CLI-generated form. Its Frame
 contained Yes and No option buttons with tab indices 0 and 1.
 The full property matrix and project-folder verification remain open.
+
+The full adapter suite on Windows completed with only the same three
+failures found at 6c3af8d. The CalcVBA folder test now imports both Ev
+with an added label and a new form. A simulated interrupted save retains
+both backups. Concurrent edits to code survive, design conflicts stop saving.
+
+### 3. Drawing (in progress)
+
+The designer page and draw command use the same Studio, a fixed VBA image
+built against MSForms and CalcFormsExtra. User code is data. The
+[150% native preview](../evidence/W012_forms_designer/excel-checks/preview.png)
+uses the desktop rasterizer. Full fixture pixel comparisons remain open.
+
+### 4–8. Browser integration (in progress)
+
+The [Chrome test](../../experiments/designer-host/check.cjs) extracts Ev
+with Project::form_files and uses real mouse drags, keyboard undo and redo
+and host messages. It checks the original bytes after undo and the saved
+properties after redo, reloads the form and captures the result. Windows
+Chrome and the [Excel import check](../evidence/W012_forms_designer/excel-checks/README.md)
+passed. Linux execution and the remaining per-step checks are still open.
+The test needs PLAYWRIGHT pointing to an installed module and CHROME
+pointing to Chrome. Run pwsh -File tools/Test-Designer.ps1.
+
+![Edited Ev](../evidence/W012_forms_designer/excel-checks/designer.png)

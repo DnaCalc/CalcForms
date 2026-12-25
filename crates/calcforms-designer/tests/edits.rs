@@ -106,3 +106,119 @@ fn pages_in_frame() {
     );
     assert!(d.show().unwrap().to_string().contains("TextBox1"));
 }
+#[test]
+fn format_commands() {
+    let mut base = Designer::new(blank("Example", 240., 180.).unwrap());
+    for (x, y, w, h) in [(3, 5, 12, 12), (43, 44, 18, 18), (93, 103, 24, 24)] {
+        base.command(&json!({"op":"add","kind":"Label","left":x,"top":y,"width":w,"height":h}))
+            .unwrap();
+    }
+    for (action, index, property, expected) in [
+        ("lefts", 0, "Left", 93.),
+        ("centers", 0, "Left", 99.),
+        ("rights", 0, "Left", 105.),
+        ("tops", 0, "Top", 103.),
+        ("middles", 0, "Top", 109.),
+        ("bottoms", 0, "Top", 115.),
+        ("width", 0, "Width", 24.),
+        ("height", 0, "Height", 24.),
+        ("both", 1, "Height", 24.),
+        ("align_grid", 1, "Left", 42.),
+        ("size_grid", 1, "Width", 18.),
+        ("horizontal_equal", 1, "Left", 45.),
+        ("vertical_equal", 1, "Top", 51.),
+        ("horizontal_remove", 1, "Left", 15.),
+        ("vertical_remove", 1, "Top", 17.),
+        ("horizontal_increase", 1, "Left", 49.),
+        ("vertical_increase", 1, "Top", 50.),
+        ("horizontal_decrease", 1, "Left", 37.),
+        ("vertical_decrease", 1, "Top", 38.),
+        ("center_x", 0, "Left", 57.),
+        ("center_y", 0, "Top", 14.375),
+        ("arrange_bottom", 2, "Top", 120.75),
+        ("arrange_right", 2, "Left", 198.),
+    ] {
+        let mut d = base.clone();
+        d.command(&json!({"op":"format","action":action,"names":["Label1","Label2","Label3"]}))
+            .unwrap();
+        let actual = d.show().unwrap()["controls"][index][property]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (actual - expected).abs() < 0.08,
+            "{action} gave {actual}, expected {expected}"
+        );
+    }
+}
+#[test]
+fn clipboard_is_data_only() {
+    let source = real();
+    let clip = source.copy(&["Frame1".into()]).unwrap();
+    let mut edited = Designer::new(blank("Example", 360., 260.).unwrap());
+    for _ in 0..2 {
+        edited
+            .command(&json!({"op":"paste","source":clip}))
+            .unwrap();
+    }
+    let d = reload(&edited);
+    assert_eq!(d.file.root.children[1].name(), "Frame2");
+    assert_eq!(
+        d.file.root.children[1]
+            .nested
+            .as_ref()
+            .unwrap()
+            .children
+            .len(),
+        2
+    );
+    assert!(d.file.header.code.trim().is_empty())
+}
+#[test]
+fn event_once() {
+    let mut d = Designer::new(blank("Demo", 240., 180.).unwrap());
+    d.command(&json!({"op":"add","kind":"TextBox"})).unwrap();
+    for _ in 0..2 {
+        d.command(&json!({"op":"event","name":"TextBox1"})).unwrap();
+    }
+    assert_eq!(
+        d.file
+            .header
+            .code
+            .matches("Private Sub TextBox1_Change()")
+            .count(),
+        1
+    );
+}
+#[test]
+fn folder_project() {
+    let bytes = include_bytes!("../../../fixtures/workbooks/designer/all-controls.xlsm");
+    let office = OfficeFile::read(bytes, &ReadLimits::default()).unwrap();
+    let dir = std::path::Path::new("../../target").join(format!(
+        "w012-project-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let project = office.project.export_folder(&dir).unwrap();
+    let mut edited = real();
+    edited
+        .command(&json!({"op":"add","kind":"Label","name":"Added"}))
+        .unwrap();
+    for file in [edited.file, blank("NewForm", 240., 180.).unwrap()] {
+        let (frm, frx) = file.encode().unwrap();
+        std::fs::write(dir.join(format!("{}.frm", file.header.name)), frm).unwrap();
+        std::fs::write(dir.join(format!("{}.frx", file.header.name)), frx).unwrap();
+    }
+    let xml = std::fs::read_to_string(&project).unwrap();
+    std::fs::write(&project,xml.replacen("</ItemGroup>","<FormModule Include=\"NewForm.frm\"><StreamName>NewForm</StreamName></FormModule></ItemGroup>",1)).unwrap();
+    let result = calcvba_office::Project::from_folder(project).unwrap();
+    for name in ["Ev", "NewForm"] {
+        let (frm, frx) = result.form_files(name).unwrap();
+        let form = FormFile::open(frm.as_bytes(), &frx, true).unwrap();
+        assert_eq!(form.header.name, name);
+        if name == "Ev" {
+            assert!(form.root.children.iter().any(|n| n.name() == "Added"))
+        }
+    }
+}

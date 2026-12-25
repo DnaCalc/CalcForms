@@ -26,9 +26,9 @@ fn read(path: &Path) -> Result<Vec<u8>> {
     fs::read(path).map_err(io)
 }
 pub struct Pair {
-    paths: [PathBuf; 2],
+    pub(crate) paths: [PathBuf; 2],
     original: Option<[Vec<u8>; 2]>,
-    project: bool,
+    pub(crate) project: bool,
 }
 impl Pair {
     pub fn new(path: &Path, project: bool) -> Result<Self> {
@@ -141,5 +141,43 @@ impl Pair {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calcforms_designer::blank;
+    use serde_json::json;
+
+    #[test]
+    fn keep_code_and_detect_conflicts() {
+        let dir = Path::new("../../target").join(format!(
+            "w012-save-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Sample.frm");
+        let mut pair = Pair::new(&path, false).unwrap();
+        let mut d = Designer::new(blank("Sample", 240., 180.).unwrap());
+        pair.save(&mut d).unwrap();
+        let mut text = fs::read_to_string(&path).unwrap();
+        text.push_str("Option Explicit\r\n");
+        fs::write(&path, text).unwrap();
+        d.command(&json!({"op":"add","kind":"Label"})).unwrap();
+        pair.save(&mut d).unwrap();
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .ends_with("Option Explicit\r\n"));
+        let before = pair.original.clone().unwrap();
+        fs::write(&path, b"changed design").unwrap();
+        assert!(pair.save(&mut d).is_err());
+        fs::write(&path, &before[0]).unwrap();
+        assert!(pair.replace(&[vec![1], vec![2]], true).is_err());
+        assert_eq!(fs::read(dir.join("Sample.frm.bak")).unwrap(), before[0]);
+        assert_eq!(fs::read(dir.join("Sample.frx.bak")).unwrap(), before[1]);
     }
 }

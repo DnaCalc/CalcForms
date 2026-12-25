@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/calcforms-designer-page",
     "crates/calcforms-designer",
     "crates/calcforms-designer-cli",
     "crates/calcforms-formfile",
@@ -23,3 +24,9 @@ rev = "fced0e529b244401a6be552bb582c985a4b80767"
 branch = "master"
 note = "Published CalcVBA master b066c0aa; VM3 object sessions use calcvba-engine. calcvba-host is the separate procedure embedding API. Historical September evidence retains its original baseline."
 policy = "Committed manifests use pinned git dependencies for CalcVBA crates; mutable ../CalcVBA path overrides are local-only."
+
+[profile.designer]
+inherits = "dev"
+debug = 0
+opt-level = 1
+debug-assertions = false

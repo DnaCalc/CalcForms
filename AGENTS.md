@@ -35,6 +35,8 @@ As code lands, keep this list current:
 |---|---|
 | Exported UserForms | `cargo test -p calcforms-formfile` |
 | Designer commands | `cargo test -p calcforms-designer -p calcforms-designer-cli` |
+| Designer page and CLI | `pwsh -File tools/Build-Designer.ps1` |
+| Designer browser check | `pwsh -File tools/Test-Designer.ps1` |
 | Rust format | `cargo fmt --check` |
 | Rust lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Rust tests | `cargo test --workspace` |

@@ -6,6 +6,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
+getrandom = "0.3"
+tungstenite = {version="0.28", default-features=false, features=["handshake"]}
+calcforms-designer-page = {path="../calcforms-designer-page"}
+calcforms-pal-win = {path="../calcforms-pal-win"}
+calcforms-pal = {path="../calcforms-pal"}
 calcforms-formfile = { path = "../calcforms-formfile" }
 serde_json = "1"
 calcforms-designer = { path = "../calcforms-designer" }

@@ -58,7 +58,7 @@ fn properties(kind: Option<K>, container: bool) -> Vec<(&'static str, Field)> {
     if k.has_caption() {
         rows.push(("Caption", Text(if morph { 23 } else { 3 })))
     }
-    if morph || matches!(k, K::Label | K::CommandButton) {
+    if k.is_check() || matches!(k, K::TextBox | K::Label | K::CommandButton) {
         rows.push(("WordWrap", Flag(various, 1 << 23, default)));
     }
     if morph {
@@ -294,6 +294,15 @@ pub(super) fn describe(n: &Node) -> Result<Value> {
     };
     for (name, field) in properties(kind, n.nested.is_some()) {
         item[name] = field.get(&r)
+    }
+    if kind == Some(K::MultiPage) {
+        item["tabs"] = json!(n.tab_items()?.into_iter().map(|i| i.1).collect::<Vec<_>>());
+        let strip = n
+            .nested
+            .as_ref()
+            .and_then(|f| f.children.iter().find(|s| s.class() == 18))
+            .ok_or("missing tab strip")?;
+        item["Value"] = describe(strip)?["Value"].clone();
     }
     Ok(item)
 }

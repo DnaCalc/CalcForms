@@ -139,3 +139,5 @@
 
 /crates/calcforms-formfile/templates/*.frm binary
 /crates/calcforms-formfile/templates/*.frx binary
+/docs/evidence/W012_forms_designer/excel-checks/*.frm binary
+/docs/evidence/W012_forms_designer/excel-checks/*.frx binary

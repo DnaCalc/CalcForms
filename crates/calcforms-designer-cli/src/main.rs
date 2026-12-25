@@ -1,4 +1,6 @@
+mod draw;
 mod files;
+mod server;
 use calcforms_designer::{blank, Designer, Result};
 use files::Pair;
 use serde_json::{json, Value};
@@ -31,6 +33,9 @@ fn run(args: &[String]) -> Result<()> {
     }
     let (mut pair, mut d) = Pair::load(path, project)?;
     match op.as_str() {
+        "serve" | "open" => {
+            server::serve(pair, d, rest.iter().any(|v| v == "--host"), op == "open")?
+        }
         "show" => println!(
             "{}",
             serde_json::to_string_pretty(&d.show()?).map_err(|e| e.to_string())?
@@ -39,6 +44,14 @@ fn run(args: &[String]) -> Result<()> {
             d.show()?;
             println!("[]")
         }
+        "draw" => draw::draw(
+            &d,
+            Path::new(rest.first().ok_or(usage)?),
+            flag("--scale")
+                .unwrap_or("1")
+                .parse()
+                .map_err(|_| "invalid scale")?,
+        )?,
         "apply" => {
             let bytes = std::fs::read(rest.first().ok_or(usage)?).map_err(|e| e.to_string())?;
             let commands: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
