@@ -249,6 +249,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "calcforms-designer"
+version = "0.0.0"
+dependencies = [
+ "calcforms-formfile",
+ "calcvba-office",
+ "serde_json",
+]
+
+[[package]]
+name = "calcforms-designer-cli"
+version = "0.0.0"
+dependencies = [
+ "calcforms-designer",
+ "calcforms-formfile",
+ "serde_json",
+]
+
+[[package]]
 name = "calcforms-formfile"
 version = "0.0.0"
 dependencies = [

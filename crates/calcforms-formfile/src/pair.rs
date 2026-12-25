@@ -237,3 +237,41 @@ impl FormFile {
         Ok((self.header.encode()?, frx))
     }
 }
+impl FormFile {
+    pub fn blank() -> Result<Self> {
+        Self::open(
+            include_bytes!("../templates/Blank.frm"),
+            include_bytes!("../templates/Blank.frx"),
+            false,
+        )
+    }
+    pub fn template(kind: &str) -> Result<Node> {
+        let samples = Self::open(
+            include_bytes!("../templates/Samples.frm"),
+            include_bytes!("../templates/Samples.frx"),
+            false,
+        )?;
+        samples
+            .root
+            .children
+            .into_iter()
+            .find(|n| n.kind().is_some_and(|k| k.class_name() == kind))
+            .ok_or_else(|| format!("unknown control type {kind}"))
+    }
+}
+impl Node {
+    pub fn change_record(
+        &mut self,
+        update: impl FnOnce(&mut Record, ControlKind) -> Result<()>,
+    ) -> Result<()> {
+        let kind = self.kind().ok_or("unknown control")?;
+        let (wide, layout) = layout(kind)?;
+        let mut bytes = Bytes::new(&self.object);
+        let mut record = bytes.record(0x0200, wide, layout)?;
+        update(&mut record, kind)?;
+        let mut data = record.write(0x0200, wide, layout)?;
+        data.extend(&self.object[bytes.at..]);
+        self.object = data;
+        Ok(())
+    }
+}

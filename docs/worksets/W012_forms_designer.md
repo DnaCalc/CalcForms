@@ -385,3 +385,17 @@ length of Blank.frx and 10,000 deterministic bit flips. The three
 adapter designer tests and workspace Clippy passed. The saved_controls
 worksheet binding case returned VBA error 381. Its baseline comparison
 and the full adapter run are tracked separately before closure.
+
+The Chrome experiment passed all nine recorded steps. A separate build
+of unmodified 6c3af8d on Windows reproduced the worksheet binding failure
+in saved_controls and both binding failures in dna_calc_forms.
+
+### 2. Commands and file CLI (oxforms-lmrk.2, in progress)
+
+Run cargo run -p calcforms-designer-cli -- new Example.frm, then use
+show, check or apply. The edits test covers all fourteen types, a move
+confined to a label site, rollback on error, a MultiPage in a Frame and
+the Ev form with nested option buttons, captions, color, tab order and
+undo/redo. Excel 16.0 imported a new CLI-generated form. Its Frame
+contained Yes and No option buttons with tab indices 0 and 1.
+The full property matrix and project-folder verification remain open.
