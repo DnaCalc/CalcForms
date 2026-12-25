@@ -256,3 +256,4 @@ Round 14 (2026-11-09) codes the round 13 rules: `.133` MultiPage as two Tab stop
 `UserForm.Zoom`, a Font object and zoom-aware rows, and adds the measured Font object, common IControl members, TabIndex
 renumbering and twip geometry (`.101`, `.105`). See the `ROUND14.md` files in those bead folders; the replays are
 `multipage_tab_stops.rs`, `listbox_height_rule.rs` and `round14_replay.rs`.
+| `W012_forms_designer` | VBA UserForm designer | `IN PROGRESS` | `oxforms-lmrk` | W010 persistence facts and runtime | Edit exported forms without losing records or running code. | [Brief](worksets/W012_forms_designer.md) | Section 10 checks and Excel handover | Files, commands, drawing, input, properties, formatting, hosts, integration | Real export round trips, adapter, CLI and browser tests |
