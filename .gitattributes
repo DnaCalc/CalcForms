@@ -136,3 +136,6 @@
 /fixtures/workbooks/inventory/*.frm text eol=lf
 
 /docs/evidence/W010_complete_msforms_object_model_parity/beads/oxforms-jbjp.119/**/*.cls text eol=lf
+
+/crates/calcforms-formfile/templates/*.frm binary
+/crates/calcforms-formfile/templates/*.frx binary

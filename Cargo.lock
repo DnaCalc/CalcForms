@@ -229,6 +229,7 @@ dependencies = [
 name = "calcforms-calcvba-adapter"
 version = "0.0.0"
 dependencies = [
+ "calcforms-formfile",
  "calcforms-pal",
  "calcforms-pal-win",
  "calcvba-bind",
@@ -245,6 +246,16 @@ dependencies = [
  "calcvba-symbol",
  "cfb",
  "serde_json",
+]
+
+[[package]]
+name = "calcforms-formfile"
+version = "0.0.0"
+dependencies = [
+ "calcvba-office",
+ "cfb",
+ "encoding_rs",
+ "uuid",
 ]
 
 [[package]]

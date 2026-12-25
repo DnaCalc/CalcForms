@@ -18,6 +18,7 @@ files = ["dep:calcvba-office"]
 engine = ["dep:calcvba-bind", "dep:calcvba-bundle", "dep:calcvba-engine", "dep:calcvba-oxir"]
 
 [dependencies]
+calcforms-formfile = { path = "../calcforms-formfile" }
 calcvba-host = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "fced0e529b244401a6be552bb582c985a4b80767", default-features = false }
 calcvba-host-api = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "fced0e529b244401a6be552bb582c985a4b80767" }
 calcforms-pal = { path = "../calcforms-pal" }

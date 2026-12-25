@@ -366,3 +366,22 @@ Until answered, use section 7 and the format's defaults.
 - Add your commands to the table in `AGENTS.md`, and keep the documents in step with the code.
 - Decide small things yourself and write down why. Ask Govert only if a decision changes the goal, the scope or the promise about files.
 - At the end of each step report: what a person can now do, the tests that show it, and what is still open. Say plainly what was not tried, such as Windows or Excel.
+
+## Implementation notes
+
+### 1. Lossless files (oxforms-lmrk.1)
+
+The adapter now shares its reader, layouts and record writer with
+calcforms-formfile. FormFile keeps the original storage, the site runs,
+picture/font/class bytes, nested folders and trailing design data. A
+record that cannot be reproduced prevents editing. Standalone ASCII uses
+Windows-1252 on this installation. Pass project=true for CalcVBA UTF-8.
+Excel keeps the component name separate from the export filename. See
+[Excel observations](../../crates/calcforms-formfile/templates/README.md).
+
+On Windows the roundtrip suite passed for seven workbook forms, eight
+export pairs and two new Excel exports, both encodings, every shorter
+length of Blank.frx and 10,000 deterministic bit flips. The three
+adapter designer tests and workspace Clippy passed. The saved_controls
+worksheet binding case returned VBA error 381. Its baseline comparison
+and the full adapter run are tracked separately before closure.

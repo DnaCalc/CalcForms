@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/calcforms-formfile",
     "crates/calcforms-pal",
     "crates/calcforms-calcvba-adapter",
     "crates/calcforms-headless-runner",
