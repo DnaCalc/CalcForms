@@ -16,7 +16,7 @@ license = "MIT"
 
 [workspace.metadata.calcforms.calcvba_baseline]
 repo = "https://github.com/DnaCalc/CalcVBA.git"
-rev = "f2923b7c32eb77f9799ce4f2d8c0c530a1b5615f"
+rev = "b3c9cbf55c6a5acaf60cde659e069509cf7ebc4a"
 branch = "master"
 note = "Published CalcVBA master b066c0aa; VM3 object sessions use calcvba-engine. calcvba-host is the separate procedure embedding API. Historical September evidence retains its original baseline."
 policy = "Committed manifests use pinned git dependencies for CalcVBA crates; mutable ../CalcVBA path overrides are local-only."
