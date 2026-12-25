@@ -1,0 +1,14 @@
+[package]
+name = "calcforms-formfile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+uuid = "1"
+cfb = "0.10"
+encoding_rs = "0.8"
+
+[dev-dependencies]
+calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "eccef5c57748f491db07341d7b9c62a7834a6afd" }

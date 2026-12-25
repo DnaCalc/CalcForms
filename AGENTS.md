@@ -33,6 +33,8 @@ As code lands, keep this list current:
 
 | Check | Command |
 |---|---|
+| Exported UserForms | `cargo test -p calcforms-formfile` |
+| Designer commands | `cargo test -p calcforms-designer -p calcforms-designer-cli` |
 | Rust format | `cargo fmt --check` |
 | Rust lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Rust tests | `cargo test --workspace` |

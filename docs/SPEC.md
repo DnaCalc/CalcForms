@@ -70,6 +70,8 @@ shows seven net rendering gains, retaining eighteen smaller ink regressions in
 
 ## Focused Specs
 
+- [W012 Forms Designer](worksets/W012_forms_designer.md)
+
 November layout work: [`LAYOUT_COMPARISON.md`](specs/LAYOUT_COMPARISON.md)
 defines FORMS PARITY reports at 100%/150%, layout/text/spacing/colour/behaviour
 measurements, failed missing coverage, per-window capture and owned hidden
@@ -180,7 +182,7 @@ into additional focused specs and keep them reachable from this index:
 - trace/replay and evidence artifacts;
 - Excel-host extension controls and Microsoft controls beyond MSForms, starting
   with `RefEdit` and Common Controls (specified in `specs/MICROSOFT_CONTROLS_BEYOND_MSFORMS.md`);
-- designer.
+
 
 The top-level spec remains authoritative until a split document exists and is
 linked here.

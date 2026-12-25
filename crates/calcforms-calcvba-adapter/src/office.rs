@@ -916,19 +916,4 @@ fn boolean(value: bool) -> &'static str {
         "False"
     }
 }
-pub(crate) fn literal(value: &str) -> String {
-    format!(
-        "\"{}\"",
-        value
-            .replace('"', "\"\"")
-            .replace('\r', "\" & vbCr & \"")
-            .replace('\n', "\" & vbLf & \"")
-            .replace('\0', "\" & Chr$(0) & \"")
-    )
-}
-
-pub(crate) fn valid_name(name: &str) -> bool {
-    let mut letters = name.chars();
-    letters.next().is_some_and(char::is_alphabetic)
-        && letters.all(|letter| letter.is_alphanumeric() || letter == '_')
-}
+pub(crate) use calcforms_formfile::{literal, valid_name};

@@ -1,0 +1,13 @@
+[package]
+name = "calcforms-designer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+calcforms-formfile = { path = "../calcforms-formfile" }
+serde_json = "1"
+
+[dev-dependencies]
+calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "eccef5c57748f491db07341d7b9c62a7834a6afd" }

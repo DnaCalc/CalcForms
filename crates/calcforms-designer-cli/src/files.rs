@@ -1,0 +1,145 @@
+use calcforms_designer::{Designer, Result};
+use calcforms_formfile::{FormFile, Header};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+fn io(e: std::io::Error) -> String {
+    e.to_string()
+}
+fn paths(path: &Path) -> Result<[PathBuf; 2]> {
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("frm"))
+    {
+        return Err("expected a .frm file".into());
+    }
+    Ok([path.to_owned(), path.with_extension("frx")])
+}
+fn read(path: &Path) -> Result<Vec<u8>> {
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.is_file() || meta.len() > 64 * 1024 * 1024 {
+        return Err("expected a regular file up to 64 MB".into());
+    }
+    fs::read(path).map_err(io)
+}
+pub struct Pair {
+    paths: [PathBuf; 2],
+    original: Option<[Vec<u8>; 2]>,
+    project: bool,
+}
+impl Pair {
+    pub fn new(path: &Path, project: bool) -> Result<Self> {
+        let paths = paths(path)?;
+        if paths.iter().any(|p| p.exists()) {
+            return Err("destination exists".into());
+        }
+        Ok(Self {
+            paths,
+            original: None,
+            project,
+        })
+    }
+    pub fn load(path: &Path, project: bool) -> Result<(Self, Designer)> {
+        let paths = paths(path)?;
+        let original = [read(&paths[0])?, read(&paths[1])?];
+        let file = FormFile::open(&original[0], &original[1], project)?;
+        let blob = file.header.get("OleObjectBlob").ok_or("missing resource")?;
+        if !blob.eq_ignore_ascii_case(&format!(
+            "\"{}\":0000",
+            paths[1].file_name().unwrap().to_string_lossy()
+        )) {
+            return Err("OleObjectBlob must name the matching .frx".into());
+        }
+        Ok((
+            Self {
+                paths,
+                original: Some(original),
+                project,
+            },
+            Designer::new(file),
+        ))
+    }
+    pub fn save(&mut self, d: &mut Designer) -> Result<()> {
+        let mut file = d.file.clone();
+        if let Some(old) = &self.original {
+            let current = read(&self.paths[0])?;
+            let mut previous = Header::parse(&old[0], self.project)?;
+            let latest = Header::parse(&current, self.project)?;
+            previous.code.clone_from(&latest.code);
+            if previous != latest || read(&self.paths[1])? != old[1] {
+                return Err("form design changed on disk. Reopen before saving.".into());
+            }
+            let before = Header::parse(&old[0], self.project)?;
+            if let Some(suffix) = file.header.code.strip_prefix(&before.code) {
+                file.header.code = latest.code + suffix
+            } else if current != old[0] {
+                return Err("code also changed on disk".into());
+            }
+        } else {
+            let blob = self.paths[1]
+                .file_name()
+                .and_then(|p| p.to_str())
+                .ok_or("invalid export name")?;
+            if blob.contains(['"', '\r', '\n']) {
+                return Err("invalid filename".into());
+            }
+            file.header
+                .set("OleObjectBlob", &format!("\"{blob}\":0000"))?;
+        }
+        let (frm, frx) = file.encode()?;
+        FormFile::open(&frm, &frx, self.project)?;
+        let data = [frm, frx];
+        if self.original.as_ref() != Some(&data) {
+            self.replace(&data, false)?;
+        }
+        self.original = Some(data);
+        d.file = file;
+        d.saved();
+        Ok(())
+    }
+    fn replace(&self, data: &[Vec<u8>; 2], interrupt: bool) -> Result<()> {
+        let temp = self
+            .paths
+            .each_ref()
+            .map(|p| PathBuf::from(format!("{}.new", p.display())));
+        let backups = self
+            .paths
+            .each_ref()
+            .map(|p| PathBuf::from(format!("{}.bak", p.display())));
+        for p in temp.iter().chain(&backups) {
+            if p.exists() {
+                return Err(format!("Check recovery file {} before saving", p.display()));
+            }
+        }
+        for (p, bytes) in temp.iter().zip(data) {
+            let mut out = fs::File::create_new(p).map_err(io)?;
+            out.write_all(bytes).map_err(io)?;
+            out.sync_all().map_err(io)?;
+        }
+        if self.original.is_some() {
+            for (p, bak) in self.paths.iter().zip(&backups) {
+                fs::hard_link(p, bak).map_err(io)?;
+            }
+        }
+        for (i, (p, t)) in self.paths.iter().zip(&temp).enumerate() {
+            if self.original.is_some() {
+                fs::rename(t, p).map_err(io)?
+            } else {
+                fs::hard_link(t, p).map_err(io)?;
+                fs::remove_file(t).map_err(io)?
+            }
+            if interrupt && i == 0 {
+                return Err("simulated interruption".into());
+            }
+        }
+        if self.original.is_some() {
+            for b in backups {
+                fs::remove_file(b).map_err(io)?
+            }
+        }
+        Ok(())
+    }
+}
