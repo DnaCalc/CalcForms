@@ -22,6 +22,7 @@ Public Event KeyUp(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
 Public Event Enter()
 Public Event [Exit](ByVal Cancel As ReturnBoolean)
 
+Private Const LINE_READ As String = vbNullChar
 Private Const KEY_ENTER As Integer = 13
 Private Const KEY_SPACE As Integer = 32
 Private Const KEY_PAGE_UP As Integer = 33
@@ -54,11 +55,11 @@ Private mCore As OxControlCore
 Private mBars As OxScroller
 Private mRows() As TreeRow
 Private mCount As Long
-' Lines of AddList: each is read into its row when that is first asked for, and is empty from then on.
+' Lines of AddList: each is read into its row when that is first asked for, and is LINE_READ from then on.
 Private mLines() As String
 Private mFirstLine As Long
 Private mLineCount As Long
-' The rows from this one on all have Level 0, so nothing hides them and no list of them is kept.
+' No closed row hides any of the rows from this one on, so no list of them is kept.
 Private mPlain As Long
 ' The rows before mPlain that no closed row hides, and where each row stands among them: -1 for a hidden one.
 Private mShown() As Long
@@ -110,6 +111,7 @@ End Sub
 ' A row belongs to the last row before it with a lower Level, from 0. Rows start open. Gives its number.
 Public Function AddItem(ByVal Text As String, Optional ByVal Level As Long, Optional ByVal Detail As String) As Long
     Dim Fresh As TreeRow, Deepest As Long
+    ReadTo mCount
     If mCount > 0 Then Deepest = mRows(mCount - 1).Level + 1
     If Level < 0 Or Level > Deepest Then Err.Raise 5, "CalcFormsExtra", "Could not add the item. Invalid level"
     If mCount > UBound(mRows) Then ReDim Preserve mRows(0 To mCount * 2 - 1)
@@ -126,10 +128,12 @@ Public Function AddItem(ByVal Text As String, Optional ByVal Level As Long, Opti
     Changed
 End Function
 
-' Adds many rows of Level 0 at once, however many there are. Each line is one: its text, then if need be a tab and
-' the Detail, then a tab and letters: d for a row that is off, c for a checked one, p for Checked = Null.
+' Adds many rows at once, however many there are. Each line is one: its text, then if need be a tab and the Detail,
+' then a tab and letters: d for a row that is off, c for a checked one, p for Checked = Null, m for a closed one
+' whose rows are not in the list. Its arrow raises Expand, and the owner gives them then. Then a tab and the Level,
+' which is 0 without one and at most one more than that of the row before.
 Public Sub AddList(ByVal Lines As String)
-    Dim I As Long
+    Dim I As Long, Above As Long
     If Len(Lines) = 0 Then Exit Sub
     For I = 0 To mLineCount - 1
         ReadLine mFirstLine + I
@@ -140,25 +144,58 @@ Public Sub AddList(ByVal Lines As String)
     mCount = mCount + mLineCount
     If mCount > UBound(mRows) + 1 Then ReDim Preserve mRows(0 To mCount - 1)
     Changed
+    If LevelOf(mFirstLine) = 0 Then Exit Sub
+    If mFirstLine > 0 Then
+        If LevelOf(mFirstLine) = mRows(mFirstLine - 1).Level + 1 Then mRows(mFirstLine - 1).HasRows = True
+    End If
+    Above = ParentOf(mFirstLine)
+    Do While Above >= 0
+        If mRows(Above).Closed Then
+            ReadTo mCount
+            Exit Do
+        End If
+        Above = ParentOf(Above)
+    Loop
 End Sub
 
 Private Sub ReadLine(ByVal Index As Long)
     Dim Cells() As String
     If Index < mFirstLine Or Index >= mFirstLine + mLineCount Then Exit Sub
-    If Len(mLines(Index - mFirstLine)) = 0 Then Exit Sub
-    Cells = Split(mLines(Index - mFirstLine) & vbTab & vbTab, vbTab)
-    mLines(Index - mFirstLine) = ""
+    If mLines(Index - mFirstLine) = LINE_READ Then Exit Sub
+    Cells = Split(mLines(Index - mFirstLine) & vbTab & vbTab & vbTab, vbTab)
+    mLines(Index - mFirstLine) = LINE_READ
     With mRows(Index)
         .Text = Cells(0)
         .Detail = Cells(1)
+        .Level = Val(Cells(3))
         .Off = InStr(Cells(2), "d") > 0
         If InStr(Cells(2), "p") > 0 Then
             .Checked = 2
         ElseIf InStr(Cells(2), "c") > 0 Then
             .Checked = 1
         End If
+        .Closed = InStr(Cells(2), "m") > 0
+        .HasRows = .Closed
+        If Index + 1 < mCount And Not .Closed Then .HasRows = LevelOf(Index + 1) > .Level
     End With
 End Sub
+
+' Reads the rows up to here, so that a closed row can hide some of them.
+Private Sub ReadTo(ByVal Count As Long)
+    Do While mPlain < Count
+        ReadLine mPlain
+        mPlain = mPlain + 1
+    Loop
+End Sub
+
+Private Function LevelOf(ByVal Index As Long) As Long
+    Dim Cells() As String
+    LevelOf = mRows(Index).Level
+    If Index < mFirstLine Or Index >= mFirstLine + mLineCount Then Exit Function
+    If mLines(Index - mFirstLine) = LINE_READ Then Exit Function
+    Cells = Split(mLines(Index - mFirstLine), vbTab)
+    If UBound(Cells) > 2 Then LevelOf = Val(Cells(3))
+End Function
 
 Private Sub Changed()
     mListed = False
@@ -218,6 +255,9 @@ End Property
 Public Property Let Expanded(ByVal Index As Long, ByVal Value As Boolean)
     CheckItem Index
     If mRows(Index).Closed <> Value Then Exit Property
+    If Not Value And mPlain < mCount Then
+        If LastBelow(Index) > Index Then ReadTo LastBelow(Index) + 1
+    End If
     mRows(Index).Closed = Not Value
     Changed
     If Value Or mIndex <= Index Or mIndex >= mCount Then Exit Property
@@ -228,17 +268,17 @@ End Property
 Private Function LastBelow(ByVal Index As Long) As Long
     LastBelow = Index
     Do While LastBelow + 1 < mCount
-        If mRows(LastBelow + 1).Level <= mRows(Index).Level Then Exit Do
+        If LevelOf(LastBelow + 1) <= LevelOf(Index) Then Exit Do
         LastBelow = LastBelow + 1
     Loop
 End Function
 
 Private Function ParentOf(ByVal Index As Long) As Long
     ParentOf = -1
-    If mRows(Index).Level = 0 Then Exit Function
+    If LevelOf(Index) = 0 Then Exit Function
     ParentOf = Index - 1
     Do While ParentOf >= 0
-        If mRows(ParentOf).Level < mRows(Index).Level Then Exit Do
+        If LevelOf(ParentOf) < LevelOf(Index) Then Exit Do
         ParentOf = ParentOf - 1
     Loop
 End Function
@@ -477,7 +517,9 @@ Private Function RowAt(ByVal X As Single, ByVal Y As Single) As Long
     PlaceBars
     If X < 0 Or Y < 0 Or X >= mBars.ViewWidth Or Y >= mBars.ViewHeight Then Exit Function
     Place = Int((Y + mBars.Top) / mRowHeight)
-    If Place < mShownCount Then RowAt = RowOf(Place)
+    If Place >= mShownCount Then Exit Function
+    RowAt = RowOf(Place)
+    ReadLine RowAt
 End Function
 
 Private Function OnArrow(ByVal Index As Long, ByVal X As Single) As Boolean
@@ -560,6 +602,7 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
     IOxControl_OnKeyDown = Key.Value
     If mCount = 0 Then Exit Function
     PlaceBars
+    ReadLine mIndex
     Select Case Key.Value
         Case KEY_UP: GoToPlace PlaceOf(mIndex) - 1
         Case KEY_DOWN: GoToPlace PlaceOf(mIndex) + 1
@@ -577,7 +620,11 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
         Case KEY_RIGHT
             If mIndex < 0 Then Exit Function
             If Not mRows(mIndex).HasRows Then Exit Function
-            If mRows(mIndex).Closed Then Toggle mIndex Else GoToRow mIndex + 1
+            If mRows(mIndex).Closed Then
+                Toggle mIndex
+            ElseIf LastBelow(mIndex) > mIndex Then
+                GoToRow mIndex + 1
+            End If
         Case KEY_ENTER
             If mIndex < 0 Then Exit Function
             mCore.TookKey = True

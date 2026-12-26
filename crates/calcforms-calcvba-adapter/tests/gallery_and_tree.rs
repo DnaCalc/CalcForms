@@ -238,6 +238,53 @@ Public Function ManyRows(ByVal Several As Boolean) As String
     Tree.Expanded(101) = False
     ManyRows = ManyRows & Tree.BestHeight & Tree.ItemText(100) & Tree.ItemText(104) & " " & Key(35) & Letter("a")
 End Function
+' Three years of three months of nine days, all open, then closed and opened by code, the keys and the mouse.
+Public Function ManyLevels(ByVal Several As Boolean) As String
+    Dim Y As Long, M As Long, D As Long, Lines As String
+    Set Tree = New TreeList
+    Tree.CheckBoxes = True
+    Tree.AddItem "Years"
+    For Y = 1 To 3
+        Lines = Lines & vbLf & "Year " & Y & vbTab & vbTab & "p" & vbTab & 1
+        If Not Several Then Tree.Checked(Tree.AddItem("Year " & Y, 1)) = Null
+        For M = 1 To 3
+            Lines = Lines & vbLf & "Month " & M & vbTab & "m" & Y & vbTab & vbTab & 2
+            If Not Several Then Tree.AddItem "Month " & M, 2, "m" & Y
+            For D = 1 To 9
+                Lines = Lines & vbLf & D & vbTab & vbTab & "c" & vbTab & 3
+                If Not Several Then Tree.Checked(Tree.AddItem(CStr(D), 3)) = True
+            Next D
+        Next M
+    Next Y
+    If Several Then Tree.AddList Mid$(Lines, 2)
+    Show Tree
+    Tree.Width = 120
+    Tree.Height = 93
+    F.Render 96, 96
+    ManyLevels = Tree.BestHeight & " " & Key(35) & Key(37) & Tree.ItemText(Tree.ListIndex) & Tree.BestHeight & Key(37) & Key(37) & Tree.BestHeight
+    ManyLevels = ManyLevels & Key(39) & Key(39) & Key(39) & Tree.BestHeight & " " & Letter("y") & Key(37) & Key(40) & Tree.BestHeight
+    Tree.Expanded(33) = False
+    Tree.ListIndex = 36
+    ManyLevels = ManyLevels & " " & Tree.Expanded(33) & Tree.BestHeight & Tree.ItemLevel(36) & Tree.ItemDetail(43) & IsNull(Tree.Checked(32)) & Tree.Checked(36)
+    Tree.AddItem "Under", 4
+    Tree.AddList "Month" & vbTab & vbTab & vbTab & 2 & vbLf & "Last"
+    Tree.Expanded(63) = False
+    Tree.AddList "Hidden" & vbTab & vbTab & vbTab & 1 & vbLf & "Shown"
+    Tree.Expanded(Tree.ItemCount - 3) = False
+    ManyLevels = ManyLevels & " " & Tree.BestHeight & Key(35) & Key(38) & Key(39) & Tree.BestHeight & Key(36) & Key(37) & Tree.BestHeight
+End Function
+
+' A closed row whose rows come when it is opened.
+Public Function RowsLater() As String
+    Set Tree = New TreeList
+    Tree.AddList "2025" & vbTab & vbTab & "m" & vbLf & "2026" & vbTab & vbTab & "mc"
+    Show Tree
+    Tree.Width = 120
+    Tree.Height = 93
+    F.Render 96, 96
+    RowsLater = Tree.Expanded(0) & Tree.BestHeight & " " & Key(36) & Key(39) & Tree.Expanded(0) & Key(39) & Key(37) & Press(5, 20) & Tree.Expanded(1) & Tree.Checked(1)
+End Function
+
 Public Function HundredThousandRows() As String
     Dim Lines() As String, I As Long
     ReDim Lines(0 To 99999)
@@ -369,6 +416,24 @@ fn rows_added_at_once_are_as_rows_added_one_by_one() {
     assert!(one_by_one.contains("check") && one_by_one.contains("click"));
     assert_eq!(many(true), one_by_one);
     assert_eq!(answer("HundredThousandRows"), "key35=99999 | Value 99999");
+    let levels = |several| {
+        let (mut form, _) = form(Arc::new(calcforms_pal::scene::StubShaper));
+        call_text(
+            &mut form,
+            "ManyLevels",
+            vec![calcvba_runtime::variant::Variant::from_bool(several)],
+        )
+    };
+    let one_by_one = levels(false);
+    assert!(
+        one_by_one.starts_with("1413 ") && one_by_one.contains("Month 3"),
+        "{one_by_one}"
+    );
+    assert_eq!(levels(true), one_by_one);
+    assert_eq!(
+        answer("RowsLater"),
+        "False33 key36=0 | key39=0 open0 | Truekey39=0 | key37=0 close0 | mousedown=0 open1 | mouseup=0 | TrueTrue"
+    );
 }
 
 /// Pictures to look at: `CALCFORMS_PICTURES=<folder> cargo test --test gallery_and_tree`.

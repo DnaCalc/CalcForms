@@ -16,7 +16,7 @@ A control here implements `MSForms.IOxControl` and is put on a form with
 | `RibbonGroup` | The caption and the edge line of a group of a ribbon, with a corner button |
 | `SheetTabs` | The tabs of a workbook's sheets: active, selected, colored, marked, dragged to another place, scrolled, with a button for a new one |
 | `Slider` | A value on a line, with a mark in the middle, as for a zoom |
-| `TreeList` | Rows with rows below them that open and close, with a paler text at the right and check boxes. `AddList` takes any number of plain rows at once |
+| `TreeList` | Rows with rows below them that open and close, with a paler text at the right and check boxes. `AddList` takes any number of rows at once, and a closed one can have its rows given when it is opened |
 
 `SpinEdit` is no control: it joins a `TextBox` and a `SpinButton` on a form into one box for a number,
 with a unit, a range and a step.
