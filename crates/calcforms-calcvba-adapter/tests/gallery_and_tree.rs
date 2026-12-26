@@ -202,6 +202,56 @@ Public Function LongTree() As String
     F.Render 96, 96
     LongTree = Key(34) & Key(34) & Key(35) & Tree.ScrollTop & " " & Key(33) & Key(36) & Tree.ScrollTop
 End Function
+' Rows added at once behave as rows added one by one: Several says which way.
+Public Function ManyRows(ByVal Several As Boolean) As String
+    Dim I As Long, Lines As String
+    Set Tree = New TreeList
+    Tree.CheckBoxes = True
+    Tree.AddItem "2026"
+    Tree.AddItem "May", 1
+    If Several Then
+        Lines = "Apple"
+        For I = 1 To 99
+            Lines = Lines & vbLf & Mid$("BCD", I Mod 3 + 1, 1) & I & vbTab & "n" & I & vbTab & Mid$("dcp ", I Mod 4 + 1, 1)
+        Next I
+        Tree.AddList Lines
+    Else
+        Tree.AddItem "Apple"
+        For I = 1 To 99
+            Tree.AddItem Mid$("BCD", I Mod 3 + 1, 1) & I, 0, "n" & I
+            If I Mod 4 = 0 Then Tree.ItemEnabled(I + 2) = False
+            If I Mod 4 = 1 Then Tree.Checked(I + 2) = True
+            If I Mod 4 = 2 Then Tree.Checked(I + 2) = Null
+        Next I
+    End If
+    Show Tree
+    Tree.Width = 120
+    Tree.Height = 93
+    F.Render 96, 96
+    ManyRows = Tree.ItemCount & " " & Tree.BestHeight & " " & Letter("c") & Letter("d") & Press(30, 20) & Press(18, 20)
+    Tree.Expanded(0) = False
+    ManyRows = ManyRows & Tree.BestHeight & " " & Key(35) & Tree.ScrollTop & " " & Key(38) & Key(32) & Key(13) & Press(30, 20)
+    Tree.ListIndex = 50
+    ManyRows = ManyRows & Tree.ItemText(50) & Tree.ItemDetail(50) & Tree.ItemEnabled(50) & IsNull(Tree.Checked(48)) & Tree.Checked(51) & " "
+    Tree.AddItem "Under", 1
+    Tree.AddList "Next" & vbLf & "Last"
+    Tree.Expanded(101) = False
+    ManyRows = ManyRows & Tree.BestHeight & Tree.ItemText(100) & Tree.ItemText(104) & " " & Key(35) & Letter("a")
+End Function
+Public Function HundredThousandRows() As String
+    Dim Lines() As String, I As Long
+    ReDim Lines(0 To 99999)
+    For I = 0 To UBound(Lines)
+        Lines(I) = "Value " & I
+    Next I
+    Set Tree = New TreeList
+    Tree.AddList Join(Lines, vbLf)
+    Show Tree
+    Tree.Width = 120
+    Tree.Height = 93
+    F.Render 96, 96
+    HundredThousandRows = Key(35) & Tree.ItemText(99999)
+End Function
 
 Public Function Look(ByVal Flat As Boolean) As String
     Dim Second As New TreeList, I As Long
@@ -303,6 +353,22 @@ fn a_long_tree_goes_by_pages() {
         answer("LongTree"),
         "key34=4 | key34=9 | key35=4999 | 74910 key33=4994 | key36=0 | 0"
     );
+}
+
+#[test]
+fn rows_added_at_once_are_as_rows_added_one_by_one() {
+    let many = |several: bool| {
+        let (mut form, _) = form(Arc::new(calcforms_pal::scene::StubShaper));
+        call_text(
+            &mut form,
+            "ManyRows",
+            vec![calcvba_runtime::variant::Variant::from_bool(several)],
+        )
+    };
+    let one_by_one = many(false);
+    assert!(one_by_one.contains("check") && one_by_one.contains("click"));
+    assert_eq!(many(true), one_by_one);
+    assert_eq!(answer("HundredThousandRows"), "key35=99999 | Value 99999");
 }
 
 /// Pictures to look at: `CALCFORMS_PICTURES=<folder> cargo test --test gallery_and_tree`.

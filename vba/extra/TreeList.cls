@@ -54,9 +54,16 @@ Private mCore As OxControlCore
 Private mBars As OxScroller
 Private mRows() As TreeRow
 Private mCount As Long
-' The rows that no closed row hides, and where each row stands among them: -1 for a hidden one.
+' Lines of AddList: each is read into its row when that is first asked for, and is empty from then on.
+Private mLines() As String
+Private mFirstLine As Long
+Private mLineCount As Long
+' The rows from this one on all have Level 0, so nothing hides them and no list of them is kept.
+Private mPlain As Long
+' The rows before mPlain that no closed row hides, and where each row stands among them: -1 for a hidden one.
 Private mShown() As Long
 Private mPlaces() As Long
+Private mListedCount As Long
 Private mShownCount As Long
 Private mListed As Boolean
 Private mRowHeight As Single
@@ -91,6 +98,8 @@ End Property
 ' --- The rows ---
 Public Sub Clear()
     mCount = 0
+    mPlain = 0
+    mLineCount = 0
     ReDim mRows(0 To 31)
     mIndex = -1
     mPressed = -1
@@ -113,8 +122,43 @@ Public Function AddItem(ByVal Text As String, Optional ByVal Level As Long, Opti
     If mCount > 0 And Level = Deepest Then mRows(mCount - 1).HasRows = True
     AddItem = mCount
     mCount = mCount + 1
+    mPlain = mCount
     Changed
 End Function
+
+' Adds many rows of Level 0 at once, however many there are. Each line is one: its text, then if need be a tab and
+' the Detail, then a tab and letters: d for a row that is off, c for a checked one, p for Checked = Null.
+Public Sub AddList(ByVal Lines As String)
+    Dim I As Long
+    If Len(Lines) = 0 Then Exit Sub
+    For I = 0 To mLineCount - 1
+        ReadLine mFirstLine + I
+    Next I
+    mLines = Split(Lines, vbLf)
+    mFirstLine = mCount
+    mLineCount = UBound(mLines) + 1
+    mCount = mCount + mLineCount
+    If mCount > UBound(mRows) + 1 Then ReDim Preserve mRows(0 To mCount - 1)
+    Changed
+End Sub
+
+Private Sub ReadLine(ByVal Index As Long)
+    Dim Cells() As String
+    If Index < mFirstLine Or Index >= mFirstLine + mLineCount Then Exit Sub
+    If Len(mLines(Index - mFirstLine)) = 0 Then Exit Sub
+    Cells = Split(mLines(Index - mFirstLine) & vbTab & vbTab, vbTab)
+    mLines(Index - mFirstLine) = ""
+    With mRows(Index)
+        .Text = Cells(0)
+        .Detail = Cells(1)
+        .Off = InStr(Cells(2), "d") > 0
+        If InStr(Cells(2), "p") > 0 Then
+            .Checked = 2
+        ElseIf InStr(Cells(2), "c") > 0 Then
+            .Checked = 1
+        End If
+    End With
+End Sub
 
 Private Sub Changed()
     mListed = False
@@ -123,6 +167,7 @@ End Sub
 
 Private Sub CheckItem(ByVal Index As Long)
     If Index < 0 Or Index >= mCount Then Err.Raise 9
+    ReadLine Index
 End Sub
 
 Public Property Get ItemCount() As Long
@@ -189,6 +234,8 @@ Private Function LastBelow(ByVal Index As Long) As Long
 End Function
 
 Private Function ParentOf(ByVal Index As Long) As Long
+    ParentOf = -1
+    If mRows(Index).Level = 0 Then Exit Function
     ParentOf = Index - 1
     Do While ParentOf >= 0
         If mRows(ParentOf).Level < mRows(Index).Level Then Exit Do
@@ -256,24 +303,36 @@ Private Sub ListRows()
     Dim I As Long, HiddenBelow As Long
     If mListed Then Exit Sub
     mListed = True
-    ReDim mShown(0 To mCount)
-    ReDim mPlaces(0 To mCount)
-    mShownCount = 0
+    ReDim mShown(0 To mPlain)
+    ReDim mPlaces(0 To mPlain)
+    mListedCount = 0
     HiddenBelow = -1 ' the level of the closed row whose rows are passed over
-    For I = 0 To mCount - 1
+    For I = 0 To mPlain - 1
         If HiddenBelow >= 0 Then
             If mRows(I).Level <= HiddenBelow Then HiddenBelow = -1
         End If
         If HiddenBelow >= 0 Then
             mPlaces(I) = -1
         Else
-            mPlaces(I) = mShownCount
-            mShown(mShownCount) = I
-            mShownCount = mShownCount + 1
+            mPlaces(I) = mListedCount
+            mShown(mListedCount) = I
+            mListedCount = mListedCount + 1
             If mRows(I).Closed Then HiddenBelow = mRows(I).Level
         End If
     Next I
+    mShownCount = mListedCount + mCount - mPlain
 End Sub
+
+' The row at a place among those that are not hidden.
+Private Function RowOf(ByVal Place As Long) As Long
+    If Place < mListedCount Then RowOf = mShown(Place) Else RowOf = mPlain + Place - mListedCount
+End Function
+
+Private Function PlaceOf(ByVal Index As Long) As Long
+    PlaceOf = -1
+    If Index < 0 Then Exit Function
+    If Index < mPlain Then PlaceOf = mPlaces(Index) Else PlaceOf = mListedCount + Index - mPlain
+End Function
 
 ' --- Scrolling ---
 Private Sub PlaceBars()
@@ -283,7 +342,7 @@ Private Sub PlaceBars()
     mBars.ContentHeight = mShownCount * mRowHeight
     mBars.MoveBy 0, 0
     If Not mSeek Or mIndex < 0 Then Exit Sub
-    If mBars.AskView(0, mPlaces(mIndex) * mRowHeight, 1, mRowHeight) Then mBars.MoveBy 0, mBars.PossibleY
+    If mBars.AskView(0, PlaceOf(mIndex) * mRowHeight, 1, mRowHeight) Then mBars.MoveBy 0, mBars.PossibleY
 End Sub
 
 Public Property Get ScrollTop() As Single
@@ -312,8 +371,9 @@ Private Sub IOxDropDown_PrepareText(ByVal FormHeight As Single)
     Set Texts = New Collection
     Texts.Add ""
     For Place = mFirst To Last
-        Texts.Add mRows(mShown(Place)).Text
-        Texts.Add mRows(mShown(Place)).Detail
+        ReadLine RowOf(Place)
+        Texts.Add mRows(RowOf(Place)).Text
+        Texts.Add mRows(RowOf(Place)).Detail
     Next Place
     mPrepared = Last - mFirst + 1
     mCore.SetTextParts Texts
@@ -345,7 +405,7 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Surface.OpenNodeClipped mCore.NodeId, True, mCore.PaintParentId, mCore.ZOrder, X, Y, W, H, mCore.Visible, X, Y, W, H
     Surface.FillRect X, Y, W, H, Face(), 255
     For I = 0 To mPrepared - 1
-        PaintRow Surface, mShown(mFirst + I), I * 2 + 1, X + EDGE, Y + EDGE + (mFirst + I) * mRowHeight - mBars.Top, mBars.ViewWidth
+        PaintRow Surface, RowOf(mFirst + I), I * 2 + 1, X + EDGE, Y + EDGE + (mFirst + I) * mRowHeight - mBars.Top, mBars.ViewWidth
     Next I
     mBars.Paint Surface, X + EDGE, Y + EDGE
     Surface.StrokeRect X, Y, W, H, IIf(mFocused And mCore.FocusShown, OxThemeFocusAdornerColor(), OxThemeBorderColor()), 255, 0.75
@@ -417,7 +477,7 @@ Private Function RowAt(ByVal X As Single, ByVal Y As Single) As Long
     PlaceBars
     If X < 0 Or Y < 0 Or X >= mBars.ViewWidth Or Y >= mBars.ViewHeight Then Exit Function
     Place = Int((Y + mBars.Top) / mRowHeight)
-    If Place < mShownCount Then RowAt = mShown(Place)
+    If Place < mShownCount Then RowAt = RowOf(Place)
 End Function
 
 Private Function OnArrow(ByVal Index As Long, ByVal X As Single) As Boolean
@@ -479,6 +539,7 @@ Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As 
     Index = mPressed
     mPressed = -1
     If Index < 0 Then Exit Function
+    ReadLine Index
     If Not mRows(Index).Off Then RaiseEvent DblClick(Index)
 End Function
 
@@ -526,11 +587,6 @@ Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As I
     End Select
 End Function
 
-Private Function PlaceOf(ByVal Index As Long) As Long
-    PlaceOf = -1
-    If Index >= 0 Then PlaceOf = mPlaces(Index)
-End Function
-
 Private Function PageRows() As Long
     PageRows = Int(mBars.ViewHeight / mRowHeight) - 1
     If PageRows < 1 Then PageRows = 1
@@ -539,7 +595,7 @@ End Function
 Private Sub GoToPlace(ByVal Place As Long)
     If Place > mShownCount - 1 Then Place = mShownCount - 1
     If Place < 0 Then Place = 0
-    GoToRow mShown(Place)
+    GoToRow RowOf(Place)
 End Sub
 
 ' A letter goes to the next row in view whose text begins with it.
@@ -551,12 +607,18 @@ Private Sub IOxControl_OnCharacterInput(ByVal Text As String)
     For I = 1 To mShownCount
         Place = Place + 1
         If Place >= mShownCount Then Place = 0
-        If StrComp(Left$(mRows(mShown(Place)).Text, 1), Text, vbTextCompare) = 0 Then
-            GoToRow mShown(Place)
+        If StrComp(FirstLetter(RowOf(Place)), Text, vbTextCompare) = 0 Then
+            GoToRow RowOf(Place)
             Exit Sub
         End If
     Next I
 End Sub
+
+Private Function FirstLetter(ByVal Index As Long) As String
+    FirstLetter = Left$(mRows(Index).Text, 1)
+    If Len(FirstLetter) > 0 Or Index < mFirstLine Or Index >= mFirstLine + mLineCount Then Exit Function
+    FirstLetter = Left$(mLines(Index - mFirstLine), 1)
+End Function
 
 ' --- What rows do ---
 Private Sub GoToRow(ByVal Index As Long)
@@ -579,6 +641,7 @@ Private Sub Toggle(ByVal Index As Long)
 End Sub
 
 Private Sub ToggleCheck(ByVal Index As Long)
+    ReadLine Index
     If mRows(Index).Off Or mCore.Locked Then Exit Sub
     mRows(Index).Checked = IIf(mRows(Index).Checked = 1, 0, 1)
     mCore.MarkDirty
@@ -586,11 +649,12 @@ Private Sub ToggleCheck(ByVal Index As Long)
 End Sub
 
 Private Sub Choose(ByVal Index As Long)
+    ReadLine Index
     If Not mRows(Index).Off Then RaiseEvent Click(Index)
 End Sub
 
 Private Property Get IOxControl_AccessibilityValue() As String
-    If mIndex >= 0 Then IOxControl_AccessibilityValue = mRows(mIndex).Text
+    If mIndex >= 0 Then IOxControl_AccessibilityValue = ItemText(mIndex)
 End Property
 
 Private Function IOxControl_OnKeyUp(ByVal KeyCode As Integer, ByVal Shift As Integer) As Integer
