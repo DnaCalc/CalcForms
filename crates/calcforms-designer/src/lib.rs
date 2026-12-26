@@ -185,11 +185,9 @@ impl Designer {
             Ok(())
         }
         list(&self.file.root, "", &mut controls)?;
-        let (w, h) = window(&self.file);
-        let header = &self.file.header;
-        Ok(
-            json!({"Name":header.name,"Caption":header.get("Caption").unwrap_or("").trim_matches('"').replace("\"\"","\""),"Width":w,"Height":h,"BackColor":self.file.root.form.record.number(1).unwrap_or(0x8000000f),"Picture":picture_name(self.file.root.form.picture()?),"controls":controls}),
-        )
+        let mut form = form(&self.file)?;
+        form["controls"] = controls.into();
+        Ok(form)
     }
     pub fn command(&mut self, cmd: &Value) -> Result<()> {
         match cmd["op"].as_str() {
@@ -256,6 +254,25 @@ fn numeric(cmd: &Value, key: &str, default: f64) -> Result<f64> {
         Some(v) => v.as_f64().ok_or_else(|| format!("invalid {key}")),
         None => Ok(default),
     }
+}
+/// What a control or page has, by the names that macros use.
+pub fn control(node: &Node) -> Result<Value> {
+    describe(node)
+}
+/// And what the form itself has.
+pub fn form(file: &FormFile) -> Result<Value> {
+    let mut form = describe_form(file)?;
+    let (w, h) = window(file);
+    form["Name"] = file.header.name.as_str().into();
+    form["Width"] = w.into();
+    form["Height"] = h.into();
+    form["Picture"] = picture_name(file.root.form.picture()?);
+    Ok(form)
+}
+/// One command, or a list of them, on a form that nobody edits by hand. A command that fails can
+/// leave the form half changed: give it a copy.
+pub fn apply(file: &mut FormFile, command: &Value) -> Result<()> {
+    edit(file, command)
 }
 fn edit(file: &mut FormFile, cmd: &Value) -> Result<()> {
     if let Some(commands) = cmd.as_array() {
@@ -378,6 +395,36 @@ fn edit(file: &mut FormFile, cmd: &Value) -> Result<()> {
         }
         return Ok(());
     }
+    if op == "set_page" {
+        let (folder, i) = find(&mut file.root, name).ok_or("control not found")?;
+        let node = &mut folder.children[i];
+        let index = cmd["index"].as_u64().ok_or("missing index")? as usize;
+        let mut tab = node
+            .tabs()?
+            .into_iter()
+            .nth(index)
+            .ok_or("invalid page index")?;
+        let value = &cmd["value"];
+        let text = || value.as_str().map(String::from).ok_or("expected text");
+        let flag = || value.as_bool().ok_or("expected true or false");
+        match required(cmd, "property")? {
+            "Name" => {
+                tab.name = text()?;
+                if !valid_name(&tab.name) {
+                    return Err("invalid tab name".into());
+                }
+            }
+            "Caption" => tab.caption = text()?,
+            "ControlTipText" => tab.tip = text()?,
+            "Tag" => tab.tag = text()?,
+            "Accelerator" => tab.accelerator = text()?.chars().take(1).collect(),
+            "Visible" => tab.visible = flag()?,
+            "Enabled" => tab.enabled = flag()?,
+            property => return Err(format!("{property} is not a property of a tab")),
+        }
+        node.set_tab(index, tab)?;
+        return advance(&mut file.root);
+    }
     if matches!(op, "add_page" | "delete_page" | "move_page" | "rename_page") {
         let id = next_id(file)?;
         let (folder, i) = find(&mut file.root, name).ok_or("control not found")?;
@@ -446,25 +493,16 @@ fn edit(file: &mut FormFile, cmd: &Value) -> Result<()> {
         return match op {
             "resize" => resize(file, numeric(cmd, "width", w)?, numeric(cmd, "height", h)?),
             "set" => match required(cmd, "property")? {
-                "Picture" => file.root.form.set_picture(&picture_data(&cmd["value"])?),
-                "Caption" | "Tag" => file.header.set(
-                    required(cmd, "property")?,
-                    &format!("\"{}\"", required(cmd, "value")?.replace('"', "\"\"")),
-                ),
-                "BackColor" => {
-                    file.root.form.record.set_number(1, color(&cmd["value"])?);
-                    Ok(())
-                }
                 "Width" => resize(file, numeric(cmd, "value", w)?, h),
                 "Height" => resize(file, w, numeric(cmd, "value", h)?),
-                _ => Err("unsupported form property".into()),
+                key => set_form(file, key, &cmd["value"]),
             },
             _ => Err("invalid form command".into()),
         };
     }
     let (folder, i) =
         find(&mut file.root, name).ok_or_else(|| format!("control {name:?} not found"))?;
-    if folder.children[i].class() == 7 {
+    if folder.children[i].class() == 7 && op != "set" {
         return Err("use a page command".into());
     }
     match op {

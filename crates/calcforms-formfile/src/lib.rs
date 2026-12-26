@@ -795,9 +795,24 @@ pub struct Record {
 }
 
 impl Record {
+    /// Leave the property at its default.
+    pub fn clear(&mut self, bit: u8) {
+        self.mask &= !(1 << bit);
+        self.numbers.remove(&bit);
+        self.pairs.remove(&bit);
+        self.texts.remove(&bit);
+        self.extra.remove(&bit);
+    }
+    /// Name a property that has no data of its own.
+    pub fn set_flag(&mut self, bit: u8) {
+        self.mask |= 1 << bit;
+    }
     pub fn set_number(&mut self, bit: u8, value: u32) {
         self.mask |= 1 << bit;
         self.numbers.insert(bit, value);
+    }
+    pub fn pair(&self, bit: u8) -> Option<(i32, i32)> {
+        self.pairs.get(&bit).copied()
     }
     pub fn set_pair(&mut self, bit: u8, pair: (i32, i32)) {
         self.mask |= 1 << bit;
@@ -992,25 +1007,28 @@ fn scrolling(form: &Record) -> Vec<(&'static str, String)> {
 /// `fmPicturePosition` for the saved number, which holds two places in a grid of three by three:
 /// the caption's in the high half and the picture's in the low half (MS-OFORMS 2.4.6).
 fn picture_position(saved: u32) -> Option<u8> {
-    [
-        0x0002_0000,
-        0x0005_0003,
-        0x0008_0006,
-        0x0000_0002,
-        0x0003_0005,
-        0x0006_0008,
-        0x0006_0000,
-        0x0007_0001,
-        0x0008_0002,
-        0x0000_0006,
-        0x0001_0007,
-        0x0002_0008,
-        0x0004_0004,
-    ]
-    .iter()
-    .position(|place| *place == saved)
-    .map(|at| at as u8)
+    PICTURE_PLACES
+        .iter()
+        .position(|place| *place == saved)
+        .map(|at| at as u8)
 }
+
+/// How the file has each `fmPicturePosition`.
+pub const PICTURE_PLACES: [u32; 13] = [
+    0x0002_0000,
+    0x0005_0003,
+    0x0008_0006,
+    0x0000_0002,
+    0x0003_0005,
+    0x0006_0008,
+    0x0006_0000,
+    0x0007_0001,
+    0x0008_0002,
+    0x0000_0006,
+    0x0001_0007,
+    0x0002_0008,
+    0x0004_0004,
+];
 
 pub struct Site {
     pub record: Record,
@@ -1562,20 +1580,7 @@ pub fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
         control.set_font(text_props(&mut bytes)?);
     }
     if matches!(control.kind, K::ListBox | K::ComboBox) {
-        // A `MorphDataColumnInfo` for each column up to the last one with a width of its own.
-        let mut widths = Vec::new();
-        for _ in 0..record.number(15).unwrap_or(0) {
-            bytes.take(2)?;
-            let size = bytes.packed(2)? as usize;
-            let mut column = Bytes::new(bytes.take(size)?);
-            let has_width = column.packed(4)? & 1 != 0;
-            let width = has_width.then(|| column.packed(4)).transpose()?;
-            widths.push(
-                width
-                    .map(|width| points(width as i32))
-                    .filter(|width| *width >= 0.0),
-            );
-        }
+        let widths = column_widths(&mut bytes, &record)?;
         control.set_column_widths(&widths);
     }
     if control.kind == K::TabStrip {
@@ -1698,13 +1703,7 @@ pub fn rewritten(
     let start = bytes.at;
     let mut own_font = None;
     if let Some(font) = font {
-        let pictures = match kind {
-            K::Label => 1 << 10 | 1 << 12,
-            K::CommandButton => 1 << 7 | 1 << 10,
-            K::TabStrip => 1 << 24,
-            _ => 1 << 27 | 1 << 28,
-        };
-        for _ in 0..(record.mask & pictures).count_ones() {
+        for _ in 0..(record.mask & pictures(kind)).count_ones() {
             bytes.picture()?;
         }
         let pictures = bytes.at;
@@ -1724,6 +1723,42 @@ pub fn rewritten(
     }
     own.extend(&data[bytes.at..]);
     Ok(Some(own))
+}
+
+/// The bits of the pictures that stand between a control's record and its text record.
+fn pictures(kind: ControlKind) -> u64 {
+    use ControlKind as K;
+    match kind {
+        K::Label => 1 << 10 | 1 << 12,
+        K::CommandButton => 1 << 7 | 1 << 10,
+        K::TabStrip => 1 << 24,
+        _ => 1 << 27 | 1 << 28,
+    }
+}
+
+/// A `MorphDataColumnInfo` for each column up to the last one with a width of its own.
+fn column_widths(bytes: &mut Bytes<'_>, record: &Record) -> Result<Vec<Option<f64>>> {
+    let mut widths = Vec::new();
+    for _ in 0..record.number(15).unwrap_or(0) {
+        bytes.take(2)?;
+        let size = bytes.packed(2)? as usize;
+        let mut column = Bytes::new(bytes.take(size)?);
+        let has_width = column.packed(4)? & 1 != 0;
+        let width = has_width.then(|| column.packed(4)).transpose()?;
+        widths.push(
+            width
+                .map(|width| points(width as i32))
+                .filter(|width| *width >= 0.0),
+        );
+    }
+    Ok(widths)
+}
+
+/// A font as size, effects (bold, italic, underlined, struck through), weight and name.
+pub fn described(size: f64, effects: [bool; 4], name: &str) -> String {
+    let weight = if effects[0] { 700 } else { 400 };
+    let effects = (0..4).map(|at| i32::from(effects[at]) << at).sum::<i32>();
+    format!("{size} {effects} {weight} {name}")
 }
 
 /// Left, top, width and height in points, as a running control says where it is.
@@ -1903,3 +1938,4 @@ pub use header::Header;
 mod pair;
 pub use pair::*;
 mod tabs;
+pub use tabs::Tab;

@@ -304,3 +304,112 @@ fn unrecognized_site_survives_edits_to_other_controls() {
             .any(|n| n == "Label1")
     );
 }
+
+/// Another value than the one a property has, or `None` where it takes nothing of its kind.
+fn other(name: &str, value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Bool(value) => json!(!value),
+        serde_json::Value::String(_) => match name {
+            "Font" => json!("12 3 700 Arial"),
+            "ColumnWidths" => json!("30 pt;;45.5 pt"),
+            "Accelerator" | "PasswordChar" => json!("k"),
+            _ => json!("Hëllo \"you\""),
+        },
+        _ if matches!(name, "ColumnCount" | "ListRows") => json!(3),
+        value if value == &json!(1) => json!(0),
+        _ if name == "TextColumn" => json!(2),
+        _ if name == "DrawBuffer" => json!(64000),
+        _ if name == "Zoom" => json!(150),
+        _ if name.starts_with("Scroll") && name != "ScrollBars" => json!(90),
+        _ if name.starts_with("TabFixed") || name == "ListWidth" => json!(90),
+        // `fmStyleDropDownList` is the only other style of a ComboBox.
+        _ if name == "Style" => json!(2),
+        _ if name == "TextAlign" => json!(3),
+        _ => json!(1),
+    }
+}
+
+#[test]
+fn each_property_keeps_what_it_is_given() {
+    let mut d = Designer::new(blank("Example", 240., 180.).unwrap());
+    for kind in TOOLS {
+        d.command(&json!({"op":"add","kind":kind,"name":kind,"left":6,"top":12}))
+            .unwrap();
+    }
+    let shown = d.show().unwrap();
+    let mut items = shown["controls"].as_array().unwrap().clone();
+    items.push(shown.clone());
+    let mut tried = 0;
+    for item in items {
+        let owner = item["Name"].as_str().unwrap();
+        for (name, value) in item.as_object().unwrap() {
+            if matches!(
+                name.as_str(),
+                "Name" | "kind" | "parent" | "tabs" | "Picture" | "controls" | "Left" | "Top"
+            ) || matches!(name.as_str(), "Width" | "Height")
+            {
+                continue;
+            }
+            let wanted = if name == "TextAlign" && value == &json!(1) {
+                json!(3)
+            } else {
+                other(name, value)
+            };
+            d.command(&json!({"op":"set","name":owner,"property":name,"value":wanted}))
+                .unwrap_or_else(|error| panic!("{owner}.{name}: {error}"));
+            tried += 1;
+            let (frm, frx) = d.file.encode().unwrap();
+            let now = FormFile::open(&frm, &frx, false).unwrap();
+            let now = Designer::new(now).show().unwrap();
+            let own = if owner == "Example" {
+                &now
+            } else {
+                let controls = now["controls"].as_array().unwrap();
+                controls.iter().find(|item| item["Name"] == owner).unwrap()
+            };
+            // Twips become hundredths of a millimetre and points again.
+            let wanted = match name.as_str() {
+                "ColumnWidths" => json!("29.99 pt;;45.5 pt"),
+                _ => wanted,
+            };
+            let near = match (&own[name], &wanted) {
+                (serde_json::Value::Number(is), serde_json::Value::Number(wanted)) => {
+                    (is.as_f64().unwrap() - wanted.as_f64().unwrap()).abs() < 0.02
+                }
+                (is, wanted) => is == wanted,
+            };
+            assert!(near, "{owner}.{name}: {} for {wanted}", own[name]);
+        }
+    }
+    assert!(tried > 250, "{tried} properties");
+}
+
+#[test]
+fn a_tab_keeps_what_it_is_given() {
+    for kind in ["TabStrip", "MultiPage"] {
+        let mut d = Designer::new(blank("Example", 240., 180.).unwrap());
+        d.command(&json!({"op":"add","kind":kind,"name":"Many","left":6,"top":12}))
+            .unwrap();
+        for (property, value) in [
+            ("Caption", json!("Zweite")),
+            ("ControlTipText", json!("Tip")),
+            ("Accelerator", json!("Z")),
+            ("Enabled", json!(false)),
+            ("Visible", json!(false)),
+        ] {
+            d.command(
+                &json!({"op":"set_page","name":"Many","index":1,"property":property,"value":value}),
+            )
+            .unwrap();
+        }
+        let tabs = reload(&d).file.root.children[0].tabs().unwrap();
+        assert_eq!(tabs[1].caption, "Zweite");
+        assert_eq!(
+            (tabs[1].tip.as_str(), tabs[1].accelerator.as_str()),
+            ("Tip", "Z")
+        );
+        assert_eq!((tabs[1].visible, tabs[1].enabled), (false, false));
+        assert_eq!((tabs[0].visible, tabs[0].enabled), (true, true));
+        assert_eq!(tabs[0].tip, "");
+    }
+}

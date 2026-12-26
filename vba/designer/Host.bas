@@ -129,7 +129,8 @@ Public Sub SetField(ByVal Key As String, ByVal V As Variant)
         Case "PictureAlignment"
             Item.PictureAlignment = V
         Case "GroupName"
-            Item.GroupName = V
+            ' A check box and a toggle button keep it for Excel only.
+            If TypeOf Item Is CalcForms.OptionButton Then Item.GroupName = V
     End Select
 End Sub
 

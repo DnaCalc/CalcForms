@@ -77,7 +77,90 @@ fn tabs(
     node.object = data;
     Ok(())
 }
+/// A tab, or what the strip of a MultiPage has of a page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tab {
+    pub name: String,
+    pub caption: String,
+    pub tip: String,
+    pub tag: String,
+    pub accelerator: String,
+    pub visible: bool,
+    pub enabled: bool,
+}
+/// The tabs of a strip's record, and where their flags are.
+fn read_tabs(node: &Node) -> Result<(Record, usize, usize, Vec<Tab>)> {
+    let mut b = Bytes::new(&node.object);
+    let r = b.record(0x200, false, TAB_STRIP)?;
+    let end = b.at;
+    if r.has(24) {
+        b.picture()?;
+    }
+    text_props(&mut b)?;
+    let offset = b.at;
+    let text = |bit, at: usize| r.texts(bit).get(at).cloned().unwrap_or_default();
+    let tabs = (0..r.number(22).unwrap_or(0) as usize)
+        .map(|at| {
+            let flags = b.packed(4)?;
+            Ok(Tab {
+                name: text(17, at),
+                caption: text(5, at),
+                tip: text(15, at),
+                tag: text(21, at),
+                accelerator: text(23, at),
+                visible: flags & 1 != 0,
+                enabled: flags & 2 != 0,
+            })
+        })
+        .collect::<Result<_>>()?;
+    Ok((r, end, offset, tabs))
+}
 impl Node {
+    fn strip(&self) -> Result<&Node> {
+        let node = match &self.nested {
+            Some(sub) => sub.children.iter().find(|n| n.class() == 18),
+            None => Some(self),
+        };
+        node.filter(|n| n.class() == 18)
+            .ok_or("expected a TabStrip or MultiPage".into())
+    }
+    /// The tabs in full. A MultiPage's pages have a name and tag of their own.
+    pub fn tabs(&self) -> Result<Vec<Tab>> {
+        Ok(read_tabs(self.strip()?)?.3)
+    }
+    pub fn set_tab(&mut self, index: usize, tab: Tab) -> Result<()> {
+        self.strip()?;
+        let node = match &mut self.nested {
+            Some(sub) => sub.children.iter_mut().find(|n| n.class() == 18),
+            None => Some(self),
+        }
+        .ok_or("missing tab strip")?;
+        let (mut r, end, offset, mut tabs) = read_tabs(node)?;
+        *tabs.get_mut(index).ok_or("invalid tab index")? = tab;
+        type Part = fn(&Tab) -> &String;
+        let parts: [(u8, Part); 5] = [
+            (5, |tab| &tab.caption),
+            (15, |tab| &tab.tip),
+            (17, |tab| &tab.name),
+            (21, |tab| &tab.tag),
+            (23, |tab| &tab.accelerator),
+        ];
+        for (bit, part) in parts {
+            let texts: Vec<_> = tabs.iter().map(|tab| part(tab).clone()).collect();
+            let same = r.texts(bit) == texts;
+            if !same && (r.has(bit) || texts.iter().any(|text| !text.is_empty())) {
+                r.set_list(bit, texts)?;
+            }
+        }
+        let mut data = r.write(0x200, false, TAB_STRIP)?;
+        data.extend(&node.object[end..offset]);
+        for tab in &tabs {
+            let flags = u32::from(tab.visible) | u32::from(tab.enabled) << 1;
+            data.extend(flags.to_le_bytes());
+        }
+        node.object = data;
+        Ok(())
+    }
     pub fn tab_items(&self) -> Result<Vec<(String, String)>> {
         let node = if let Some(sub) = &self.nested {
             sub.children

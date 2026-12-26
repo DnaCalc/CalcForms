@@ -389,3 +389,147 @@ impl Node {
         Ok(())
     }
 }
+
+/// Where the parts behind a control's own record start: its text record and what follows that.
+fn text_part(r: &Record, kind: ControlKind, b: &mut Bytes<'_>) -> Result<()> {
+    for _ in 0..(r.mask & pictures(kind)).count_ones() {
+        b.picture()?;
+    }
+    Ok(())
+}
+impl Node {
+    /// `fmTextAlign`: 1 left, 2 centre, 3 right. The file has 2 and 3 the other way round.
+    pub fn text_align(&self) -> Result<u32> {
+        let kind = self.kind().ok_or("unknown control")?;
+        let (wide, layout) = layout(kind)?;
+        let mut b = Bytes::new(&self.object);
+        let r = b.record(0x0200, wide, layout)?;
+        text_part(&r, kind, &mut b)?;
+        let text = b.record(0x0200, false, TEXT_PROPS)?;
+        Ok(match text.number(6) {
+            Some(2) => 3,
+            Some(3) => 2,
+            _ => 1,
+        })
+    }
+    pub fn set_text_align(&mut self, align: u32) -> Result<()> {
+        let saved = match align {
+            1 => 1,
+            2 => 3,
+            3 => 2,
+            _ => return Err("expected an integer from 1 to 3".into()),
+        };
+        let kind = self.kind().ok_or("unknown control")?;
+        let (wide, layout) = layout(kind)?;
+        let mut b = Bytes::new(&self.object);
+        let r = b.record(0x0200, wide, layout)?;
+        text_part(&r, kind, &mut b)?;
+        let start = b.at;
+        let mut text = b.record(0x0200, false, TEXT_PROPS)?;
+        text.set_number(6, saved);
+        let text = text.write(0x0200, false, TEXT_PROPS)?;
+        self.object = [&self.object[..start], &text, &self.object[b.at..]].concat();
+        Ok(())
+    }
+    /// The width of each column in points, `None` for one that the list sizes itself.
+    pub fn column_widths(&self) -> Result<Vec<Option<f64>>> {
+        let kind = self.kind().ok_or("unknown control")?;
+        let (wide, layout) = layout(kind)?;
+        let mut b = Bytes::new(&self.object);
+        let r = b.record(0x0200, wide, layout)?;
+        text_part(&r, kind, &mut b)?;
+        b.record(0x0200, false, TEXT_PROPS)?;
+        column_widths(&mut b, &r)
+    }
+    pub fn set_column_widths(&mut self, widths: &[Option<f64>]) -> Result<()> {
+        let kind = self.kind().ok_or("unknown control")?;
+        let (wide, layout) = layout(kind)?;
+        let mut b = Bytes::new(&self.object);
+        let mut r = b.record(0x0200, wide, layout)?;
+        let start = b.at;
+        text_part(&r, kind, &mut b)?;
+        b.record(0x0200, false, TEXT_PROPS)?;
+        let end = b.at;
+        // What follows the columns, should there be anything.
+        column_widths(&mut b, &r)?;
+        // Only the columns up to the last one with a width of its own are there.
+        let count = widths
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |at| at + 1);
+        let mut columns = vec![];
+        for width in &widths[..count] {
+            columns.extend(0x0200u16.to_le_bytes());
+            columns.extend(if width.is_some() { 8u16 } else { 4 }.to_le_bytes());
+            columns.extend(u32::from(width.is_some()).to_le_bytes());
+            if let Some(width) = width {
+                columns.extend(himetric(*width).to_le_bytes());
+            }
+        }
+        if count == 0 {
+            r.clear(15)
+        } else {
+            r.set_number(15, count as u32)
+        }
+        let mut object = r.write(0x0200, wide, layout)?;
+        object.extend(&self.object[start..end]);
+        object.extend(columns);
+        object.extend(&self.object[b.at..]);
+        self.object = object;
+        Ok(())
+    }
+}
+impl FormData {
+    fn font_start(&self) -> Result<usize> {
+        let mut b = Bytes::new(&self.before);
+        if self.record.has(15) {
+            b.picture()?;
+        }
+        Ok(b.at)
+    }
+    /// The font that the form gives its new controls, as size, effects, weight and name. `None`
+    /// where the file leaves it at the default.
+    pub fn font(&self) -> Result<Option<String>> {
+        if !self.record.has(20) {
+            return Ok(None);
+        }
+        let mut b = Bytes::new(&self.before);
+        b.take(self.font_start()?)?;
+        let font = if b.take(16)? == TEXT_PROPS_GUID {
+            text_props(&mut b)?
+        } else {
+            std_font(&mut b)?
+        };
+        Ok(Some(described(
+            font.size,
+            [font.bold, font.italic, font.underline, font.strikethrough],
+            &font.name,
+        )))
+    }
+    pub fn set_font(&mut self, font: &str) -> Result<()> {
+        let start = self.font_start()?;
+        let end = if self.record.has(20) {
+            let mut b = Bytes::new(&self.before);
+            b.take(start)?;
+            if b.take(16)? == TEXT_PROPS_GUID {
+                text_props(&mut b)?;
+            } else {
+                std_font(&mut b)?;
+            }
+            b.at
+        } else {
+            start
+        };
+        let mut text = Record::default();
+        set_font(&mut text, font)?;
+        self.record.set_number(20, 0xffff);
+        self.before = [
+            &self.before[..start],
+            &TEXT_PROPS_GUID,
+            &text.write(0x0200, false, TEXT_PROPS)?,
+            &self.before[end..],
+        ]
+        .concat();
+        Ok(())
+    }
+}

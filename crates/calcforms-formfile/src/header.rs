@@ -140,8 +140,12 @@ impl Header {
             Some((name, self.lines.len() + i + 1))
         })
     }
+    /// The file as text, whatever letters it has.
+    pub fn text(&self) -> String {
+        self.lines.concat() + &self.code
+    }
     pub fn encode(&self) -> Result<Vec<u8>> {
-        let text = self.lines.concat() + &self.code;
+        let text = self.text();
         if self.utf8 {
             return Ok(text.into_bytes());
         }

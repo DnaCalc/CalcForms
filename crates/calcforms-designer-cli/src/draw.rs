@@ -172,6 +172,7 @@ mod tests {
             .starts_with("12 "));
 
         input(&mut e, "key", 0., 0., 0, "F4")?;
+        input(&mut e, "key", 0., 0., 0, "b")?;
         input(&mut e, "key", 0., 0., 0, "Enter")?;
         input(&mut e, "key", 0., 0., 0, "ArrowRight")?;
         input(&mut e, "key", 0., 0., 0, "ArrowRight")?;
