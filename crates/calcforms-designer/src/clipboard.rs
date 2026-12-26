@@ -55,8 +55,8 @@ fn assign(n: &mut Node, used: &mut BTreeSet<String>, id: &mut u32) -> Result<()>
                 .len()
                 .checked_sub(4 * (ids.len() + 1))
                 .ok_or("invalid page list")?;
-            for b in x[offset..].chunks_exact_mut(4) {
-                let old = u32::from_le_bytes(b.try_into().unwrap());
+            for b in x[offset..].as_chunks_mut::<4>().0 {
+                let old = u32::from_le_bytes(*b);
                 let new = changes.get(&old).ok_or("unrecognized MultiPage record")?;
                 b.copy_from_slice(&new.to_le_bytes());
             }

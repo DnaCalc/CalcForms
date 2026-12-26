@@ -639,7 +639,9 @@ fn vba_self_render_rasterizes_captions_through_the_real_shaper() {
     fonts.add(font_id, font);
     let rgba = render_scene_to_rgba(&scene, 200, 120, &fonts);
     let dark = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[0] < 0x40 && p[1] < 0x40 && p[2] < 0x40 && p[3] == 0xFF)
         .count();
     assert!(
@@ -1108,7 +1110,9 @@ fn autosize_evidence_pngs() {
     // near-black check would miss this label, whose theme paints white text on a blue box.
     let content_pixels = |scene: &Scene| -> usize {
         render_scene_to_rgba(scene, 600, 360, &fonts)
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| !(p[0] > 0xE0 && p[1] > 0xE0 && p[2] > 0xE0))
             .count()
     };

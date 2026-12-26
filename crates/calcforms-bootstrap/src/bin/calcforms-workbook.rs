@@ -13,8 +13,8 @@ fn run() -> Result<(), String> {
     let mut entry = None;
     let mut scale = 1.0_f64;
     let mut scene_path = None;
-    let mut options = args[2..].chunks_exact(2);
-    for option in &mut options {
+    let (options, rest) = args[2..].as_chunks::<2>();
+    for option in options {
         match option[0].as_str() {
             "--entry" => entry = Some(option[1].clone()),
             "--observe-member" => observation_member = Some(option[1].clone()),
@@ -28,7 +28,7 @@ fn run() -> Result<(), String> {
             _ => return Err(usage.into()),
         }
     }
-    if !options.remainder().is_empty() {
+    if !rest.is_empty() {
         return Err(usage.into());
     }
     let form = WorkbookForm::open(&args[0], &args[1])?;

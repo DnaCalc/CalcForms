@@ -695,7 +695,9 @@ impl<'a> Bytes<'a> {
         } else if !length.is_multiple_of(2) {
             return Err("odd UTF-16 string length".into());
         } else {
-            data.chunks_exact(2)
+            data.as_chunks::<2>()
+                .0
+                .iter()
                 .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
                 .collect()
         };

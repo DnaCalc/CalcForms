@@ -322,7 +322,7 @@ where
                     let span = row * width_px + x as usize..row * width_px + (x + w) as usize;
                     for (dst, src) in buffer[span.clone()]
                         .iter_mut()
-                        .zip(pixels[span.start * 4..span.end * 4].chunks_exact(4))
+                        .zip(pixels[span.start * 4..span.end * 4].as_chunks::<4>().0)
                     {
                         *dst = pack_0rgb(src);
                     }
@@ -336,7 +336,7 @@ where
             }
             buffer.present_with_damage(&rects)
         } else {
-            for (dst, src) in buffer.iter_mut().zip(pixmap.data().chunks_exact(4)) {
+            for (dst, src) in buffer.iter_mut().zip(pixmap.data().as_chunks::<4>().0) {
                 *dst = pack_0rgb(src);
             }
             buffer.present()

@@ -1475,7 +1475,9 @@ mod tests {
     fn dark_pixels(pixmap: &ts::Pixmap) -> usize {
         pixmap
             .data()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[0] < 0x40 && p[1] < 0x40 && p[2] < 0x40 && p[3] == 0xFF)
             .count()
     }
@@ -1568,8 +1570,15 @@ mod tests {
         // Each colored primitive actually painted its color (so the hash is not merely
         // pinning an all-background frame): RoundRect blue, Ellipse green, Polygon
         // magenta, Line red.
-        let count =
-            |pred: fn(&[u8]) -> bool| pixmap.data().chunks_exact(4).filter(|p| pred(p)).count();
+        let count = |pred: fn(&[u8]) -> bool| {
+            pixmap
+                .data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| pred(*p))
+                .count()
+        };
         assert!(
             count(|p| p[2] > 0xA0 && p[0] < 0x60) > 0,
             "round-rect blue fill present"
@@ -1674,7 +1683,9 @@ mod tests {
 
         let red = pixmap
             .data()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[0] == 0xFF && p[1] == 0 && p[2] == 0)
             .count();
         assert_eq!(
