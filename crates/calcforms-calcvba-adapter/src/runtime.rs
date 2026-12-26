@@ -206,21 +206,24 @@ impl OxRuntime {
         let form = session
             .create_class_instance(form_class)
             .map_err(|err| format!("create {form_class}: {err}"))?;
-        session
+        // Owned from here on, so a form that fails to build is released as any other.
+        let mut runtime = Self {
+            session,
+            form: Some(form.clone()),
+            host_services,
+            member_prefix: "",
+            default_host: None,
+        };
+        runtime
+            .session
             .invoke_member_values(
-                form.clone(),
+                form,
                 build_member,
                 Some(ProjectMemberKind::Method),
                 build_args,
             )
             .map_err(|err| format!("invoke {build_member}: {}", err.message()))?;
-        Ok(Self {
-            session,
-            form: Some(form),
-            host_services,
-            member_prefix: "",
-            default_host: None,
-        })
+        Ok(runtime)
     }
 
     /// Resolve the same compiler-owned singleton used by original workbook modules.
@@ -563,27 +566,31 @@ impl OxRuntime {
     /// Invoke `PerformQueryClose(close_mode)` and return the handler's Cancel readback (nonzero =
     /// the close was vetoed).
     pub fn perform_query_close(&mut self, close_mode: i16) -> Result<i16, String> {
-        Ok(self
-            .invoke(
-                "PerformQueryClose",
-                ProjectMemberKind::Method,
-                vec![Variant::from_i16(close_mode)],
-            )?
+        let cancel = self.invoke(
+            "PerformQueryClose",
+            ProjectMemberKind::Method,
+            vec![Variant::from_i16(close_mode)],
+        )?;
+        // Any whole number other than 0 is a veto, whichever type the class returns it in.
+        cancel
             .as_i16()
-            .unwrap_or(0))
+            .or_else(|| cancel.as_i32().map(|cancel| i16::from(cancel != 0)))
+            .or_else(|| cancel.as_bool().map(i16::from))
+            .or_else(|| (cancel.vtype() == calcvba_runtime::VarType::Empty).then_some(0))
+            .ok_or_else(|| "PerformQueryClose returned no number".to_string())
     }
 
     /// Ask the VBA lifetime owner to unload. A veto leaves the same instance loaded.
     pub fn close_form(&mut self, close_mode: i16) -> Result<bool, String> {
         if self.default_host.is_some() {
-            return Ok(self
+            return self
                 .invoke(
                     "Unload",
                     ProjectMemberKind::Method,
                     vec![Variant::from_i16(close_mode)],
                 )?
                 .as_bool()
-                .unwrap_or(false));
+                .ok_or_else(|| "Unload returned no Boolean".to_string());
         }
         if self.perform_query_close(close_mode)? != 0 {
             return Ok(false);
@@ -701,6 +708,11 @@ fn timed_value_phase<T>(
 
 impl Drop for OxRuntime {
     fn drop(&mut self) {
+        // A panic that unwinds through here must not start the forms' own code: a second one
+        // would end the process.
+        if std::thread::panicking() {
+            return;
+        }
         // Release host-owned objects while their owning VM can still run
         // eligible Class_Terminate callbacks. The session itself drops last.
         if let Some(form) = self.form.take() {

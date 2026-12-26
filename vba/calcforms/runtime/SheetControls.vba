@@ -99,7 +99,7 @@ Private Function CalcFormsHostFont(ByVal Control As Object) As String
     Dim Font As MSForms.Font
     On Error GoTo Without
     Set Font = Control.Font
-    CalcFormsHostFont = vbTab & "Font=" & Trim$(Str$(Font.Size)) & Str$(-(Font.Bold + 2 * Font.Italic + 4 * Font.Underline + 8 * Font.Strikethrough)) & Str$(Font.Weight) & " " & Font.Name
+    CalcFormsHostFont = vbTab & "Font=" & Trim$(Str$(Font.Size)) & Str$(-(Font.Bold + 2 * Font.Italic + 4 * Font.Underline + 8 * Font.Strikethrough)) & Str$(Font.Weight) & " " & CalcFormsHostEscaped(Font.Name)
 Without:
 End Function
 ' A property as the file has it: 0 or 1 for a Boolean, 2 for a check that is neither. Nothing for one that
@@ -119,9 +119,12 @@ Private Function CalcFormsHostMember(ByVal Control As Object, ByVal Member As St
     Else
         Text = CStr(Value)
     End If
-    Text = Replace(Replace(Replace(Text, "\", "\\"), vbTab, "\t"), vbFormFeed, "\f")
-    CalcFormsHostMember = vbTab & Member & "=" & Replace(Replace(Text, vbCr, "\r"), vbLf, "\n")
+    CalcFormsHostMember = vbTab & Member & "=" & CalcFormsHostEscaped(Text)
 Without:
+End Function
+Private Function CalcFormsHostEscaped(ByVal Text As String) As String
+    Text = Replace(Replace(Replace(Text, "\", "\\"), vbTab, "\t"), vbFormFeed, "\f")
+    CalcFormsHostEscaped = Replace(Replace(Text, vbCr, "\r"), vbLf, "\n")
 End Function
 Public Function CalcFormsHostControl(ByVal Name As String) As Object
     CalcFormsHostBuildControls

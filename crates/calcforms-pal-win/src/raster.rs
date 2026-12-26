@@ -648,21 +648,13 @@ impl<'a> SkiaSink<'a> {
         let surf_h = self.pixmap.height() as i32;
         let data = self.pixmap.data_mut();
 
+        // A run that DirectWrite cannot draw, such as one far larger than the surface, goes to
+        // the outline rasterizer.
         #[cfg(windows)]
-        let native = if text_run.key.device_scale_micros.is_some() {
-            Some(
-                crate::text::gdi_glyph_mask(
-                    font,
-                    text_run,
-                    fitted_size * sy,
-                    sx,
-                    (pen_start, baseline),
-                )
-                .expect("rasterize retained Windows glyph run"),
-            )
-        } else {
-            None
-        };
+        let native = text_run.key.device_scale_micros.and_then(|_| {
+            crate::text::gdi_glyph_mask(font, text_run, fitted_size * sy, sx, (pen_start, baseline))
+                .ok()
+        });
         #[cfg(windows)]
         if let Some(mask) = &native {
             for (index, coverage) in mask.pixels.iter().enumerate() {
@@ -697,11 +689,15 @@ impl<'a> SkiaSink<'a> {
             let glyph = GlyphId(g.glyph_id).with_scale_and_position(scale, ab_point(gx, gy));
             if let Some(outline) = font.outline_glyph(glyph) {
                 let bb = outline.px_bounds();
+                // A letter far larger than any surface would take that much memory to draw.
+                if bb.width() * bb.height() > 16_777_216.0 {
+                    continue;
+                }
                 let ox = bb.min.x;
                 let oy = bb.min.y;
                 outline.draw(|px_off, py_off, cov| {
-                    let px = ox as i32 + px_off as i32;
-                    let py = oy as i32 + py_off as i32;
+                    let px = (ox as i32).saturating_add(px_off as i32);
+                    let py = (oy as i32).saturating_add(py_off as i32);
                     blend_pixel(
                         data, stride, surf_w, surf_h, px, py, color, cov, cl, ct, cr, cb,
                     );
@@ -732,7 +728,7 @@ impl<'a> SkiaSink<'a> {
         };
         if let Some((x0, x1)) = accel_underline {
             let uy = (baseline + 1.0).round() as i32;
-            for px in (x0.round() as i32)..(x1.round() as i32) {
+            for px in (x0.round() as i32).max(cl).max(0)..(x1.round() as i32).min(cr).min(surf_w) {
                 blend_pixel(
                     data, stride, surf_w, surf_h, px, uy, color, 1.0, cl, ct, cr, cb,
                 );

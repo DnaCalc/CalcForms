@@ -3,7 +3,7 @@
 
 use crate::scene::ImageHandle;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PictureKind {
@@ -29,7 +29,58 @@ pub struct Picture {
     pub height: f32,
 }
 
-static PICTURES: Mutex<BTreeMap<u64, Arc<Picture>>> = Mutex::new(BTreeMap::new());
+/// The most bytes that all pictures kept take together. The one that was not asked for the
+/// longest goes first.
+const MOST_BYTES: usize = if usize::BITS > 32 { 1 << 29 } else { 1 << 27 };
+/// The largest side in points, so that a VBA `Long` holds it in thousandths.
+const LONGEST_SIDE: f32 = 2_000_000.0;
+
+static PICTURES: Mutex<Pictures> = Mutex::new(Pictures {
+    kept: BTreeMap::new(),
+    bytes: 0,
+    turn: 0,
+});
+
+struct Pictures {
+    /// Each picture with the turn in which it was last asked for.
+    kept: BTreeMap<u64, (Arc<Picture>, u64)>,
+    bytes: usize,
+    turn: u64,
+}
+
+impl Pictures {
+    fn get(&mut self, handle: u64) -> Option<Arc<Picture>> {
+        let (picture, used) = self.kept.get_mut(&handle)?;
+        self.turn += 1;
+        *used = self.turn;
+        Some(picture.clone())
+    }
+
+    fn keep(&mut self, mut picture: Picture) -> Arc<Picture> {
+        // Two pictures can have one number: a drawing in two sizes, or files made to.
+        while let Some(known) = self.get(picture.handle.0) {
+            if picture == *known {
+                return known;
+            }
+            picture.handle.0 = picture.handle.0 % MOST_NUMBER + 1;
+        }
+        self.bytes += picture.bytes.len();
+        self.turn += 1;
+        let picture = Arc::new(picture);
+        self.kept
+            .insert(picture.handle.0, (picture.clone(), self.turn));
+        while self.bytes > MOST_BYTES && self.kept.len() > 1 {
+            let oldest = self.kept.iter().min_by_key(|(_, (_, used))| *used);
+            let Some(oldest) = oldest.map(|(handle, _)| *handle) else {
+                break;
+            };
+            if let Some((gone, _)) = self.kept.remove(&oldest) {
+                self.bytes -= gone.bytes.len();
+            }
+        }
+        picture
+    }
+}
 
 impl Picture {
     /// Keeps the picture file `bytes`, or `None` when it is of no kind that a form can hold.
@@ -40,9 +91,10 @@ impl Picture {
         Some(Self::store(picture))
     }
     /// Keeps a picture for an application's own windows, which a program that shows web pictures
-    /// draws. The size is in points.
+    /// draws. The size is in points; a side that is none counts as one point.
     #[must_use]
     pub fn keep_svg(source: &str, width: f32, height: f32) -> (ImageHandle, Arc<Picture>) {
+        let [width, height] = [width, height].map(|side| if is_side(side) { side } else { 1.0 });
         Self::store(Self {
             handle: ImageHandle(number(source.as_bytes())),
             kind: PictureKind::Svg,
@@ -52,24 +104,25 @@ impl Picture {
         })
     }
 
+    /// Whether [`Picture::keep`] would keep the picture file `bytes`.
+    #[must_use]
+    pub fn is_known(bytes: &[u8]) -> bool {
+        Self::read(ImageHandle(0), bytes).is_some()
+    }
+
     fn store(picture: Self) -> (ImageHandle, Arc<Picture>) {
-        let handle = picture.handle;
-        let mut pictures = PICTURES.lock().unwrap_or_else(PoisonError::into_inner);
-        let kept = pictures
-            .entry(handle.0)
-            .or_insert_with(|| Arc::new(picture));
-        (handle, kept.clone())
+        let kept = pictures().keep(picture);
+        (kept.handle, kept)
     }
 
     #[must_use]
     pub fn of(handle: ImageHandle) -> Option<Arc<Picture>> {
-        let pictures = PICTURES.lock().unwrap_or_else(PoisonError::into_inner);
-        pictures.get(&handle.0).cloned()
+        pictures().get(handle.0)
     }
 
     fn read(handle: ImageHandle, bytes: &[u8]) -> Option<Self> {
         let (kind, width, height) = measure(bytes)?;
-        (width > 0.0 && height > 0.0).then(|| Self {
+        (is_side(width) && is_side(height) && bytes.len() <= MOST_BYTES).then(|| Self {
             handle,
             kind,
             bytes: bytes.to_vec(),
@@ -100,6 +153,16 @@ impl Picture {
     }
 }
 
+fn pictures() -> MutexGuard<'static, Pictures> {
+    PICTURES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn is_side(points: f32) -> bool {
+    points > 0.0 && points <= LONGEST_SIDE
+}
+
+const MOST_NUMBER: u64 = (1 << 53) - 1;
+
 /// A picture's number, from its content.
 fn number(bytes: &[u8]) -> u64 {
     // FNV-1a, in the 53 bits that every number format on the way keeps.
@@ -114,22 +177,24 @@ fn measure(bytes: &[u8]) -> Option<(PictureKind, f32, f32)> {
     let i16_at = |at: usize| u16_at(at).map(|value| f32::from(value as i16));
     let i32_at = |at: usize| Some(i32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
     let be16_at = |at: usize| Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
+    let be32_at = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
     let pixels = |kind, width: u32, height: u32| (kind, width as f32 * 0.75, height as f32 * 0.75);
     Some(match bytes {
         [b'B', b'M', ..] => {
             // A BITMAPCOREHEADER has 12 bytes and 16-bit sizes. A negative height is top-down.
-            let (width, height) = if i32_at(14)? == 12 {
-                (u16_at(18)?.into(), u16_at(20)?.into())
-            } else {
-                (i32_at(18)?.unsigned_abs(), i32_at(22)?.unsigned_abs())
+            let (width, height) = match i32_at(14)? {
+                12 => (u16_at(18)?.into(), u16_at(20)?.into()),
+                // The headers from 16 bytes on have 32-bit sizes at the same places.
+                16.. => (u32::try_from(i32_at(18)?).ok()?, i32_at(22)?.unsigned_abs()),
+                _ => return None,
             };
             pixels(PictureKind::Bmp, width, height)
         }
         [b'G', b'I', b'F', b'8', ..] => {
             pixels(PictureKind::Gif, u16_at(6)?.into(), u16_at(8)?.into())
         }
-        [0x89, b'P', b'N', b'G', ..] => {
-            pixels(PictureKind::Png, be16_at(18)?.into(), be16_at(22)?.into())
+        [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 0, 0, 0, 13, b'I', b'H', b'D', b'R', ..] => {
+            pixels(PictureKind::Png, be32_at(16)?, be32_at(20)?)
         }
         [0xff, 0xd8, ..] => {
             let mut at = 2;
@@ -142,18 +207,27 @@ fn measure(bytes: &[u8]) -> Option<(PictureKind, f32, f32)> {
                     // Fill bytes, and markers without a length.
                     0xff => at += 1,
                     0x01 | 0xd0..=0xd8 => at += 2,
+                    // The end, or the pixels: no size came before them.
+                    0xd9 | 0xda => return None,
                     0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => {
+                        if be16_at(at + 2)? < 8 {
+                            return None;
+                        }
                         break pixels(
                             PictureKind::Jpeg,
                             be16_at(at + 7)?.into(),
                             be16_at(at + 5)?.into(),
                         );
                     }
-                    _ => at += 2 + usize::from(be16_at(at + 2)?),
+                    // The length counts its own two bytes.
+                    _ => match be16_at(at + 2)? {
+                        0 | 1 => return None,
+                        length => at += 2 + usize::from(length),
+                    },
                 }
             }
         }
-        [0, 0, 1 | 2, 0, count, ..] if *count > 0 => {
+        [0, 0, 1 | 2, 0, low, high, ..] if (*low, *high) != (0, 0) => {
             // A size of 0 stands for 256.
             let side = |value: u8| if value == 0 { 256 } else { value.into() };
             pixels(
@@ -251,6 +325,17 @@ mod tests {
             wmf.extend(number.to_le_bytes());
         }
         assert_eq!(size(&wmf), Some((PictureKind::Wmf, 72.0, 36.0)));
+        // A picture says a size that no form can show, or none.
+        let png = |width: u32, height: u32| {
+            let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+            png.extend(width.to_be_bytes());
+            png.extend(height.to_be_bytes());
+            png.extend([8, 6, 0, 0, 0]);
+            png
+        };
+        assert_eq!(size(&png(64, 32)), Some((PictureKind::Png, 48.0, 24.0)));
+        assert_eq!(size(&png(u32::MAX, u32::MAX)), None);
+        assert_eq!(size(&png(0, 32)), None);
         assert_eq!(size(b"not a picture"), None);
         assert_eq!(size(b"\xff\xd8\xff"), None);
     }

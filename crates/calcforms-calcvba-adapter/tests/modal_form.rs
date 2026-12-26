@@ -176,6 +176,9 @@ fn a_handlers_message_waits_with_the_form_and_the_macro() {
     );
     // A macro that is given up leaves the workbook usable.
     session.start("ModalEntry", "Ask").unwrap();
+    // The one that waits is not lost to another.
+    assert!(session.start("ModalEntry", "Ask").is_err());
+    assert!(matches!(session.waits_for(), Some(Step::Form(_))));
     session.cancel().unwrap();
     assert!(session.focus().is_err());
     assert!(matches!(

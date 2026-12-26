@@ -29,6 +29,10 @@ pub const SCENE_VERSION: u16 = 1;
 /// Scene patch wire schema version.
 pub const SCENE_PATCH_VERSION: u16 = 1;
 
+/// The most levels of nodes that are painted. Forms use a handful. A deeper tree, or one that
+/// holds itself, comes from a patch that no library wrote, and is cut here.
+const MOST_LEVELS: usize = 200;
+
 /// Opaque, stable per-node identity. VBA interns it from
 /// `(form_id, control_id, sub_part_tag)`. The kernel never interprets it beyond
 /// `Eq`/`Hash`/`Ord`.
@@ -52,6 +56,10 @@ impl RectF {
 
     #[must_use]
     pub fn intersect(self, other: RectF) -> RectF {
+        // `max` and `min` pass over a number that is none, which would leave the other rect.
+        if self.is_unknown() || other.is_unknown() {
+            return RectF::new(0.0, 0.0, 0.0, 0.0);
+        }
         let x = self.x.max(other.x);
         let y = self.y.max(other.y);
         let right = (self.x + self.w).min(other.x + other.w);
@@ -74,7 +82,15 @@ impl RectF {
 
     #[must_use]
     pub fn is_empty(self) -> bool {
-        self.w <= 0.0 || self.h <= 0.0
+        self.w <= 0.0 || self.h <= 0.0 || self.is_unknown()
+    }
+
+    /// Whether its place or its far edges are no numbers, as after a sum of two infinities.
+    fn is_unknown(self) -> bool {
+        self.x.is_nan()
+            || self.y.is_nan()
+            || (self.x + self.w).is_nan()
+            || (self.y + self.h).is_nan()
     }
 
     /// Smallest rect holding both (an empty operand contributes nothing).
@@ -194,6 +210,10 @@ pub struct FontId(pub u64);
 
 /// The font names that a [`FontId`] can stand for, in the order they were first used.
 static FACES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// The most names kept, and the longest one. A macro can ask for any name, and Windows has none
+/// longer than 31 characters. Further names stand for Tahoma.
+const MOST_FACES: usize = 1024;
+const LONGEST_FACE: usize = 256;
 
 /// What a [`FontId`] stands for, for a backend that chooses its font by name and style.
 /// Id 1 is Tahoma, the MSForms default, in its regular style.
@@ -219,10 +239,14 @@ impl FontFace {
             let known = faces
                 .iter()
                 .position(|face| face.eq_ignore_ascii_case(name));
-            1 + known.unwrap_or_else(|| {
-                faces.push(name.to_owned());
-                faces.len() - 1
-            })
+            match known {
+                Some(place) => 1 + place,
+                None if faces.len() < MOST_FACES && name.len() <= LONGEST_FACE => {
+                    faces.push(name.to_owned());
+                    faces.len()
+                }
+                None => 0,
+            }
         };
         FontId(1 + u64::from(style & 15) + 16 * place as u64)
     }
@@ -673,6 +697,7 @@ pub struct Scene {
     pub dpi: DpiScale,
     pub root: NodeId,
     /// Sorted by `NodeId` (canonical). Use [`Scene::get`] for lookup.
+    #[serde(deserialize_with = "sorted_nodes")]
     pub nodes: Vec<SceneNode>,
     /// Resident shaped-run store, keyed by [`TextRunId`]`.0`. A `DrawText` prim
     /// references a run here; the backend resolves + blits it on repaint with no
@@ -702,6 +727,14 @@ pub struct Scene {
     /// [`render_damage`] skip a subtree without visiting it.
     #[serde(skip)]
     extent_cache: HashMap<NodeId, Extent>,
+}
+
+/// The nodes of a stored scene, in the order that [`Scene::get`] looks them up in.
+fn sorted_nodes<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<SceneNode>, D::Error> {
+    let mut nodes = Vec::<SceneNode>::deserialize(from)?;
+    nodes.sort_by_key(|node| node.id);
+    nodes.dedup_by_key(|node| node.id);
+    Ok(nodes)
 }
 
 /// Where a subtree can paint, in the node's own space (after its transform).
@@ -821,37 +854,31 @@ impl Scene {
     /// Absolute (surface-space) transform accumulated from the root to `id`.
     #[must_use]
     pub fn absolute_transform(&self, id: NodeId) -> Affine {
-        let mut chain = Vec::new();
-        let mut cur = Some(id);
-        while let Some(node_id) = cur {
-            let Some(node) = self.get(node_id) else { break };
-            chain.push(node.transform);
-            cur = node.parent;
-        }
-        let mut xf = Affine::IDENTITY;
-        for t in chain.into_iter().rev() {
-            xf = xf.compose(t);
-        }
-        xf
+        self.absolute_transform_memo(id, &mut HashMap::new())
     }
 
     /// `absolute_transform` memoized for the span of one patch, so many edits under the
-    /// same parents walk each ancestor chain once. The memo is dropped whenever an edit
-    /// changes a transform or a parent link.
+    /// same parents walk each ancestor chain once.
+    ///
+    /// Nodes deeper than [`MOST_LEVELS`] are never painted, so a longer chain, which can also
+    /// be a circle of parents, is cut there.
     fn absolute_transform_memo(&self, id: NodeId, memo: &mut HashMap<NodeId, Affine>) -> Affine {
-        if let Some(xf) = memo.get(&id) {
-            return *xf;
+        let mut chain = Vec::new();
+        let mut xf = Affine::IDENTITY;
+        let mut cur = Some(id);
+        while let Some(node_id) = cur.filter(|_| chain.len() < MOST_LEVELS) {
+            if let Some(known) = memo.get(&node_id) {
+                xf = *known;
+                break;
+            }
+            let Some(node) = self.get(node_id) else { break };
+            chain.push((node_id, node.transform));
+            cur = node.parent;
         }
-        let xf = match self.get(id) {
-            None => Affine::IDENTITY,
-            Some(node) => match node.parent {
-                Some(parent) if self.get(parent).is_some() => self
-                    .absolute_transform_memo(parent, memo)
-                    .compose(node.transform),
-                _ => Affine::IDENTITY.compose(node.transform),
-            },
-        };
-        memo.insert(id, xf);
+        for (node_id, transform) in chain.into_iter().rev() {
+            xf = xf.compose(transform);
+            memo.insert(node_id, xf);
+        }
         xf
     }
 
@@ -876,6 +903,9 @@ impl Scene {
             return Some(*e);
         }
         let node = self.get(id)?;
+        if visiting.len() >= MOST_LEVELS {
+            return Some(Extent::Unbounded);
+        }
         if !visiting.insert(id) {
             return None;
         }
@@ -950,6 +980,48 @@ impl Scene {
         }
     }
 
+    fn surface_rect(&self) -> RectF {
+        RectF::new(
+            0.0,
+            0.0,
+            self.surface.width as f32,
+            self.surface.height as f32,
+        )
+    }
+
+    /// Where a change of node `id` shows, in surface space: its own bounds, or everything under
+    /// it when `whole`. A node without bounds paints wherever it likes, so it takes the surface.
+    /// `None` when there is no such node.
+    fn paint_rect(
+        &self,
+        id: NodeId,
+        whole: bool,
+        memo: &mut HashMap<NodeId, Affine>,
+    ) -> Option<RectF> {
+        let node = self.get(id)?;
+        let xf = self.absolute_transform_memo(id, memo);
+        let rect = if whole {
+            self.subtree_extent(id)
+        } else {
+            (!node.bounds.is_empty()).then_some(node.bounds)
+        };
+        Some(rect.map_or_else(|| self.surface_rect(), |rect| xf.apply_rect(rect)))
+    }
+
+    /// Adds `child` to the children of `parent`, or takes it out.
+    fn relist_child(&mut self, parent: Option<NodeId>, child: NodeId, add: bool) {
+        let Some(i) = parent.and_then(|parent| self.index_of(parent)) else {
+            return;
+        };
+        let node = &mut self.nodes[i];
+        node.children.retain(|id| *id != child);
+        if add {
+            node.children.push(child);
+        }
+        let (id, hash) = (node.id, node.content_hash());
+        self.hash_cache.insert(id, hash);
+    }
+
     /// Apply a batched patch. Returns the damage produced, or [`SceneError::StaleBase`]
     /// (the runtime then resubmits a full rebuild). Content-equal upserts are no-ops,
     /// which absorbs over-invalidation.
@@ -972,10 +1044,31 @@ impl Scene {
             });
         }
 
-        self.surface = patch.surface;
-        self.dpi = patch.dpi;
+        // What each changed node paints now, before any edit: a later edit's node can hang under
+        // an earlier one's.
         let mut damage = DamageSet::default();
         let mut memo: HashMap<NodeId, Affine> = HashMap::new();
+        let mut changed: Vec<(NodeId, bool)> = Vec::new();
+        for edit in &patch.edits {
+            let (id, whole) = match edit {
+                NodeEdit::Retain(_) => continue,
+                NodeEdit::Upsert(node) => match self.get(node.id) {
+                    Some(old) if self.node_hash(old) == node.content_hash() => continue,
+                    Some(old) => (node.id, moves_children(old, node)),
+                    None => (node.id, true),
+                },
+                NodeEdit::Remove(id) | NodeEdit::Reorder { id, .. } => (*id, true),
+            };
+            if let Some(rect) = self.paint_rect(id, whole, &mut memo) {
+                damage.add(id, rect);
+            }
+            changed.push((id, whole));
+        }
+
+        // The whole picture is another one.
+        let resized = self.surface != patch.surface || self.dpi != patch.dpi;
+        self.surface = patch.surface;
+        self.dpi = patch.dpi;
         let mut rebuild_extents = false;
         let mut geometry_changed: Vec<NodeId> = Vec::new();
 
@@ -984,17 +1077,10 @@ impl Scene {
                 NodeEdit::Retain(_) => {}
                 NodeEdit::Upsert(node) => {
                     let incoming_hash = node.content_hash();
-                    let existing = self.get(node.id);
-                    if existing.is_some_and(|e| self.node_hash(e) == incoming_hash) {
-                        continue;
-                    }
                     let id = node.id;
-                    match existing {
+                    match self.get(id) {
+                        Some(old) if self.node_hash(old) == incoming_hash => continue,
                         Some(old) => {
-                            let before = self
-                                .absolute_transform_memo(id, &mut memo)
-                                .apply_rect(old.bounds);
-                            damage.add(id, before);
                             if old.parent != node.parent || old.children != node.children {
                                 rebuild_extents = true;
                             } else if old.transform != node.transform
@@ -1003,50 +1089,30 @@ impl Scene {
                             {
                                 geometry_changed.push(id);
                             }
-                            if old.transform != node.transform || old.parent != node.parent {
-                                memo.clear();
-                            }
                         }
-                        None => {
-                            rebuild_extents = true;
-                            memo.clear();
-                        }
+                        None => rebuild_extents = true,
                     }
                     self.upsert_node(node.clone());
                     self.hash_cache.insert(id, incoming_hash);
-                    let after = self
-                        .absolute_transform_memo(id, &mut memo)
-                        .apply_rect(node.bounds);
-                    damage.add(id, after);
                 }
                 NodeEdit::Remove(id) => {
-                    let rect = self.absolute_transform_memo(*id, &mut memo).apply_rect(
-                        self.get(*id)
-                            .map_or(RectF::new(0.0, 0.0, 0.0, 0.0), |n| n.bounds),
-                    );
                     if self.remove_node(*id).is_some() {
                         self.hash_cache.remove(id);
-                        damage.add(*id, rect);
                         rebuild_extents = true;
-                        memo.clear();
                     }
                 }
                 NodeEdit::Reorder { id, z, parent } => {
                     if let Some(i) = self.index_of(*id) {
-                        let before = self
-                            .absolute_transform_memo(*id, &mut memo)
-                            .apply_rect(self.nodes[i].bounds);
                         self.nodes[i].z = *z;
-                        self.nodes[i].parent = *parent;
-                        memo.clear();
-                        let after = self
-                            .absolute_transform_memo(*id, &mut memo)
-                            .apply_rect(self.nodes[i].bounds);
+                        let old = std::mem::replace(&mut self.nodes[i].parent, *parent);
+                        // Painting follows the children, so both parents' lists follow the link.
+                        if old != *parent {
+                            self.relist_child(old, *id, false);
+                            self.relist_child(*parent, *id, true);
+                        }
                         let hash = self.nodes[i].content_hash();
                         self.hash_cache.insert(*id, hash);
                         rebuild_extents = true;
-                        damage.add(*id, before);
-                        damage.add(*id, after);
                     }
                 }
             }
@@ -1058,6 +1124,15 @@ impl Scene {
             for id in geometry_changed {
                 self.refresh_extent_chain(id);
             }
+        }
+        memo.clear();
+        for (id, whole) in changed {
+            if let Some(rect) = self.paint_rect(id, whole, &mut memo) {
+                damage.add(id, rect);
+            }
+        }
+        if resized {
+            damage.rects.push(self.surface_rect());
         }
         self.roll_up_frame_hash();
         self.damage = damage.clone();
@@ -1164,7 +1239,7 @@ pub trait PrimSink {
 /// deterministic canonical render path. `render_headless` generalized to the full
 /// vocabulary.
 pub fn render_full(scene: &Scene, sink: &mut dyn PrimSink) {
-    render_node(scene, scene.root, Affine::IDENTITY, sink, None);
+    Walk::new(scene, None).node(scene.root, Affine::IDENTITY, 0, sink);
 }
 
 /// Render only nodes intersecting the damage rects (z/clip-aware via the same
@@ -1173,53 +1248,77 @@ pub fn render_full(scene: &Scene, sink: &mut dyn PrimSink) {
 /// A subtree whose cached paint extent misses every damage rect is skipped without being
 /// visited, so the walk costs in proportion to the part of the tree near the damage.
 pub fn render_damage(scene: &Scene, sink: &mut dyn PrimSink, damage: &DamageSet) {
-    render_node(scene, scene.root, Affine::IDENTITY, sink, Some(damage));
+    Walk::new(scene, Some(damage)).node(scene.root, Affine::IDENTITY, 0, sink);
 }
 
-fn render_node(
-    scene: &Scene,
-    id: NodeId,
-    parent_abs: Affine,
-    sink: &mut dyn PrimSink,
-    damage: Option<&DamageSet>,
-) {
-    let Some(node) = scene.get(id) else { return };
-    if !node.visible {
-        return;
+/// One walk over a scene's tree.
+struct Walk<'a> {
+    scene: &'a Scene,
+    damage: Option<&'a DamageSet>,
+    /// How many nodes it still visits. In a tree each node comes once; a patch can also name a
+    /// node as the child of several, or of itself.
+    left: usize,
+}
+
+impl<'a> Walk<'a> {
+    fn new(scene: &'a Scene, damage: Option<&'a DamageSet>) -> Self {
+        Self {
+            scene,
+            damage,
+            left: scene.nodes.len(),
+        }
     }
-    // The absolute transform is carried down from the parent instead of re-walked to the
-    // root for every node (same composition order as `Scene::absolute_transform`).
-    let abs_xf = parent_abs.compose(node.transform);
-    if let Some(d) = damage {
-        if let Some(extent) = scene.subtree_extent(id) {
-            if !d.covers(abs_xf.apply_rect(extent)) {
-                return;
+
+    fn node(&mut self, id: NodeId, parent_abs: Affine, level: usize, sink: &mut dyn PrimSink) {
+        let scene = self.scene;
+        let Some(node) = scene.get(id) else { return };
+        if !node.visible || level >= MOST_LEVELS || self.left == 0 {
+            return;
+        }
+        self.left -= 1;
+        // The absolute transform is carried down from the parent instead of re-walked to the
+        // root for every node (same composition order as `Scene::absolute_transform`).
+        let abs_xf = parent_abs.compose(node.transform);
+        if let Some(d) = self.damage {
+            if let Some(extent) = scene.subtree_extent(id) {
+                if !d.covers(abs_xf.apply_rect(extent)) {
+                    return;
+                }
             }
         }
-    }
-    sink.push_transform(node.transform);
-    if let Some(clip) = node.clip {
-        sink.push_clip(clip);
-    }
-
-    let paint_self = match damage {
-        None => true,
-        Some(d) => node.bounds.is_empty() || d.covers(abs_xf.apply_rect(node.bounds)),
-    };
-    if paint_self {
-        for prim in &node.prims {
-            sink.draw(prim);
+        sink.push_transform(node.transform);
+        if let Some(clip) = node.clip {
+            sink.push_clip(clip);
         }
-    }
 
-    for child in &node.children {
-        render_node(scene, *child, abs_xf, sink, damage);
-    }
+        let paint_self = match self.damage {
+            None => true,
+            Some(d) => node.bounds.is_empty() || d.covers(abs_xf.apply_rect(node.bounds)),
+        };
+        if paint_self {
+            for prim in &node.prims {
+                sink.draw(prim);
+            }
+        }
 
-    if node.clip.is_some() {
-        sink.pop_clip();
+        for child in &node.children {
+            self.node(*child, abs_xf, level + 1, sink);
+        }
+
+        if node.clip.is_some() {
+            sink.pop_clip();
+        }
+        sink.pop_transform();
     }
-    sink.pop_transform();
+}
+
+/// Whether the change from `old` to `new` can move, show or hide what stands under the node.
+fn moves_children(old: &SceneNode, new: &SceneNode) -> bool {
+    old.transform != new.transform
+        || old.clip != new.clip
+        || old.visible != new.visible
+        || old.parent != new.parent
+        || old.children != new.children
 }
 
 /// Topmost (by z, then arena order) hit node whose absolute bounds contain the
@@ -1261,6 +1360,9 @@ fn rect_to_device(r: RectF) -> Option<Rect> {
     ))
 }
 
+/// The most bytes of a headless picture: 16,384 by 16,384 pixels.
+const MOST_BYTES: usize = 1 << 30;
+
 /// Deterministic headless rasterizer (the reference oracle). It rasterizes every
 /// primitive in the Scene vocabulary. Curves, text, gradients, and images use small
 /// deterministic reference approximations rather than platform font/image engines,
@@ -1279,11 +1381,20 @@ pub struct HeadlessSink {
 impl HeadlessSink {
     #[must_use]
     pub fn new(surface: SurfaceSize) -> Self {
-        let count = (surface.width as usize) * (surface.height as usize) * BYTES_PER_PIXEL;
+        // A surface that no screen has is drawn as an empty one.
+        let count = (surface.width as usize)
+            .checked_mul(surface.height as usize)
+            .and_then(|pixels| pixels.checked_mul(BYTES_PER_PIXEL))
+            .filter(|bytes| *bytes <= MOST_BYTES);
+        let surface = if count.is_some() {
+            surface
+        } else {
+            SurfaceSize::new(0, 0)
+        };
         let clip = RectF::new(0.0, 0.0, surface.width as f32, surface.height as f32);
         Self {
             surface,
-            pixels: vec![0; count],
+            pixels: vec![0; count.unwrap_or(0)],
             cur: Affine::IDENTITY,
             xf_stack: Vec::new(),
             clip,
@@ -1316,8 +1427,14 @@ impl HeadlessSink {
         };
         let left = device.x.max(0);
         let top = device.y.max(0);
-        let right = (device.x + device.width).min(self.surface.width as i32);
-        let bottom = (device.y + device.height).min(self.surface.height as i32);
+        let right = device
+            .x
+            .saturating_add(device.width)
+            .min(self.surface.width as i32);
+        let bottom = device
+            .y
+            .saturating_add(device.height)
+            .min(self.surface.height as i32);
         if left >= right || top >= bottom {
             return;
         }
@@ -1357,8 +1474,14 @@ impl HeadlessSink {
         };
         let left = device.x.max(0);
         let top = device.y.max(0);
-        let right = (device.x + device.width).min(self.surface.width as i32);
-        let bottom = (device.y + device.height).min(self.surface.height as i32);
+        let right = device
+            .x
+            .saturating_add(device.width)
+            .min(self.surface.width as i32);
+        let bottom = device
+            .y
+            .saturating_add(device.height)
+            .min(self.surface.height as i32);
         if left >= right || top >= bottom {
             return;
         }
@@ -1389,8 +1512,34 @@ impl HeadlessSink {
             b.y * self.cur.sy + self.cur.ty,
         );
         let steps = ((bx - ax).abs().max((by - ay).abs()).ceil() as u32).max(1);
-        let t = (stroke.width * self.scalar_scale()).max(1.0);
-        for step in 0..=steps {
+        let most = (self.surface.width.max(self.surface.height) as f32).max(1.0);
+        let t = (stroke.width * self.scalar_scale())
+            .max(1.0)
+            .min(2.0 * most);
+        // Only the part near the clip can show, and a step is at most a pixel long.
+        let (mut from, mut to) = (0.0_f32, 1.0_f32);
+        for (start, end, low, high) in [
+            (ax, bx, self.clip.x, self.clip.x + self.clip.w),
+            (ay, by, self.clip.y, self.clip.y + self.clip.h),
+        ] {
+            let (low, high) = (low - t - 1.0, high + t + 1.0);
+            let length = end - start;
+            if length == 0.0 {
+                if start < low || start > high {
+                    return;
+                }
+                continue;
+            }
+            let (one, other) = ((low - start) / length, (high - start) / length);
+            from = from.max(one.min(other));
+            to = to.min(one.max(other));
+        }
+        if !(from <= to && (bx - ax).is_finite() && (by - ay).is_finite()) {
+            return;
+        }
+        let first = (from * steps as f32).floor() as u32;
+        let last = ((to * steps as f32).ceil() as u32).min(steps);
+        for step in first..=last {
             let f = step as f32 / steps as f32;
             let x = ax + (bx - ax) * f;
             let y = ay + (by - ay) * f;
@@ -1857,6 +2006,64 @@ mod tests {
         scene.nodes.push(root);
         scene.recompute_frame_hash();
         scene
+    }
+
+    #[test]
+    fn a_scene_whose_nodes_hold_each_other_ends_and_draws() {
+        let holding = |children: &dyn Fn(u64) -> Vec<NodeId>, count: u64| {
+            let mut scene = w002_scene();
+            scene.nodes[0].children = children(0);
+            for id in 1..count {
+                let mut node = SceneNode::new(NodeId(id));
+                node.bounds = RectF::new(0.0, 0.0, 4.0, 3.0);
+                node.children = children(id);
+                scene.nodes.push(node);
+            }
+            scene.recompute_frame_hash();
+            scene
+        };
+        let scenes = [
+            // Itself, a circle, a chain far deeper than any form, and a node that many paths lead to.
+            holding(&|id| vec![NodeId(id)], 1),
+            holding(&|id| vec![NodeId((id + 1) % 3)], 3),
+            holding(&|id| vec![NodeId(id + 1)], 50_000),
+            holding(&|id| vec![NodeId(id + 1), NodeId(id + 1)], 100),
+        ];
+        for scene in &scenes {
+            let _ = render_headless_hash(scene);
+            let mut changed = scene.clone();
+            let mut root = changed.nodes[0].clone();
+            root.bounds.w = 2.0;
+            let patch = ScenePatch {
+                version: SCENE_PATCH_VERSION,
+                base_hash: changed.frame_hash,
+                surface: changed.surface,
+                dpi: changed.dpi,
+                edits: vec![NodeEdit::Upsert(root)],
+            };
+            changed.apply_patch(&patch).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_rectangle_without_a_number_is_empty() {
+        let whole = RectF::new(0.0, 0.0, 4.0, 3.0);
+        for bad in [
+            RectF::new(f32::NAN, 0.0, 4.0, 3.0),
+            RectF::new(0.0, 0.0, f32::NAN, 3.0),
+        ] {
+            assert!(bad.is_empty());
+            assert!(whole.intersect(bad).is_empty() && bad.intersect(whole).is_empty());
+        }
+        // A line to far away is drawn where it can be seen, and no further.
+        let _ = render_headless_hash(&single_prim_scene(Prim::Line {
+            a: PointF::new(2.0, 16.0),
+            b: PointF::new(1.0e30, 16.0),
+            stroke: Stroke {
+                paint: Paint::Solid(Color::rgba(0, 0, 0, 0xff)),
+                width: 1.0,
+            },
+        }));
     }
 
     #[test]

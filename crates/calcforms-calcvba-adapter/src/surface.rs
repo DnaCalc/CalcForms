@@ -33,7 +33,7 @@
 //!   (RENDERING_ARCHITECTURE.md §6/§8, oxforms-98v): one crossing measures every run a frame
 //!   needs. `requests`/`results` are typed `SAFEARRAY`s of `OxMeasureRequest`/`OxMeasureResult`
 //!   records, so captions ride as native `String` fields (no packing/escaping) and metrics
-//!   return as typed `Long`s (no VBA string parsing). Shares [`shape_run`]/[`store_run`] with
+//!   return as typed `Long`s (no VBA string parsing). Shares [`shape_run`] and the store with
 //!   `MeasureText`, so an id is identical whichever path measured it. This is what keeps first
 //!   paint of N text controls to ONE measure crossing instead of N.
 //!
@@ -115,6 +115,12 @@ impl SurfaceFactory {
             scene: state.scene.clone(),
             last_patch_json: state.last_patch_json.clone(),
         })
+    }
+
+    /// A copy of what is drawn now, for a program that paints it. [`SurfaceFactory::snapshot`]
+    /// also copies the evidence for tests.
+    pub fn scene(&self) -> Result<Option<Scene>, String> {
+        Ok(self.lock()?.scene.clone())
     }
 
     /// Number of surface calls recorded so far. The headless perf runner uses this
@@ -200,8 +206,67 @@ struct SurfaceState {
     /// [`calcforms_pal::scene::TextRunId`]`.0`. Populated by `MeasureText`; it **survives
     /// `BeginScene`** (a cache, not per-frame content). `SubmitPatch` projects the runs
     /// the resident scene references into `Scene.text` so a snapshot is self-contained.
-    text_runs: BTreeMap<u64, TextRun>,
+    text_runs: TextRuns,
 }
+
+/// Shaped runs by their number. Controls keep the numbers of their texts, so a run stays long
+/// after its last use; the ones unused for the longest go when all take too much room.
+#[derive(Debug, Default)]
+struct TextRuns {
+    runs: BTreeMap<u64, (TextRun, u64)>,
+    glyphs: usize,
+    turn: u64,
+}
+
+/// The most glyphs kept, about 50 MB. A run counts for at least [`LEAST_GLYPHS`].
+const MOST_GLYPHS: usize = 2_000_000;
+const LEAST_GLYPHS: usize = 16;
+
+fn room(run: &TextRun) -> usize {
+    run.glyphs.len().max(LEAST_GLYPHS)
+}
+
+impl TextRuns {
+    fn get(&mut self, id: u64) -> Option<&TextRun> {
+        let (run, used) = self.runs.get_mut(&id)?;
+        self.turn += 1;
+        *used = self.turn;
+        Some(run)
+    }
+
+    fn insert(&mut self, run: TextRun) -> Result<(), String> {
+        let id = run.id.0;
+        if let Some(known) = self.get(id) {
+            return if *known == run {
+                Ok(())
+            } else {
+                Err(format!("two texts have the number {id}"))
+            };
+        }
+        self.glyphs += room(&run);
+        self.runs.insert(id, (run, self.turn));
+        if self.glyphs > MOST_GLYPHS {
+            let mut oldest: Vec<_> = self
+                .runs
+                .iter()
+                .map(|(id, (_, used))| (*used, *id))
+                .collect();
+            oldest.sort_unstable();
+            for (_, id) in oldest {
+                if self.glyphs <= MOST_GLYPHS / 2 {
+                    break;
+                }
+                if let Some((gone, _)) = self.runs.remove(&id) {
+                    self.glyphs -= room(&gone);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The most calls recorded for tests; the older half goes when there are more.
+const MOST_CALLS: usize = 4096;
 
 struct SurfaceDispatch {
     state: Arc<Mutex<SurfaceState>>,
@@ -274,6 +339,7 @@ impl PortableDispatch for SurfaceDispatch {
             "MeasureText".into(),
             "FontId".into(),
             "MeasureBatch".into(),
+            "KeepPicture".into(),
             "ProfileMark".into(),
             "SwitchIsSet".into(),
         ]
@@ -314,27 +380,28 @@ impl SurfaceDispatch {
             .map_err(|err| format!("{SURFACE_PROG_ID}.SubmitPatch invalid patch JSON: {err}"))?;
 
         let mut state = self.lock()?;
-        state.last_patch_json = Some(payload);
         let st = &mut *state;
         let scene = st
             .scene
             .as_mut()
             .ok_or_else(|| "SubmitPatch called before BeginScene".to_string())?;
+        st.last_patch_json = Some(payload);
         let prev_token = scene.frame_hash;
 
         match scene.apply_patch(&patch) {
-            Ok(_) => {
+            Ok(damage) => {
                 // Project the shaped runs the resident scene now references from the
                 // persistent store into `Scene.text`, so the snapshot is self-contained
                 // (the backend resolves text from the scene, not a side channel).
-                project_text_runs(scene, &st.text_runs);
+                project_text_runs(scene, &mut st.text_runs);
                 let token = scene.frame_hash;
                 st.last_report = None;
                 st.last_stale_base = false;
                 // Advance the resident revision only when the content actually
                 // changed (a content-equal resubmit leaves the token, and the
-                // revision, untouched — §16.4/§16.5 coalescing).
-                if token != prev_token {
+                // revision, untouched — §16.4/§16.5 coalescing). A new size or resolution
+                // damages the whole surface and is no part of the token.
+                if token != prev_token || !damage.rects.is_empty() {
                     st.revision += 1;
                 }
                 Ok(Variant::from_string(token.to_string()))
@@ -376,7 +443,7 @@ impl SurfaceDispatch {
         );
         let line = format_measure(&run);
         let mut state = self.lock()?;
-        store_run(&mut state, run);
+        state.text_runs.insert(run)?;
         Ok(Variant::from_string(line))
     }
 
@@ -389,8 +456,7 @@ impl SurfaceDispatch {
     /// (never packed/escaped); metrics return as typed `Long`s, and caret stops return as
     /// a comma-separated milli-point string for VBA-side selection/caret geometry. Each run is
     /// shaped once and
-    /// stored exactly as the single-run [`Self::measure_text`] does (shared [`shape_run`] +
-    /// [`store_run`]), so a content-hash id is identical whichever path measured it. This
+    /// stored exactly as the single-run [`Self::measure_text`] does (shared [`shape_run`]), so a content-hash id is identical whichever path measured it. This
     /// replaces the per-control `MeasureText` fan-out: first paint of N text controls
     /// crosses once, not N times (the §6 first-paint budget — oxforms-98v).
     fn measure_batch(&self, args: &[Variant]) -> Result<Variant, String> {
@@ -440,14 +506,7 @@ impl SurfaceDispatch {
             ));
         }
 
-        // Store the whole batch under one lock, then build the index-aligned result array.
-        {
-            let mut state = self.lock()?;
-            for run in &runs {
-                store_run(&mut state, run.clone());
-            }
-        }
-
+        // Build the index-aligned result array, then store the whole batch under one lock.
         let layout = measure_result_layout();
         let mut results: Vec<VbaRecord> = Vec::with_capacity(runs.len());
         for run in &runs {
@@ -485,6 +544,10 @@ impl SurfaceDispatch {
             results,
         )
         .map_err(|err| format!("{SURFACE_PROG_ID}.MeasureBatch result array: {err}"))?;
+        let mut state = self.lock()?;
+        for run in runs {
+            state.text_runs.insert(run)?;
+        }
         Ok(Variant::from_safearray(array))
     }
 
@@ -524,6 +587,9 @@ impl SurfaceDispatch {
         ok: bool,
     ) -> Result<(), String> {
         let mut state = self.lock()?;
+        if state.calls.len() >= MOST_CALLS {
+            state.calls.drain(..MOST_CALLS / 2);
+        }
         state.calls.push(format!("{member}:{arg_count}"));
         if let Some(elapsed_us) = elapsed_us {
             state.call_timings.push(SurfaceCallTiming {
@@ -548,12 +614,18 @@ impl SurfaceDispatch {
 fn switch_is_set(args: &[Variant]) -> Result<Variant, String> {
     expect_arg_count("SwitchIsSet", args, 1)?;
     let name = bstr_arg("SwitchIsSet", args, 0, "name")?;
-    let on = name.starts_with("CALCFORMS_") && std::env::var_os(&*name).is_some();
+    // Only the switches that the library has: a macro can call this too.
+    let known = matches!(
+        &*name,
+        "CALCFORMS_PROFILE_TIMINGS" | "CALCFORMS_AUDIT_INVALIDATION"
+    );
+    let on = known && cfg!(not(target_arch = "wasm32")) && std::env::var_os(&*name).is_some();
     Ok(Variant::from_bool(on))
 }
 
 fn profiling_timings_enabled() -> bool {
-    std::env::var_os("CALCFORMS_PROFILE_TIMINGS").is_some()
+    // A page has neither an environment nor this clock.
+    cfg!(not(target_arch = "wasm32")) && std::env::var_os("CALCFORMS_PROFILE_TIMINGS").is_some()
 }
 
 /// Rebuild `Scene.text` to exactly the runs the resident scene's `DrawText` prims
@@ -562,7 +634,7 @@ fn profiling_timings_enabled() -> bool {
 /// surviving source of truth, so `Scene.text` carries only the live working set — no
 /// ghost runs accumulate over a scene's lifetime and no dropped id can linger. Runs
 /// with no stored entry (e.g. an unmeasured `run: 0`) are simply skipped.
-fn project_text_runs(scene: &mut Scene, store: &BTreeMap<u64, TextRun>) {
+fn project_text_runs(scene: &mut Scene, store: &mut TextRuns) {
     let referenced: Vec<u64> = scene
         .nodes
         .iter()
@@ -574,7 +646,7 @@ fn project_text_runs(scene: &mut Scene, store: &BTreeMap<u64, TextRun>) {
         .collect();
     scene.text.clear();
     for id in referenced {
-        if let Some(run) = store.get(&id) {
+        if let Some(run) = store.get(id) {
             scene.upsert_text_run(run.clone());
         }
     }
@@ -632,20 +704,6 @@ fn shape_run(
         accelerator_index,
     };
     shaper.shape_with_font_rounding(&key, caption, rounding)
-}
-
-/// Insert a shaped run into the persistent store (idempotent by content-hash id; a second
-/// measure of identical text is a no-op). Shared by both measure paths.
-fn store_run(state: &mut SurfaceState, run: TextRun) {
-    debug_assert!(
-        state
-            .text_runs
-            .get(&run.id.0)
-            .is_none_or(|existing| *existing == run),
-        "text_run_id collision in the MeasureText store: id {:#x}",
-        run.id.0
-    );
-    state.text_runs.insert(run.id.0, run);
 }
 
 /// The `MeasureText` return string `id:advance:ascent:descent:linegap` (milli-pt integers).

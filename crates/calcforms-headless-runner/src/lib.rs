@@ -389,10 +389,9 @@ impl HeadlessRunner {
             DrainPolicy::One => script.len().min(1),
             DrainPolicy::All => script.len(),
         };
-        let actions: Vec<InputAction> = script.drain(0..limit).collect();
-        actions
-            .into_iter()
-            .map(|action| self.dispatch(action))
+        // What follows a failed action stays in the script.
+        (0..limit)
+            .map(|_| self.dispatch(script.remove(0)))
             .collect()
     }
 
@@ -425,11 +424,13 @@ impl HeadlessRunner {
         member: &str,
         kind: ProjectMemberKind,
     ) -> Result<String, String> {
-        Ok(self
-            .invoke(member, kind)?
-            .as_bstr()
-            .map(|s| s.as_str())
-            .unwrap_or_default())
+        let answer = self.invoke(member, kind)?;
+        match answer.as_bstr() {
+            Some(text) => Ok(text.as_str()),
+            // A Sub gives nothing back.
+            None if answer.vtype() == calcvba_runtime::VarType::Empty => Ok(String::new()),
+            None => Err(format!("{member} did not return a String")),
+        }
     }
 
     pub fn read_string(&mut self, member: &str) -> Result<String, String> {
@@ -458,7 +459,7 @@ impl HeadlessRunner {
 
     fn try_read_accessibility_snapshot(&mut self) -> String {
         self.invoke_string("AccessibilitySnapshot", ProjectMemberKind::PropertyGet)
-            .unwrap_or_default()
+            .unwrap_or_else(|error| format!("unreadable: {error}"))
     }
 }
 

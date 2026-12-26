@@ -9,6 +9,9 @@ use web_sys::CanvasRenderingContext2d as Canvas;
 
 const FACE: &str = "Tahoma, 'Segoe UI', 'DejaVu Sans', sans-serif";
 
+/// The most letters measured at one time.
+const MOST_LETTERS: usize = 256;
+
 thread_local! {
     static CANVAS: std::cell::RefCell<Option<Canvas>> = const { std::cell::RefCell::new(None) };
 }
@@ -32,27 +35,50 @@ fn font(key: &TextKey) -> String {
 impl TextShaper for CanvasShaper {
     fn shape(&self, key: &TextKey, text: &str) -> TextRun {
         CANVAS.with_borrow(|canvas| {
-            let canvas = canvas.as_ref().expect("a canvas before the first text");
-            canvas.set_font(&font(key));
+            // Without a canvas, or with one that the page lost, letters are half as wide as high.
+            let em = key.size_milli_pt as f32 / 1000.0;
+            let found = |text: &str| canvas.as_ref()?.measure_text(text).ok();
+            if let Some(canvas) = canvas {
+                canvas.set_font(&font(key));
+            }
             let width = |text: &str| {
-                canvas
-                    .measure_text(text)
-                    .map_or(0.0, |found| found.width() as f32)
+                found(text).map_or(text.chars().count() as f32 * em / 2.0, |found| {
+                    found.width() as f32
+                })
             };
             let mut stops = vec![0.0];
-            stops.extend(
-                text.char_indices()
-                    .map(|(at, letter)| width(&text[..at + letter.len_utf8()])),
-            );
-            let line = canvas.measure_text("Hg").expect("text metrics");
+            // The browser reads all of a text to measure it, so a long one is measured in parts
+            // and not from its start for each letter.
+            let mut from = (0, 0.0);
+            for (count, (at, letter)) in text.char_indices().enumerate() {
+                let end = at + letter.len_utf8();
+                let stop = from.1 + width(&text[from.0..end]);
+                stops.push(stop);
+                if (count + 1) % MOST_LETTERS == 0 {
+                    from = (end, stop);
+                }
+            }
+            let line = found("Hg");
+            let side = |side: Option<f64>, otherwise: f32| {
+                side.filter(|side| side.is_finite())
+                    .map_or(em * otherwise, |side| side as f32)
+            };
             TextRun {
                 id: text_run_id(key, text),
                 key: key.clone(),
                 glyphs: Vec::new(),
                 metrics: RunMetrics {
                     advance: *stops.last().unwrap_or(&0.0),
-                    ascent: line.font_bounding_box_ascent() as f32,
-                    descent: line.font_bounding_box_descent() as f32,
+                    ascent: side(
+                        line.as_ref()
+                            .map(web_sys::TextMetrics::font_bounding_box_ascent),
+                        1.0,
+                    ),
+                    descent: side(
+                        line.as_ref()
+                            .map(web_sys::TextMetrics::font_bounding_box_descent),
+                        0.2,
+                    ),
                     line_gap: 0.0,
                 },
                 caret: CaretTable { stops },
@@ -70,6 +96,9 @@ struct Painter<'a> {
     pixel: f64,
 }
 
+/// Draws nothing.
+const CLEAR: &str = "rgba(0,0,0,0)";
+
 fn css(color: Color) -> String {
     format!(
         "rgba({},{},{},{})",
@@ -82,9 +111,9 @@ fn css(color: Color) -> String {
 fn solid(paint: &Paint) -> String {
     match paint {
         Paint::Solid(color) => css(*color),
-        Paint::LinearGradient { stops, .. } => {
-            stops.first().map(|stop| css(stop.1)).unwrap_or_default()
-        }
+        Paint::LinearGradient { stops, .. } => stops
+            .first()
+            .map_or_else(|| CLEAR.into(), |stop| css(stop.1)),
     }
 }
 
@@ -149,7 +178,9 @@ impl PrimSink for Painter<'_> {
             Prim::Gradient { rect, stops, .. } => {
                 self.rect(
                     *rect,
-                    &stops.first().map(|stop| css(stop.1)).unwrap_or_default(),
+                    &stops
+                        .first()
+                        .map_or_else(|| CLEAR.into(), |stop| css(stop.1)),
                 );
             }
             Prim::StrokeRect { rect, stroke } => {
@@ -274,6 +305,10 @@ impl PrimSink for Painter<'_> {
 
 /// Draws `scene` on the whole canvas at `scale` device pixels to a point.
 pub fn paint(canvas: &Canvas, scene: &Scene, scale: f64) {
+    // A canvas that is folded away has no size.
+    if !(scale.is_finite() && scale > 0.0) {
+        return;
+    }
     canvas.save();
     let _ = canvas.set_transform(scale, 0.0, 0.0, scale, 0.0, 0.0);
     render_full(

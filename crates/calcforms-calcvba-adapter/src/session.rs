@@ -115,13 +115,41 @@ struct Waiting {
     turns: VecDeque<String>,
     answer: Option<String>,
     copied: Option<String>,
-    pointer: i32,
     repeats: Option<i32>,
     /// The windows of the open forms, the innermost last.
-    open: Vec<(i32, OpenForm)>,
+    open: Vec<Window>,
     windows: i32,
     prompt: Option<Prompt>,
     reply: Option<Reply>,
+}
+
+struct Window {
+    id: i32,
+    form: OpenForm,
+    /// Each form keeps its own mouse pointer, so the outer one's comes back.
+    pointer: i32,
+}
+
+impl Waiting {
+    /// The macro waits no more. What it last copied and answered can still be asked for.
+    fn end(&mut self) {
+        *self = Self {
+            answer: self.answer.take(),
+            copied: self.copied.take(),
+            windows: self.windows,
+            ..Self::default()
+        };
+    }
+    fn step(&self) -> Option<Step> {
+        match (&self.prompt, self.open.last()) {
+            (Some(prompt), _) => Some(Step::Prompt(prompt.clone())),
+            (None, Some(open)) => Some(Step::Form(open.form.clone())),
+            (None, None) => None,
+        }
+    }
+    fn is_waiting(&self) -> bool {
+        self.prompt.is_some() || !self.open.is_empty()
+    }
 }
 
 #[derive(Clone, Default)]
@@ -173,48 +201,55 @@ impl PortableDispatch for Pump {
     fn invoke(&self, member: &str, args: &[Variant]) -> Result<Variant> {
         let argument = |index: usize| args.get(index).map(text).unwrap_or_default();
         let number = |index: usize| args.get(index).and_then(Variant::as_f64).unwrap_or(0.0);
+        let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
         let mut state = self.state();
         match member.to_ascii_lowercase().as_str() {
             // Only a modal form waits here. This host shows no other.
             "opened" if args.get(4).and_then(Variant::as_bool) == Some(true) => {
                 state.windows += 1;
-                let window = state.windows;
-                state.open.push((
-                    window,
-                    OpenForm {
+                let id = state.windows;
+                state.open.push(Window {
+                    id,
+                    form: OpenForm {
                         name: argument(0),
                         caption: argument(1),
                         width: number(2),
                         height: number(3),
                     },
-                ));
-                return Ok(Variant::from_i32(window));
+                    pointer: 0,
+                });
+                return Ok(Variant::from_i32(id));
             }
             "opened" => return Ok(Variant::from_i32(0)),
             "changed" => {
-                let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
-                if let Some((_, form)) = state.open.iter_mut().find(|(open, _)| *open == window) {
+                if let Some(Window { form, .. }) =
+                    state.open.iter_mut().find(|open| open.id == window)
+                {
                     form.caption = argument(1);
                     form.width = number(2);
                     form.height = number(3);
                 }
             }
             "nextinput" => {
+                if state.open.last().is_none_or(|open| open.id != window) {
+                    return Err("only the innermost open form takes input".into());
+                }
                 return match state.turns.pop_front() {
                     Some(turn) => Ok(Variant::from_string(turn)),
                     None if wait::request() => Err("waits for input".into()),
                     None => Err("a modal form cannot wait for input here".into()),
-                }
+                };
             }
             "corner" | "waitinginput" => return Ok(Variant::from_string("")),
             "copied" => state.copied = Some(argument(1)),
-            "pointer" => state.pointer = args.get(1).and_then(Variant::as_i32).unwrap_or(0),
+            "pointer" => {
+                if let Some(open) = state.open.iter_mut().find(|open| open.id == window) {
+                    open.pointer = args.get(1).and_then(Variant::as_i32).unwrap_or(0);
+                }
+            }
             "repeat" => state.repeats = args.get(1).and_then(Variant::as_i32),
             "answer" => state.answer = Some(argument(0)),
-            "closed" => {
-                let window = args.first().and_then(Variant::as_i32).unwrap_or(0);
-                state.open.retain(|(open, _)| *open != window);
-            }
+            "closed" => state.open.retain(|open| open.id != window),
             _ => return Err(format!("CalcForms.Pump has no {member}")),
         }
         Ok(Variant::empty())
@@ -393,7 +428,13 @@ impl FormSession {
     /// Run a public procedure of a standard module, without arguments.
     pub fn start(&self, module: &str, procedure: &str) -> Result<Step> {
         let bound = self.bind(module, procedure)?;
-        *self.pump.state() = Waiting::default();
+        {
+            let mut state = self.pump.state();
+            if state.is_waiting() {
+                return Err("a macro is still waiting".into());
+            }
+            *state = Waiting::default();
+        }
         self.step(self.session.call_bound_waiting(&bound, &[], u64::MAX))
     }
 
@@ -432,8 +473,11 @@ impl FormSession {
     pub fn answer(&self, reply: Reply) -> Result<Step> {
         {
             let mut state = self.pump.state();
-            if state.prompt.is_none() {
-                return Err("no prompt waits for an answer".into());
+            match (&state.prompt, &reply) {
+                (None, _) => return Err("no prompt waits for an answer".into()),
+                (Some(Prompt::MsgBox { .. }), Reply::Button(_))
+                | (Some(Prompt::InputBox { .. }), Reply::Text(_)) => {}
+                _ => return Err("the prompt waits for another kind of answer".into()),
             }
             state.reply = Some(reply);
         }
@@ -447,7 +491,7 @@ impl FormSession {
     }
     /// The mouse pointer that the open form asks for, by the numbers of `fmMousePointer`.
     pub fn pointer(&self) -> i32 {
-        self.pump.state().pointer
+        self.pump.state().open.last().map_or(0, |open| open.pointer)
     }
 
     /// The text the person copied or cut since the last call, for the clipboard.
@@ -467,6 +511,9 @@ impl FormSession {
 
     /// Call a public method of the open form and give its result as text.
     pub fn call(&self, member: &str, argument: Option<&str>) -> Result<String> {
+        if member.contains('\t') {
+            return Err(format!("no form has a method {member:?}"));
+        }
         self.read(match argument {
             Some(argument) => format!("call\t{member}\t{argument}"),
             None => format!("call\t{member}"),
@@ -474,12 +521,19 @@ impl FormSession {
     }
 
     fn read(&self, turn: String) -> Result<String> {
+        self.pump.state().answer = None;
         self.turn(turn)?;
         self.pump
             .state()
             .answer
             .take()
             .ok_or_else(|| "the form gave no answer".into())
+    }
+
+    /// What the macro waits for now, `None` when none waits. A method called with
+    /// [`FormSession::call`] can open a prompt or another form, or close this one.
+    pub fn waits_for(&self) -> Option<Step> {
+        self.pump.state().step()
     }
 
     /// Give the macro up and reset the project, as the VBE's Reset does: its forms go without their
@@ -494,15 +548,19 @@ impl FormSession {
         &self,
         progress: std::result::Result<CallProgress, calcvba_host::Error>,
     ) -> Result<Step> {
-        match progress.map_err(|error| error.to_string())? {
-            CallProgress::Returned(value) => Ok(Step::Returned(value)),
-            CallProgress::Waiting => {
-                let state = self.pump.state();
-                match (&state.prompt, state.open.last()) {
-                    (Some(prompt), _) => Ok(Step::Prompt(prompt.clone())),
-                    (None, Some((_, form))) => Ok(Step::Form(form.clone())),
-                    (None, None) => Err("the macro waits for nothing".into()),
-                }
+        let mut state = self.pump.state();
+        match progress {
+            Ok(CallProgress::Waiting) => state
+                .step()
+                .ok_or_else(|| "the macro waits for nothing".into()),
+            // An error or `End` leaves the forms no chance to say that they closed.
+            Ok(CallProgress::Returned(value)) => {
+                state.end();
+                Ok(Step::Returned(value))
+            }
+            Err(error) => {
+                state.end();
+                Err(error.to_string())
             }
         }
     }

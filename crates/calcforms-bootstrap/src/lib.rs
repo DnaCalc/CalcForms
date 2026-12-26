@@ -52,7 +52,7 @@ pub fn run_form_window(
     let observation_member = configuration.observation_member;
     let scene_path = configuration.scene_path;
     let scale = configuration.scale;
-    let scene = surface.snapshot()?.scene.ok_or("no initial form Scene")?;
+    let scene = surface.scene()?.ok_or("no initial form Scene")?;
     if let Some(path) = scene_path {
         std::fs::write(
             path,
@@ -70,8 +70,8 @@ pub fn run_form_window(
         options.visible = visible;
     }
     let (width, height) = (
-        f64::from(scene.surface.width),
-        f64::from(scene.surface.height),
+        f64::from(scene.surface.width.max(1)),
+        f64::from(scene.surface.height.max(1)),
     );
     let mut window_size = (options.logical_width, options.logical_height);
     let failure = Rc::new(RefCell::new(None));
@@ -82,8 +82,13 @@ pub fn run_form_window(
         configuration.width_pt,
         configuration.height_pt
     );
-    run_scene_window(options, scene, fonts, move |event: &UiEvent, scene| {
+    let ended = run_scene_window(options, scene, fonts, move |event: &UiEvent, scene| {
+        // The first failure is the one to report. More events can come before the window is gone.
+        if callback_failure.borrow().is_some() {
+            return WindowSignal::Close;
+        }
         let mut turn = || -> Result<WindowSignal, String> {
+            let mut activation = false;
             match &event.kind {
                 UiEventKind::CloseRequest(_) => {
                     if !runtime.close_form(0)? {
@@ -93,9 +98,11 @@ pub fn run_form_window(
                 }
                 UiEventKind::Activate(_) => {
                     runtime.perform("PerformActivate")?;
+                    activation = true;
                 }
                 UiEventKind::Deactivate(_) => {
                     runtime.perform("PerformDeactivate")?;
+                    activation = true;
                 }
                 UiEventKind::Resize(event) => {
                     if let Some(size) = event.client_size {
@@ -105,11 +112,16 @@ pub fn run_form_window(
                 }
                 _ => {}
             }
-            let scale = (window_size.0 / width)
-                .min(window_size.1 / height)
-                .max(f64::EPSILON);
-            let Some(turn) = input::dispatch_event(&mut runtime, event, scale)? else {
-                return Ok(WindowSignal::Ignore);
+            // A minimized window has no size.
+            let scale = (window_size.0 / width).min(window_size.1 / height);
+            let scale = if scale > 0.0 { scale } else { 1.0 };
+            let turn = if activation {
+                None
+            } else {
+                let Some(turn) = input::dispatch_event(&mut runtime, event, scale)? else {
+                    return Ok(WindowSignal::Ignore);
+                };
+                Some(turn)
             };
             if let Some((loaded, visible)) = runtime.form_window_state()? {
                 if !loaded {
@@ -119,6 +131,14 @@ pub fn run_form_window(
                     return Ok(WindowSignal::Visibility(false));
                 }
             }
+            // The form's own handler ran, and can have changed anything.
+            let Some(turn) = turn else {
+                runtime.render()?;
+                if let Some(next) = surface.scene()? {
+                    *scene = next;
+                }
+                return Ok(WindowSignal::Redraw);
+            };
             if turn.effect_log.is_empty()
                 || (!turn.repainted && input::is_deferred_plain_text_key(event))
             {
@@ -127,7 +147,7 @@ pub fn run_form_window(
             if !turn.repainted {
                 runtime.render()?;
             }
-            if let Some(next) = surface.snapshot()?.scene {
+            if let Some(next) = surface.scene()? {
                 *scene = next;
             }
             println!(
@@ -148,9 +168,9 @@ pub fn run_form_window(
             }
         }
     })
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| error.to_string());
     if let Some(error) = failure.borrow_mut().take() {
         return Err(error);
     }
-    Ok(())
+    ended
 }

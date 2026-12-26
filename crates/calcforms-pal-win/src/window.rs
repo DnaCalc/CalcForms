@@ -307,8 +307,9 @@ where
         };
         // Present only the damaged rectangles when the platform buffer still holds the
         // previous frame (see `present_plan`); otherwise copy the whole pixmap.
-        let plan = present_plan(reuse, buffer.age(), damaged.len());
         let width_px = width.get() as usize;
+        let whole = buffer.len() >= width_px * height.get() as usize;
+        let plan = present_plan(reuse && whole, buffer.age(), damaged.len());
         let result = if plan == PresentPlan::Unchanged {
             buffer.present()
         } else if plan == PresentPlan::Damaged {

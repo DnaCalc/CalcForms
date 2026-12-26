@@ -127,13 +127,7 @@ impl std::fmt::Debug for AbGlyphShaper {
 
 impl TextShaper for AbGlyphShaper {
     fn shape(&self, key: &TextKey, text: &str) -> TextRun {
-        // The shaper's face must be the one the key names, or the stamped run.key.font
-        // would not match the glyphs (a latent face/id mismatch).
-        debug_assert_eq!(
-            key.font, self.font_id,
-            "AbGlyphShaper face {:?} does not match the requested key font {:?}",
-            self.font_id, key.font
-        );
+        // Another face than the loaded one is measured with it, as `SceneTextResolver` draws it.
         // MSForms Caption/Text/list strings are literal. Underlining is explicit.
         let display = text;
         let accelerator = key
@@ -247,15 +241,22 @@ pub(crate) fn gdi_glyph_mask(
                 * factor,
         );
     }
+    if ![left, top, right, bottom]
+        .iter()
+        .all(|edge| edge.abs() < 1e9)
+    {
+        return Err("a glyph stands nowhere".into());
+    }
     // Hinting can move an outline edge to the adjacent device pixel. This
     // allocation margin does not change the glyph's position or ink bounds.
     let left = left.floor() as i32 - 3;
     let top = top.floor() as i32 - 3;
-    let width = (right.ceil() as i32 - left + 3).max(1) as u32;
-    let height = (bottom.ceil() as i32 - top + 3).max(1) as u32;
-    if u64::from(width) * u64::from(height) > 16_777_216 {
+    let width = (i64::from(right.ceil() as i32) - i64::from(left) + 3).max(1);
+    let height = (i64::from(bottom.ceil() as i32) - i64::from(top) + 3).max(1);
+    if width.saturating_mul(height) > 16_777_216 {
         return Err("glyph mask exceeds the raster allocation limit".into());
     }
+    let (width, height) = (width as u32, height as u32);
     let target = dwrote::GdiInterop::create().create_bitmap_render_target(width, height);
     target.set_pixels_per_dip(1.0);
     if target
@@ -375,6 +376,12 @@ pub fn load_desktop_text(
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "font failed to parse"))?;
     #[cfg(windows)]
     {
+        if font.units_per_em().is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the font has no design size",
+            ));
+        }
         let bytes = Arc::new(bytes);
         dwrote::FontFile::new_from_buffer(bytes.clone())
             .and_then(|file| file.create_face(0, 0).ok())
@@ -428,10 +435,7 @@ impl TextShaper for GdiClassicShaper {
         text: &str,
         rounding: FontEmRounding,
     ) -> TextRun {
-        assert_eq!(
-            key.font, self.font_id,
-            "requested face differs from loaded face"
-        );
+        // Another face than the loaded one is measured with it, as `SceneTextResolver` draws it.
         // Keep the supplied scale for integer font fitting. Reconstructing 4/3
         // from its rounded micro-unit identity would turn an exact 11 into
         // 10.999997 and incorrectly truncate it to ten pixels.
@@ -449,30 +453,38 @@ impl TextShaper for GdiClassicShaper {
             .expect("validated font bytes")
             .create_face(0, 0)
             .expect("validated font face");
-        let metrics = if glyph_ids.is_empty() {
+        let units = self.font.units_per_em().expect("checked when loaded");
+        let widths: Vec<f32> = if glyph_ids.is_empty() {
             vec![]
+        } else if let Ok(metrics) = face.gdi_compatible_glyph_metrics(
+            em_px,
+            1.0,
+            std::ptr::null(),
+            false,
+            &glyph_ids,
+            false,
+        ) {
+            metrics
+                .iter()
+                .map(|metric| metric.advanceWidth as f32)
+                .collect()
         } else {
-            face.gdi_compatible_glyph_metrics(
-                em_px,
-                1.0,
-                std::ptr::null(),
-                false,
-                &glyph_ids,
-                false,
-            )
-            .expect("GDI-compatible metrics for valid face glyphs")
+            // A size that GDI has no letters for. The design widths are as near as any.
+            glyph_ids
+                .iter()
+                .map(|id| self.font.h_advance_unscaled(ab_glyph::GlyphId(*id)))
+                .collect()
         };
-        let units = self.font.units_per_em().expect("TrueType design em");
         let mut glyphs = Vec::with_capacity(glyph_ids.len());
         let mut stops = vec![0.0];
         let mut pen_px = 0.0;
-        for (glyph_id, metric) in glyph_ids.into_iter().zip(metrics) {
+        for (glyph_id, width) in glyph_ids.into_iter().zip(widths) {
             glyphs.push(PositionedGlyph {
                 glyph_id,
                 x: pen_px / scale,
                 y: 0.0,
             });
-            pen_px += (metric.advanceWidth as f32 * em_px / units).round();
+            pen_px += (width * em_px / units).round();
             stops.push(pen_px / scale);
         }
         let scaled = self

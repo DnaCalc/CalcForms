@@ -5,7 +5,7 @@
 //! show yet, a picture for one, is listed in [`PersistedControl::omitted`].
 //! Record layouts: MS-OFORMS 2.2 and `ms_oforms_persistence_facts.v1.json` (oxforms-jbjp.3).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 
@@ -357,22 +357,12 @@ pub fn read(file: &[u8], at: &Path) -> Result<SavedForm> {
     let mut controls = Vec::new();
     let mut missing = Vec::new();
     let form = container(&mut storage, at, None, None, &mut controls, &mut missing, 0)?;
-    for (at, control) in controls.iter().enumerate() {
-        let page_names = control.pages.iter().map(|page| page.name.as_str());
-        let own = (control.kind == ControlKind::MultiPage)
-            .then_some(page_names)
-            .into_iter()
-            .flatten();
-        for name in own.chain([control.name.as_str()]) {
-            let again = controls[at + 1..].iter().any(|other| {
-                other.name.eq_ignore_ascii_case(name)
-                    || other.kind == ControlKind::MultiPage
-                        && other
-                            .pages
-                            .iter()
-                            .any(|page| page.name.eq_ignore_ascii_case(name))
-            });
-            if !valid_name(name) || again {
+    let mut names = HashSet::new();
+    for control in &controls {
+        let pages = (control.kind == ControlKind::MultiPage).then_some(&control.pages);
+        let pages = pages.into_iter().flatten().map(|page| &page.name);
+        for name in pages.chain([&control.name]) {
+            if !valid_name(name) || !names.insert(name.to_lowercase()) {
                 return Err(format!("invalid or duplicate control name {name:?}"));
             }
         }
@@ -428,7 +418,12 @@ pub fn names(file: &[u8], at: &Path) -> Vec<String> {
         return names;
     };
     let mut storages = vec![(at.to_path_buf(), 0)];
+    let mut seen = HashSet::new();
     while let Some((path, depth)) = storages.pop() {
+        // Several controls of a damaged form can name one storage.
+        if !seen.insert(path.clone()) {
+            continue;
+        }
         let Ok((_, sites)) =
             stream(&mut storage, &path.join("f")).and_then(|bytes| form_control(&bytes))
         else {
@@ -439,6 +434,9 @@ pub fn names(file: &[u8], at: &Path) -> Vec<String> {
                 if let Ok(nested) = child(&storage, &path, &site) {
                     storages.push((nested, depth + 1));
                 }
+            }
+            if names.len() >= MAX_CONTROLS {
+                return names;
             }
             names.push(site.name);
         }
@@ -1196,7 +1194,11 @@ fn container(
         .filter(|&parent| page.is_none() && controls[parent].kind == ControlKind::MultiPage)
         .map(|parent| Ok::<_, String>((parent, page_ids(&stream(storage, &path.join("x"))?)?)))
         .transpose()?;
+    let mut nested_ids = HashSet::new();
     for site in sites {
+        if site.flags & 1 << 4 == 0 && !nested_ids.insert(site.id) {
+            return Err(format!("{} shares its storage", site.name));
+        }
         let own_data = if site.flags & 1 << 4 != 0 {
             Some(objects.take(site.size)?)
         } else {
@@ -1288,6 +1290,10 @@ fn container(
         let Some(nested) = nested else { continue };
         if kind == ControlKind::MultiPage {
             let count = page_ids(&stream(storage, &nested.join("x"))?)?.len();
+            let pages: usize = controls.iter().map(|control| control.pages.len()).sum();
+            if pages + count > MAX_CONTROLS {
+                return Err("form has too many pages".into());
+            }
             controls[index].pages = vec![PersistedPage::default(); count];
         }
         let own = container(
@@ -1639,10 +1645,8 @@ pub fn rewritten(
                 continue;
             }
             "Place" => {
-                let place: Vec<f64> = value.split(' ').flat_map(str::parse).collect();
-                let [.., width, height] = place[..] else {
-                    return Err(format!("{property} is {value:?}"));
-                };
+                let [_, _, width, height] =
+                    position_of(value).ok_or_else(|| format!("{property} is {value:?}"))?;
                 let size = (himetric(width), himetric(height));
                 if record.pairs.get(&size_bit(kind)) != Some(&size) {
                     record.set_pair(size_bit(kind), size);
@@ -1722,6 +1726,18 @@ pub fn rewritten(
     Ok(Some(own))
 }
 
+/// Left, top, width and height in points, as a running control says where it is.
+pub fn position_of(text: &str) -> Option<[f64; 4]> {
+    let place: Vec<f64> = text
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<std::result::Result<_, _>>()
+        .ok()?;
+    let place: [f64; 4] = place.try_into().ok()?;
+    let good = place.iter().all(|side| side.is_finite()) && place[2] >= 0.0 && place[3] >= 0.0;
+    good.then_some(place)
+}
+
 /// Give a `TextProps` the font `font`: its size, its effects (1 bold, 2 italic, 4 underline, 8
 /// strikethrough), its weight and its name. Whether that changes the record.
 fn set_font(record: &mut Record, font: &str) -> Result<bool> {
@@ -1732,6 +1748,11 @@ fn set_font(record: &mut Record, font: &str) -> Result<bool> {
     let effects: u32 = part()?.parse().map_err(|_| bad())?;
     let weight: u32 = part()?.parse().map_err(|_| bad())?;
     let name = part()?;
+    let twips = (size * 20.0).round();
+    // The sizes that `text_props` reads.
+    if !(1.0..=4_294_967.0).contains(&twips) || effects > 15 {
+        return Err(bad());
+    }
     let mut changed = false;
     let mut number = |record: &mut Record, bit, value, default| {
         if record.number(bit).unwrap_or(default) != value {
@@ -1741,7 +1762,7 @@ fn set_font(record: &mut Record, font: &str) -> Result<bool> {
     };
     let saved = record.number(1).unwrap_or(0);
     number(record, 1, saved & !15 | effects, 0);
-    number(record, 2, (size * 20.0).round() as u32, 160);
+    number(record, 2, twips as u32, 160);
     let regular = if saved & 1 != 0 { 700 } else { 400 };
     number(record, 7, weight, regular);
     if !(record.has(0) && record.text(0) == name) {

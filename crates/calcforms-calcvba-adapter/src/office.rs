@@ -114,7 +114,7 @@ impl WorkbookForm {
         let unread = |picture: &Option<Vec<u8>>| {
             picture
                 .as_ref()
-                .is_some_and(|file| picture_state(file).is_none())
+                .is_some_and(|file| !calcforms_pal::picture::Picture::is_known(file))
         };
         if unread(&self.picture) {
             omitted.push(format!("{}.Picture", self.name));
@@ -277,6 +277,9 @@ impl WorkbookForm {
         {
             return Err("form source uses the reserved CalcFormsHost member prefix".into());
         }
+        if !valid_name(&self.name) {
+            return Err(format!("invalid form name {:?}", self.name));
+        }
         let source = self.original_source.replace("\r\n", "\n");
         let lines: Vec<_> = source
             .lines()
@@ -284,19 +287,12 @@ impl WorkbookForm {
             .collect();
         let procedure = lines
             .iter()
-            .position(|line| {
-                let tokens: Vec<_> = line.split_whitespace().take(3).collect();
-                tokens.iter().take(2).any(|word| {
-                    ["Sub", "Function", "Property"]
-                        .iter()
-                        .any(|kind| word.eq_ignore_ascii_case(kind))
-                })
-            })
+            .position(|line| procedure_name(line).is_some())
             .unwrap_or(lines.len());
         let declarations = lines[..procedure].join("\n");
         let procedures = lines[procedure..].join("\n");
         let mut members = String::from("Implements ICalcFormsLifecycle\n");
-        let mut build = format!("    Set CalcFormsHostForm = New MSForms.UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), self.width, self.height);
+        let mut build = format!("    Set CalcFormsHostForm = New MSForms.UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), points(self.width)?, points(self.height)?);
         if let Some(color) = self.back_color {
             build.push_str(&format!(
                 "    CalcFormsHostForm.BackColor = {}\n",
@@ -315,13 +311,10 @@ impl WorkbookForm {
         build.push_str("    Set CalcFormsHostReducer = New MSForms.OxReducer\n    CalcFormsHostReducer.Init CalcFormsHostForm\n");
         let handled = |event: &str| {
             let handler = format!("UserForm_{event}");
-            procedures.lines().any(|line| {
-                line.split_whitespace().any(|word| {
-                    word.split('(')
-                        .next()
-                        .is_some_and(|word| word.eq_ignore_ascii_case(&handler))
-                })
-            })
+            procedures
+                .lines()
+                .filter_map(procedure_name)
+                .any(|name| name.eq_ignore_ascii_case(&handler))
         };
         // The form's own mouse and keyboard events go to the handlers that the form's code has.
         let mut form = String::from("Private WithEvents CalcFormsHostForm As MSForms.UserForm");
@@ -370,8 +363,7 @@ impl WorkbookForm {
                     "Private CalcFormsHostReducer As MSForms.OxReducer\n{}",
                     if self.cells { CELLS } else { "" }
                 ),
-            )
-            .replace("%BUILD%", &build);
+            );
         host.push_str(include_str!(
             "../../../vba/calcforms/runtime/WorkbookFormLifetime.vba"
         ));
@@ -406,7 +398,9 @@ impl WorkbookForm {
             .unwrap_or_else(|| "\"\"".into());
         host = host
             .replace("%INPUT%", &input)
-            .replace("%FORM_NAME%", &self.name);
+            .replace("%FORM_NAME%", &self.name)
+            // Last, because the form's own texts can hold any of these words.
+            .replace("%BUILD%", &build);
         let mut attributes = ModuleAttributes::named(&self.name);
         attributes.vb_predeclared_id = true;
         // CalcVBA currently persists FormModule items but does not emit their
@@ -429,6 +423,14 @@ impl WorkbookForm {
     /// Declares each control and writes the statements that make it. A control gets its saved state
     /// before its variable is set, so that its handlers do not run: loading a form raises no events.
     pub(crate) fn build_controls(&self, members: &mut String, build: &mut String) -> Result<()> {
+        // The names stand in the generated code as they are.
+        for control in &self.controls {
+            let pages = (control.kind == ControlKind::MultiPage).then_some(&control.pages);
+            let pages = pages.into_iter().flatten().map(|page| &page.name);
+            if let Some(bad) = pages.chain([&control.name]).find(|name| !valid_name(name)) {
+                return Err(format!("invalid control name {bad:?}"));
+            }
+        }
         let mut kinds: Vec<ControlKind> = Vec::new();
         let own_font = self.properties.iter().any(|(property, value)| {
             property.starts_with("Font.") && *property != "Font.Size" && *value != literal(FACES[0])
@@ -442,7 +444,7 @@ impl WorkbookForm {
                         || control.underline
                         || control.strikethrough)
             });
-        for control in &self.controls {
+        for (at, control) in self.controls.iter().enumerate() {
             let class = control.kind.class_name();
             let new = format!("CalcFormsHostNew{class}");
             if !kinds.contains(&control.kind) {
@@ -453,11 +455,19 @@ impl WorkbookForm {
                 "Public WithEvents {} As MSForms.{class}\n",
                 control.name
             ));
-            let owner = match (control.parent, control.page) {
-                (None, _) => "CalcFormsHostForm",
-                (Some(parent), None) => &self.controls[parent].name,
-                (Some(parent), Some(page)) => &self.controls[parent].pages[page].name,
-            };
+            // A container is made before what stands in it.
+            let parent = control.parent.map(|parent| self.controls[..at].get(parent));
+            let owner = match (parent, control.page) {
+                (None, _) => Some("CalcFormsHostForm"),
+                (Some(Some(parent)), None) if parent.kind == ControlKind::Frame => {
+                    Some(parent.name.as_str())
+                }
+                (Some(Some(parent)), Some(page)) if parent.kind == ControlKind::MultiPage => {
+                    parent.pages.get(page).map(|page| page.name.as_str())
+                }
+                _ => None,
+            }
+            .ok_or_else(|| format!("{} stands in no container", control.name))?;
             build.push_str(&format!(
                 "    Set {new} = {owner}.Controls.Add(\"Forms.{class}.1\", {})\n",
                 literal(&control.name)
@@ -512,7 +522,7 @@ impl WorkbookForm {
             if matches!(control.kind, ControlKind::MultiPage | ControlKind::TabStrip)
                 && !["", "0", "-1"].contains(&control.value.as_str())
             {
-                build.push_str(&format!("    {new}.Value = {}\n", control.value));
+                build.push_str(&format!("    {new}.Value = {}\n", whole(control)?));
             }
         }
         let mut names: Vec<&str> = Vec::new();
@@ -742,7 +752,8 @@ pub fn support_modules<'f>(forms: impl IntoIterator<Item = &'f str>) -> [ModuleU
     let mut new_form = String::from(
         "Private Function NewForm(ByVal Name As String) As Object\n    Select Case Name\n",
     );
-    for form in forms {
+    // A form of another name composes to no class.
+    for form in forms.into_iter().filter(|form| valid_name(form)) {
         new_form.push_str(&format!(
             "        Case LCase$({}): Set NewForm = New {form}\n",
             literal(form)
@@ -752,6 +763,42 @@ pub fn support_modules<'f>(forms: impl IntoIterator<Item = &'f str>) -> [ModuleU
     let [.., user_forms] = &mut modules;
     user_forms.source.push_str(&new_form);
     modules
+}
+
+/// The name of the procedure that starts on `line`.
+fn procedure_name(line: &str) -> Option<&str> {
+    let scope = |word: &&str| {
+        ["Public", "Private", "Friend", "Static"]
+            .iter()
+            .any(|scope| word.eq_ignore_ascii_case(scope))
+    };
+    let mut words = line.split_whitespace().skip_while(scope);
+    let kind = words.next()?;
+    let is_property = kind.eq_ignore_ascii_case("Property");
+    if !(is_property || kind.eq_ignore_ascii_case("Sub") || kind.eq_ignore_ascii_case("Function")) {
+        return None;
+    }
+    let name = if is_property {
+        words.nth(1)
+    } else {
+        words.next()
+    };
+    // A name on a next line is one that nobody asks for.
+    Some(name.map_or("", |name| name.split('(').next().unwrap_or(name)))
+}
+
+/// A length that generated code can hold.
+fn points(value: f64) -> Result<f64> {
+    value
+        .is_finite()
+        .then_some(value)
+        .ok_or_else(|| format!("a length is {value}"))
+}
+
+/// The value of a control that keeps a whole number.
+fn whole(control: &PersistedControl) -> Result<i32> {
+    let value = control.value.trim().parse();
+    value.map_err(|_| format!("{} has the unknown value {:?}", control.name, control.value))
 }
 
 /// The properties to set on a new control, in order, and their values as VBA expressions. A new control
@@ -770,7 +817,7 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
         ("Width", control.width),
         ("Height", control.height),
     ] {
-        state.push((property, value.to_string()));
+        state.push((property, points(value)?.to_string()));
     }
     for (property, value) in [
         ("Core.Visible", control.visible),
@@ -785,7 +832,7 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
         state.push(("Core.TabIndex", control.tab_index.to_string()));
     }
     if kind.has_font() {
-        state.push(("Core.FontSize", control.font_size.to_string()));
+        state.push(("Core.FontSize", points(control.font_size)?.to_string()));
         // MS Sans Serif stands for the default face in every form that the library is measured on.
         if !is_default_face(&control.font_name) {
             state.push(("Font.Name", literal(&control.font_name)));
@@ -893,7 +940,7 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
             }
             // A control without saved state stands at a new one's value.
             if !control.value.is_empty() {
-                state.push(("Value", control.value.clone()));
+                state.push(("Value", whole(control)?.to_string()));
             }
         }
         _ => {}

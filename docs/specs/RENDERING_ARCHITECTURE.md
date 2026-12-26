@@ -324,6 +324,20 @@ still holds the previous frame. A hand edit of `Scene.nodes` must call `recomput
 the caches. `CALCFORMS_AUDIT_INVALIDATION` makes every incremental `UserForm.Render` re-render all
 controls and report any frame-token difference as `audit-stale` (tests/invalidation_audit.rs).
 
+### 7.1 Limits
+
+A patch comes over the VBA boundary, so the kernel does not trust its shape or its numbers.
+
+- Nodes are painted 200 levels deep, and a frame visits each node as often as the scene has nodes
+  at most. A node that holds itself, or a chain that is deeper, is cut there.
+- `Reorder`, a change of the surface's size or resolution, and an edit of a node with children
+  damage what those children covered before and cover after.
+- A rectangle with a coordinate that is no number is empty. A headless picture has at most 2^30 bytes.
+- Pictures are kept up to 512 MB (128 MB in a page) and shaped text up to 2,000,000 glyphs. What was not
+  used for the longest goes first, and is made again when a form asks for it.
+- A picture is taken when its header gives sides above 0 and up to 2,000,000 points.
+- 1,024 font names of up to 256 bytes are known. Any further name stands for Tahoma.
+
 ## 8. Text and metrics
 
 Text crosses **by reference, not by per-frame string** (per-frame measurement

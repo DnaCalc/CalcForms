@@ -139,12 +139,7 @@ impl SheetState {
     }
     /// Where it is now, if it moved: left, top, width and height, in points from the sheet's corner.
     pub fn place(&self) -> Option<[f64; 4]> {
-        let place: Vec<f64> = self
-            .property("Place")?
-            .split(' ')
-            .flat_map(str::parse)
-            .collect();
-        place.try_into().ok()
+        calcforms_formfile::position_of(self.property("Place")?)
     }
     /// Whether it is shown, if that changed.
     pub fn visible(&self) -> Option<bool> {
@@ -329,12 +324,8 @@ impl SheetControls {
         let mut form = WorkbookForm::new(&self.module, 0.0, 0.0);
         form.controls = self.controls.clone();
         form.cells = true;
-        if let Some(bad) = form
-            .controls
-            .iter()
-            .find(|control| !valid_name(&control.name))
-        {
-            return Err(format!("invalid control name {:?}", bad.name));
+        if !valid_name(&self.module) {
+            return Err(format!("invalid module name {:?}", self.module));
         }
         let (mut declarations, mut build) = (String::new(), String::new());
         form.build_controls(&mut declarations, &mut build)?;
@@ -361,7 +352,8 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
     let mut build = String::new();
     let (mut find, mut turn, mut place) = (String::new(), String::new(), String::new());
     let mut states = String::new();
-    for sheet in sheets {
+    // `members` refuses a module of another name, so it has none of these procedures.
+    for sheet in sheets.iter().filter(|sheet| valid_name(&sheet.module)) {
         let module = &sheet.module;
         let name = literal(module);
         build.push_str(&format!("    {module}.CalcFormsHostBuildControls\n"));

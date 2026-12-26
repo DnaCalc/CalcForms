@@ -921,3 +921,20 @@ End Sub
     assert_eq!(cells[0], "2 Integer 380:2 0:0 0:1 0:2 0:3 380:3 0:3 6:3 ");
     assert_eq!(cells[1], "2");
 }
+
+/// What a file says goes into the form's class as it is, also where it looks like a place to fill in.
+#[test]
+fn a_caption_and_names_from_a_file_stay_what_they_are() {
+    let mut form = WorkbookForm::new("OrderForm", 270.0, 180.0);
+    form.caption = "%FORM_NAME% %BUILD%".into();
+    let (unit, _) = form.module_and_generated_lines().unwrap();
+    assert!(
+        unit.source.contains("\"%FORM_NAME% %BUILD%\""),
+        "{}",
+        unit.source
+    );
+    for name in ["A B", "A()\nEnd Sub", "", "1st"] {
+        form.controls = vec![control(name, ControlKind::Label, 6.0, "")];
+        assert!(form.module_and_generated_lines().is_err(), "{name:?}");
+    }
+}
