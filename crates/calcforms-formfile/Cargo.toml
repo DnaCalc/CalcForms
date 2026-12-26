@@ -11,4 +11,4 @@ cfb = "0.10"
 encoding_rs = "0.8"
 
 [dev-dependencies]
-calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "67c9c78ed4103d9f7d37b781f029db629aae55d7" }
+calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "a0c80c35d0fe369c14441f8c6a3681fcc72ffec9" }
