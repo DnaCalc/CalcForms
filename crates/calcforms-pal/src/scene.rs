@@ -28,6 +28,8 @@ use crate::{
 pub const SCENE_VERSION: u16 = 1;
 /// Scene patch wire schema version.
 pub const SCENE_PATCH_VERSION: u16 = 1;
+/// Maximum ancestor/child traversal depth to guard against cyclic or pathological scenes.
+pub const MAX_SCENE_DEPTH: usize = 64;
 
 /// Opaque, stable per-node identity. VBA interns it from
 /// `(form_id, control_id, sub_part_tag)`. The kernel never interprets it beyond
@@ -822,8 +824,12 @@ impl Scene {
     #[must_use]
     pub fn absolute_transform(&self, id: NodeId) -> Affine {
         let mut chain = Vec::new();
+        let mut visited = HashSet::new();
         let mut cur = Some(id);
         while let Some(node_id) = cur {
+            if chain.len() >= MAX_SCENE_DEPTH || !visited.insert(node_id) {
+                break;
+            }
             let Some(node) = self.get(node_id) else { break };
             chain.push(node.transform);
             cur = node.parent;
@@ -839,27 +845,47 @@ impl Scene {
     /// same parents walk each ancestor chain once. The memo is dropped whenever an edit
     /// changes a transform or a parent link.
     fn absolute_transform_memo(&self, id: NodeId, memo: &mut HashMap<NodeId, Affine>) -> Affine {
+        let mut visiting = HashSet::new();
+        self.absolute_transform_memo_inner(id, memo, &mut visiting, 0)
+            .0
+    }
+
+    fn absolute_transform_memo_inner(
+        &self,
+        id: NodeId,
+        memo: &mut HashMap<NodeId, Affine>,
+        visiting: &mut HashSet<NodeId>,
+        depth: usize,
+    ) -> (Affine, bool) {
         if let Some(xf) = memo.get(&id) {
-            return *xf;
+            return (*xf, true);
         }
-        let xf = match self.get(id) {
-            None => Affine::IDENTITY,
+        if depth >= MAX_SCENE_DEPTH || !visiting.insert(id) {
+            return (Affine::IDENTITY, false);
+        }
+        let (xf, complete) = match self.get(id) {
+            None => (Affine::IDENTITY, true),
             Some(node) => match node.parent {
-                Some(parent) if self.get(parent).is_some() => self
-                    .absolute_transform_memo(parent, memo)
-                    .compose(node.transform),
-                _ => Affine::IDENTITY.compose(node.transform),
+                Some(parent) if self.get(parent).is_some() => {
+                    let (parent_xf, complete) =
+                        self.absolute_transform_memo_inner(parent, memo, visiting, depth + 1);
+                    (parent_xf.compose(node.transform), complete)
+                }
+                _ => (Affine::IDENTITY.compose(node.transform), true),
             },
         };
-        memo.insert(id, xf);
-        xf
+        visiting.remove(&id);
+        if complete {
+            memo.insert(id, xf);
+        }
+        (xf, complete)
     }
 
     /// Rebuild the subtree extents of every node reachable from the root.
     fn rebuild_extents(&mut self) {
         let mut cache = HashMap::new();
         let mut visiting = HashSet::new();
-        self.extent_of(self.root, &mut cache, &mut visiting);
+        self.extent_of(self.root, &mut cache, &mut visiting, 0);
         self.extent_cache = cache;
     }
 
@@ -871,9 +897,13 @@ impl Scene {
         id: NodeId,
         cache: &mut HashMap<NodeId, Extent>,
         visiting: &mut HashSet<NodeId>,
+        depth: usize,
     ) -> Option<Extent> {
         if let Some(e) = cache.get(&id) {
             return Some(*e);
+        }
+        if depth >= MAX_SCENE_DEPTH {
+            return Some(Extent::Unbounded);
         }
         let node = self.get(id)?;
         if !visiting.insert(id) {
@@ -882,7 +912,7 @@ impl Scene {
         let mut children = RectF::new(0.0, 0.0, 0.0, 0.0);
         let mut unbounded = node.bounds.is_empty();
         for child in &node.children {
-            let Some(extent) = self.extent_of(*child, cache, visiting) else {
+            let Some(extent) = self.extent_of(*child, cache, visiting, depth + 1) else {
                 continue;
             };
             match extent {
@@ -913,10 +943,11 @@ impl Scene {
     fn refresh_extent_chain(&mut self, id: NodeId) {
         let mut cur = Some(id);
         let mut hops = 0usize;
+        let mut visited = HashSet::new();
         while let Some(node_id) = cur {
             hops += 1;
-            if hops > self.nodes.len() + 1 {
-                // A parent cycle: fall back to a full rebuild rather than loop.
+            if hops > MAX_SCENE_DEPTH || hops > self.nodes.len() + 1 || !visited.insert(node_id) {
+                // A parent cycle or excessive depth: fall back to a full rebuild rather than loop.
                 self.rebuild_extents();
                 return;
             }
@@ -926,7 +957,7 @@ impl Scene {
             let parent = node.parent;
             let before = self.extent_cache.remove(&node_id);
             let mut cache = std::mem::take(&mut self.extent_cache);
-            let after = self.extent_of(node_id, &mut cache, &mut HashSet::new());
+            let after = self.extent_of(node_id, &mut cache, &mut HashSet::new(), 0);
             self.extent_cache = cache;
             // The edited node's parent always needs a look (the child's transform enters its
             // extent even when the child's own extent is unchanged); above that, stop as soon
@@ -1164,7 +1195,8 @@ pub trait PrimSink {
 /// deterministic canonical render path. `render_headless` generalized to the full
 /// vocabulary.
 pub fn render_full(scene: &Scene, sink: &mut dyn PrimSink) {
-    render_node(scene, scene.root, Affine::IDENTITY, sink, None);
+    let mut visiting = HashSet::new();
+    render_node(scene, scene.root, Affine::IDENTITY, sink, None, &mut visiting, 0);
 }
 
 /// Render only nodes intersecting the damage rects (z/clip-aware via the same
@@ -1173,7 +1205,8 @@ pub fn render_full(scene: &Scene, sink: &mut dyn PrimSink) {
 /// A subtree whose cached paint extent misses every damage rect is skipped without being
 /// visited, so the walk costs in proportion to the part of the tree near the damage.
 pub fn render_damage(scene: &Scene, sink: &mut dyn PrimSink, damage: &DamageSet) {
-    render_node(scene, scene.root, Affine::IDENTITY, sink, Some(damage));
+    let mut visiting = HashSet::new();
+    render_node(scene, scene.root, Affine::IDENTITY, sink, Some(damage), &mut visiting, 0);
 }
 
 fn render_node(
@@ -1182,9 +1215,18 @@ fn render_node(
     parent_abs: Affine,
     sink: &mut dyn PrimSink,
     damage: Option<&DamageSet>,
+    visiting: &mut HashSet<NodeId>,
+    depth: usize,
 ) {
-    let Some(node) = scene.get(id) else { return };
+    if depth >= MAX_SCENE_DEPTH || !visiting.insert(id) {
+        return;
+    }
+    let Some(node) = scene.get(id) else {
+        visiting.remove(&id);
+        return;
+    };
     if !node.visible {
+        visiting.remove(&id);
         return;
     }
     // The absolute transform is carried down from the parent instead of re-walked to the
@@ -1193,6 +1235,7 @@ fn render_node(
     if let Some(d) = damage {
         if let Some(extent) = scene.subtree_extent(id) {
             if !d.covers(abs_xf.apply_rect(extent)) {
+                visiting.remove(&id);
                 return;
             }
         }
@@ -1213,13 +1256,14 @@ fn render_node(
     }
 
     for child in &node.children {
-        render_node(scene, *child, abs_xf, sink, damage);
+        render_node(scene, *child, abs_xf, sink, damage, visiting, depth + 1);
     }
 
     if node.clip.is_some() {
         sink.pop_clip();
     }
     sink.pop_transform();
+    visiting.remove(&id);
 }
 
 /// Topmost (by z, then arena order) hit node whose absolute bounds contain the
@@ -2707,5 +2751,57 @@ mod tests {
         let mut fresh = scene.clone();
         fresh.recompute_frame_hash();
         assert_eq!(scene.extent_cache, fresh.extent_cache);
+    }
+
+    #[test]
+    fn cyclic_and_deep_scenes_do_not_overflow_or_loop() {
+        struct Counting(usize);
+        impl PrimSink for Counting {
+            fn push_transform(&mut self, _t: Affine) {
+                self.0 += 1;
+            }
+            fn pop_transform(&mut self) {}
+            fn push_clip(&mut self, _rect: RectF) {}
+            fn pop_clip(&mut self) {}
+            fn draw(&mut self, _prim: &Prim) {}
+        }
+
+        let mut scene = Scene::new(SurfaceSize::new(100, 100), dpi(), NodeId(1));
+        let mut a = SceneNode::new(NodeId(1));
+        a.parent = Some(NodeId(2));
+        a.children = vec![NodeId(2)];
+        a.bounds = RectF::new(0.0, 0.0, 10.0, 10.0);
+        let mut b = SceneNode::new(NodeId(2));
+        b.parent = Some(NodeId(1));
+        b.children = vec![NodeId(1)];
+        b.bounds = RectF::new(0.0, 0.0, 10.0, 10.0);
+        let patch = patch_of(&scene, vec![NodeEdit::Upsert(a), NodeEdit::Upsert(b)]);
+        scene.apply_patch(&patch).expect("cyclic patch should not overflow");
+        let _ = scene.absolute_transform(NodeId(1));
+        let mut sink = Counting(0);
+        render_full(&scene, &mut sink);
+        assert_eq!(sink.0, 2);
+
+        let mut deep = Scene::new(SurfaceSize::new(100, 100), dpi(), NodeId(0));
+        let total = MAX_SCENE_DEPTH + 20;
+        let edits = (0..total)
+            .map(|i| {
+                let mut node = SceneNode::new(NodeId(i as u64));
+                node.parent = if i == 0 { None } else { Some(NodeId((i - 1) as u64)) };
+                if i + 1 < total {
+                    node.children = vec![NodeId((i + 1) as u64)];
+                }
+                node.transform = Affine::translate(1.0, 0.0);
+                node.bounds = RectF::new(0.0, 0.0, 1.0, 1.0);
+                NodeEdit::Upsert(node)
+            })
+            .collect();
+        let deep_patch = patch_of(&deep, edits);
+        deep.apply_patch(&deep_patch).expect("deep patch should not overflow");
+        let xf = deep.absolute_transform(NodeId((total - 1) as u64));
+        assert_eq!(xf.tx, MAX_SCENE_DEPTH as f32);
+        let mut sink = Counting(0);
+        render_full(&deep, &mut sink);
+        assert_eq!(sink.0, MAX_SCENE_DEPTH);
     }
 }
