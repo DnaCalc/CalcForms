@@ -1390,6 +1390,29 @@ Private Function IOxControl_OnCut() As String
     If Len(IOxControl_OnCut) > 0 Then ReplaceSelection "", True
 End Function
 
+' --- The clipboard in code. Copy and Cut take the selected text. ---
+Public Sub Copy()
+    Dim Text As String
+    Text = IOxControl_OnCopy()
+    If Len(Text) > 0 Then mCore.PutOnClipboard Text
+End Sub
+
+Public Sub Cut()
+    Dim Text As String
+    Text = IOxControl_OnCut()
+    If Len(Text) > 0 Then mCore.PutOnClipboard Text
+End Sub
+
+Public Sub Paste()
+    Dim Text As String
+    If mCore.TakeFromClipboard(Text) Then IOxControl_OnPaste Text, fmActionPaste, 0
+End Sub
+
+Public Property Get CanPaste() As Boolean
+    Dim Text As String
+    CanPaste = mCore.TakeFromClipboard(Text)
+End Property
+
 ' A TextBox neither fires Click nor shows a pressed visual (it takes capture + the caret).
 Private Property Get IOxControl_SupportsClick() As Boolean
     IOxControl_SupportsClick = mCore.SupportsClick

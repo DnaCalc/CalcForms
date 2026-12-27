@@ -48,6 +48,7 @@ Private mDirty As Boolean
 ' paints a pressed CommandButton/CheckBox face), so a change marks the control dirty. Owned
 ' by OxInteractionManager through the OxReducer facade, never by user code; not persisted form state.
 Private mPressed As Boolean
+Private Const OX_DATA_OBJECT As String = "new:{1C3B4210-F441-11CE-B9EA-00AA006B1A69}"
 Private mHost As IOxControlHost
 Private mOwner As IOxControl
 Private mPeerControls As Controls
@@ -1310,6 +1311,25 @@ Public Sub SetFocus()
     If mHost Is Nothing Then Err.Raise 91, "CalcForms", "The control is not on a form"
     mHost.OnFocusRequested mOwner
 End Sub
+
+' --- The clipboard, for Copy, Cut, Paste and CanPaste in code ---
+' It is the clipboard of MSForms.DataObject, so the host decides whether that is the person's own.
+Public Sub PutOnClipboard(ByVal Text As String)
+    Dim Data As Object
+    Set Data = CreateObject(OX_DATA_OBJECT)
+    Data.SetText Text
+    Data.PutInClipboard
+End Sub
+
+' False when the clipboard holds no text.
+Public Function TakeFromClipboard(ByRef Text As String) As Boolean
+    Dim Data As Object
+    Set Data = CreateObject(OX_DATA_OBJECT)
+    Data.GetFromClipboard
+    If Not Data.GetFormat(1) Then Exit Function
+    Text = Data.GetText(1)
+    TakeFromClipboard = True
+End Function
 
 ' False while the focus is outside the Frame or MultiPage page whose active control this is: such a
 ' control had no Exit, so it still counts as entered, but shows no caret or focus line.

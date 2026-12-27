@@ -337,6 +337,42 @@ Public Function Edits() As String
     Edits = Edits & " wrong=" & Err.Number
 End Function
 
+Public Function Clip() As String
+    Dim Data As Object
+    Set Data = CreateObject("new:{1C3B4210-F441-11CE-B9EA-00AA006B1A69}")
+    Data.SetText "XY"
+    Data.PutInClipboard
+    Memo.Text = "abcdef"
+    Memo.SelStart = 1
+    Memo.SelLength = 0
+    Memo.Copy
+    Clip = Memo.CanPaste & " "
+    Memo.Paste
+    Clip = Clip & Memo.Text & " " & Memo.SelStart
+    Memo.SelStart = 4
+    Memo.SelLength = 2
+    Memo.Cut
+    Clip = Clip & " " & Memo.Text
+    Pick.Text = "Large"
+    Pick.SelStart = 0
+    Pick.SelLength = 5
+    Pick.Paste
+    Clip = Clip & " " & Pick.Text
+    Pick.SelStart = 1
+    Pick.SelLength = 1
+    Pick.Copy
+    Memo.SelStart = 0
+    Memo.SelLength = Len(Memo.Text)
+    Memo.Paste
+    Clip = Clip & " " & Memo.Text
+    Memo.PasswordChar = "*"
+    Memo.SelStart = 0
+    Memo.SelLength = 1
+    Memo.Copy
+    Data.GetFromClipboard
+    Clip = Clip & " " & Data.GetText
+End Function
+
 Public Function Members() As String
     Pick.ColumnCount = 3
     Pick.ColumnWidths = "50;0 pt;1 in"
@@ -391,6 +427,11 @@ fn the_constants_of_the_forms_library_are_known() {
 #[test]
 fn a_password_box_shows_and_copies_no_letters() {
     assert_eq!(run("Password"), "secr 4 0 True []");
+}
+
+#[test]
+fn code_copies_cuts_and_pastes_the_selected_text() {
+    assert_eq!(run("Clip"), "True aXYbcdef 3 aXYbef cd d d");
 }
 
 #[test]

@@ -500,6 +500,29 @@ Private Function IOxControl_OnCut() As String
     TakeEdit
 End Function
 
+' --- The clipboard in code. Copy and Cut take the selected text. ---
+Public Sub Copy()
+    Dim Text As String
+    Text = IOxControl_OnCopy()
+    If Len(Text) > 0 Then mCore.PutOnClipboard Text
+End Sub
+
+Public Sub Cut()
+    Dim Text As String
+    Text = IOxControl_OnCut()
+    If Len(Text) > 0 Then mCore.PutOnClipboard Text
+End Sub
+
+Public Sub Paste()
+    Dim Text As String
+    If mCore.TakeFromClipboard(Text) Then IOxControl_OnPaste Text, fmActionPaste, 0
+End Sub
+
+Public Property Get CanPaste() As Boolean
+    Dim Text As String
+    CanPaste = mCore.TakeFromClipboard(Text)
+End Property
+
 ' --- For a screen reader ---
 Private Property Get IOxControl_AccessibilityRole() As String
     IOxControl_AccessibilityRole = "textbox"
@@ -636,6 +659,14 @@ Public Property Get SpecialEffect() As fmSpecialEffect
 End Property
 Public Property Let SpecialEffect(ByVal Value As fmSpecialEffect)
     mCore.SpecialEffect = Value
+End Property
+
+' Excel's control has it as every control does. It has no rows to show.
+Public Property Get RowSource() As String
+    RowSource = mCore.RowSource
+End Property
+Public Property Let RowSource(ByVal Value As String)
+    mCore.RowSource = Value
 End Property
 
 Public Property Get ControlSource() As String

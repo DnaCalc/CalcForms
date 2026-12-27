@@ -146,6 +146,18 @@ Public Function Pointing() As String
     Pointing = Pointing & Take() & Cells.Text
 End Function
 
+Public Function Clip() As String
+    Cells.Text = "Data!$A$1"
+    Cells.SelStart = 5
+    Cells.SelLength = 4
+    Cells.Cut
+    Clip = Cells.Text & " " & Cells.CanPaste
+    Cells.SelStart = 0
+    Cells.RowSource = ""
+    Cells.Paste
+    Clip = Clip & " " & Cells.Text
+End Function
+
 Public Function Tabs() As String
     Cells.Text = "Data!$A$1"
     R.EnterControl "Other"
@@ -245,6 +257,12 @@ fn the_margin_before_its_text_goes_when_the_form_is_folded() {
     };
     let (open, folded, off) = (left("ShowOpen"), left("ShowFolded"), left("ShowNoMargin"));
     assert_eq!((open - folded, folded), (6.0, off));
+}
+
+#[test]
+fn code_cuts_and_pastes_in_it() {
+    let (mut form, _) = form(Arc::new(StubShaper));
+    assert_eq!(call_text(&mut form, "Clip", vec![]), "Data! True $A$1Data!");
 }
 
 #[test]

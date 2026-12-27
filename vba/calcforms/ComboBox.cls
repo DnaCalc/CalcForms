@@ -751,6 +751,29 @@ Private Function IOxControl_OnCut() As String
     TakeEdit
 End Function
 
+' --- The clipboard in code. Copy and Cut take the selected text. ---
+Public Sub Copy()
+    Dim Text As String
+    Text = IOxControl_OnCopy()
+    If Len(Text) > 0 Then mCore.PutOnClipboard Text
+End Sub
+
+Public Sub Cut()
+    Dim Text As String
+    Text = IOxControl_OnCut()
+    If Len(Text) > 0 Then mCore.PutOnClipboard Text
+End Sub
+
+Public Sub Paste()
+    Dim Text As String
+    If mCore.TakeFromClipboard(Text) Then IOxControl_OnPaste Text, fmActionPaste, 0
+End Sub
+
+Public Property Get CanPaste() As Boolean
+    Dim Text As String
+    CanPaste = mCore.TakeFromClipboard(Text)
+End Property
+
 Private Property Get IOxControl_AccessibilityRole() As String
     IOxControl_AccessibilityRole = "combobox"
 End Property
