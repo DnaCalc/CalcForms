@@ -1,6 +1,6 @@
 //! Where a control's text stands and which letter of it is underlined.
 mod common;
-use calcforms_pal::scene::{Prim, StubShaper};
+use calcforms_pal::scene::{Prim, StubShaper, TextAlign};
 use common::runtime_with;
 use std::sync::Arc;
 
@@ -8,7 +8,7 @@ const FORM: &str = r#"Option Explicit
 Private F As UserForm
 
 Private Sub CalcFormsHostBuild()
-    Dim Go As CommandButton, Note As Label, Box As TextBox, Drop As ComboBox, X As IOxControl
+    Dim Go As CommandButton, Note As Label, Box As TextBox, Drop As ComboBox, X As IOxControl, Width As Variant
     Set F = New UserForm
     F.Width = 200
     F.Height = 200
@@ -22,6 +22,13 @@ Private Sub CalcFormsHostBuild()
     Go.Accelerator = "t"
     Set X = Go
     X.Core.AcceleratorAt = 12
+    For Each Width In Array(40, 150)
+        Set Go = F.Controls.Add("Forms.CommandButton.1", "Cut" & Width)
+        Go.Width = Width
+        Go.Caption = "Cut at " & Width & " points"
+        Set X = Go
+        X.Core.KeepsTextStart = True
+    Next
     Set Note = F.Controls.Add("Forms.Label.1", "Lines")
     Note.WordWrap = True
     Note.Width = 40
@@ -48,7 +55,7 @@ End Sub
 "#;
 
 #[test]
-fn a_host_says_which_letter_is_underlined_and_a_text_box_leaves_its_margin_out() {
+fn a_host_says_which_letter_is_underlined_and_where_texts_start() {
     let (_form, surface) = runtime_with(vec![], FORM.into(), "Texts", Arc::new(StubShaper));
     let scene = surface.scene().unwrap().unwrap();
     let texts: Vec<_> = scene
@@ -56,9 +63,16 @@ fn a_host_says_which_letter_is_underlined_and_a_text_box_leaves_its_margin_out()
         .iter()
         .flat_map(|node| &node.prims)
         .filter_map(|prim| match prim {
-            Prim::DrawText { run, rect, .. } => {
+            Prim::DrawText {
+                run, rect, align, ..
+            } => {
                 let run = scene.text_run(*run)?;
-                Some((run.source.to_string(), run.key.accelerator_index, rect.x))
+                Some((
+                    run.source.to_string(),
+                    run.key.accelerator_index,
+                    rect.x,
+                    *align,
+                ))
             }
             _ => None,
         })
@@ -79,5 +93,14 @@ fn a_host_says_which_letter_is_underlined_and_a_text_box_leaves_its_margin_out()
     assert_eq!(
         (of("wide").2 - of("narrow").2, of("drop").2 - of("narrow").2),
         (6.0, 0.0)
+    );
+    // Only a text too wide for its button leaves the middle.
+    assert_eq!(
+        (
+            of("Cut at 40 points").3,
+            of("Cut at 150 points").3,
+            of("Create Chart").3
+        ),
+        (TextAlign::Left, TextAlign::Center, TextAlign::Center)
     );
 }

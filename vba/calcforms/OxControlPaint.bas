@@ -72,7 +72,10 @@ Public Sub OxPaintCaption( _
     End If
     RunId = Core.RunId
     If Len(RunId) = 0 Then RunId = "0"
-    OxThemePaintTextRun Core, Surface, X, Y, W, H, RunId, Align, False, True, False
+    Dim Side As String
+    Side = Align
+    If Core.KeepsTextStart And Core.MeasuredWidth > W Then Side = "left"
+    OxThemePaintTextRun Core, Surface, X, Y, W, H, RunId, Side, False, True, False
 End Sub
 
 Private Function IsLineBreak(ByVal Token As String) As Boolean
