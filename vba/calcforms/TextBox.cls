@@ -250,7 +250,7 @@ Public Sub PaintText(ByVal Surface As OxSceneBuilder)
 
     Surface.OpenNodeClipped TextNodeId(), True, mCore.NodeId, 0, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, _
-        Shown, mTextLeft, mTextTop, TextViewportWidth(), mTextHeight
+        Shown, mTextLeft, mTextTop, TextViewportWidth(), TextRoom()
     If Shown Then
         OxThemePaintTextRun mCore, Surface, mTextX, mTextTop, TextW, mTextHeight, RunId, "left", False, False, False
     End If
@@ -259,7 +259,7 @@ Public Sub PaintText(ByVal Surface As OxSceneBuilder)
     Shown = Shown And mSelWidth > 0
     Surface.OpenNodeClipped SelectionOverlayNodeId(), True, mCore.NodeId, 1, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, Shown, _
-        mSelLeft, mTextTop, mSelWidth, mTextHeight
+        mSelLeft, mTextTop, mSelWidth, TextRoom()
     If Shown Then
         Surface.DrawText mTextX, mTextTop, TextW, mTextHeight, RunId, "left", False, False, _
             OxThemeSelectionTextColor(), 255, False, Not mCore.Enabled
@@ -910,6 +910,16 @@ End Function
 
 Private Function TextViewportHeight() As Single
     TextViewportHeight = mCore.Height - 2 * OX_TEXT_INSET_Y - mScroller.BottomMargin
+End Function
+
+' How far down a line of text may be drawn: to the box's edge, but no more than 1.5 points below the line.
+' A screen puts the line on whole pixels, which can be lower than its place, and the letters would lose their feet.
+Private Function TextRoom() As Single
+    Dim Most As Single
+    TextRoom = mTextHeight + 1.5
+    Most = TextViewportHeight() + OX_TEXT_INSET_Y - OX_EDGE
+    If TextRoom > Most Then TextRoom = Most
+    If TextRoom < mTextHeight Then TextRoom = mTextHeight
 End Function
 
 Private Function TextNodeId() As Long

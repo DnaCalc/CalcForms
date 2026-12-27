@@ -4,7 +4,7 @@ use calcforms_calcvba_adapter::{
     extra, runtime::OxRuntime, surface::SharedShaper, surface::SurfaceFactory,
 };
 use calcforms_pal::picture::Picture;
-use calcforms_pal::scene::StubShaper;
+use calcforms_pal::scene::{Prim, StubShaper, TextKey, TextRun, TextShaper};
 use common::{call_text, runtime_with};
 use std::sync::Arc;
 
@@ -224,6 +224,11 @@ Public Function Widths() As String
     Widths = CStr(Paste.BestWidth > 24) & " " & CStr(Cells.BestWidth < Grey.BestWidth)
 End Function
 
+Public Function MakeLow() As String
+    Cells.Height = 54
+    Cells.Font.Size = 9
+    F.Render 96, 96
+End Function
 Public Function ShowStates() As String
     Bold.Value = True
     Cells.MenuOpen = True
@@ -288,6 +293,52 @@ fn a_number_box_takes_steps_and_typed_text() {
         call_text(&mut form, "Numbers", vec![]),
         "0.5 1 0.5|Paste|0.5 cm|1 1.5 2|1.25 enter 0.75 enter 2 enter enter|2 cm|esc|2 cm|1||0.5|"
     );
+}
+
+/// A font whose lines are as high as those of Segoe UI.
+#[derive(Debug)]
+struct HighLines;
+
+impl TextShaper for HighLines {
+    fn shape(&self, key: &TextKey, text: &str) -> TextRun {
+        let mut run = StubShaper.shape(key, text);
+        let em = key.size_milli_pt as f32 / 1000.0;
+        (run.metrics.ascent, run.metrics.descent) = (em * 1.079, em * 0.251);
+        run
+    }
+}
+
+#[test]
+fn both_lines_of_a_large_button_stand_whole_in_it() {
+    let (mut form, surface) = ribbon(Arc::new(HighLines));
+    call_text(&mut form, "MakeLow", vec![]);
+    let scene = surface.snapshot().unwrap().scene.unwrap();
+    let words = |prim: &Prim| match prim {
+        Prim::DrawText { run, rect, .. } => Some((scene.text_run(*run)?.source.to_string(), *rect)),
+        _ => None,
+    };
+    let button = scene
+        .nodes
+        .iter()
+        .find(|node| {
+            node.prims
+                .iter()
+                .filter_map(words)
+                .any(|(text, _)| text == "Formatting")
+        })
+        .unwrap();
+    let room = button.clip.unwrap();
+    assert_eq!(room.h, 54.0);
+    let lines: Vec<_> = button.prims.iter().filter_map(words).collect();
+    assert_eq!(lines.len(), 2);
+    // A page may draw a line a pixel lower, which is 0.75 points.
+    for (text, line) in &lines {
+        assert!(
+            line.y >= room.y + 24.0 && line.y + line.h + 0.75 <= room.y + room.h,
+            "{text}: {line:?} in {room:?}"
+        );
+    }
+    assert!(lines[1].1.y >= lines[0].1.y + lines[0].1.h - 0.01);
 }
 
 /// Pictures to look at: `CALCFORMS_PICTURES=<folder> cargo test --test ribbon_controls`.

@@ -31,7 +31,8 @@ Private Const KEY_DOWN As Integer = 40
 Private Const KEY_F4 As Integer = 115
 Private Const LARGE_SIDE As Single = 24 ' of the picture
 Private Const SMALL_SIDE As Single = 12
-Private Const LARGE_FACE As Single = 31.5 ' the height above the caption
+Private Const LARGE_FACE As Single = 31.5 ' the height above the caption, or less where two lines need the room
+Private Const LINE_ARROW As Single = 9 ' the arrow after the second line
 Private Const ARROW_WIDTH As Single = 11.25
 Private Const PAD As Single = 3
 
@@ -149,7 +150,7 @@ Public Property Get BestWidth() As Single
     If mLarge Then
         BestWidth = mCore.TextPartWidth(0)
         Second = mCore.TextPartWidth(1)
-        If mArrow <> exRibbonArrowNone And Second > 0 Then Second = Second + 9
+        If mArrow <> exRibbonArrowNone And Second > 0 Then Second = Second + LINE_ARROW
         If Second > BestWidth Then BestWidth = Second
         If BestWidth < LARGE_SIDE Then BestWidth = LARGE_SIDE
     Else
@@ -190,6 +191,15 @@ Private Sub LayOutCaption()
     mCore.MarkDirty
 End Sub
 
+' How far down the caption of a large button begins. Fonts differ in the height of a line: two lines of
+' Segoe UI are higher than what LARGE_FACE leaves of a button of 54 points, and lost the feet of their letters.
+' A point stays free below them, because a page may draw a line up to a pixel lower.
+Private Function FaceHeight() As Single
+    FaceHeight = mCore.Height - 2 * mCore.TextPartHeight(0) - 1
+    If FaceHeight > LARGE_FACE Then FaceHeight = LARGE_FACE
+    If FaceHeight < LARGE_SIDE Then FaceHeight = LARGE_SIDE
+End Function
+
 ' --- Painting ---
 Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
     Dim X As Single, Y As Single, W As Single, H As Single
@@ -205,14 +215,15 @@ Private Sub IOxControl_Render(ByVal Surface As OxSceneBuilder)
 End Sub
 
 Private Sub PaintFaces(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single)
-    Dim Hot As Zone, Down As Boolean
+    Dim Hot As Zone, Down As Boolean, Face As Single
     If mCore.PointerInside And mCore.Enabled Then Hot = mHot
     If mArrow <> exRibbonArrowSplit Then
         Down = mMenuOpen Or mValue Or (mPress <> zoneNone And Hot <> zoneNone)
         ExPaintFace Surface, X, Y, W, H, Hot <> zoneNone, Down
     ElseIf mLarge Then
-        ExPaintFace Surface, X, Y, W, LARGE_FACE, Hot <> zoneNone, mValue Or (mPress = zoneFace And Hot = zoneFace)
-        ExPaintFace Surface, X, Y + LARGE_FACE, W, H - LARGE_FACE, Hot <> zoneNone, mMenuOpen
+        Face = FaceHeight()
+        ExPaintFace Surface, X, Y, W, Face, Hot <> zoneNone, mValue Or (mPress = zoneFace And Hot = zoneFace)
+        ExPaintFace Surface, X, Y + Face, W, H - Face, Hot <> zoneNone, mMenuOpen
     Else
         ExPaintFace Surface, X, Y, W - ARROW_WIDTH, H, Hot <> zoneNone, mValue Or (mPress = zoneFace And Hot = zoneFace)
         ExPaintFace Surface, X + W - ARROW_WIDTH, Y, ARROW_WIDTH, H, Hot <> zoneNone, mMenuOpen
@@ -221,9 +232,9 @@ End Sub
 
 Private Sub PaintLarge(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single)
     Dim Line As Single, Second As Single, ArrowX As Single, TextY As Single
-    PaintPicture Surface, X + (W - LARGE_SIDE) / 2, Y + 4, LARGE_SIDE
     Line = mCore.TextPartHeight(0)
-    TextY = Y + LARGE_FACE
+    TextY = Y + FaceHeight()
+    PaintPicture Surface, X + (W - LARGE_SIDE) / 2, Y + (TextY - Y - LARGE_SIDE) / 2, LARGE_SIDE
     PaintText Surface, 0, X, TextY, W, "center"
     If mArrow = exRibbonArrowNone Then
         PaintText Surface, 1, X, TextY + Line, W, "center"
@@ -233,10 +244,12 @@ Private Sub PaintLarge(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal
     Second = mCore.TextPartWidth(1)
     ArrowX = X + W / 2
     If Second > 0 Then
-        PaintText Surface, 1, X + (W - Second - 9) / 2, TextY + Line, Second, "left"
+        ' A little more room than was measured: letters on whole pixels can come out wider.
+        PaintText Surface, 1, X + (W - Second - LINE_ARROW) / 2, TextY + Line, Second + 2, "left"
         ArrowX = X + (W + Second) / 2 + 1.5
     End If
-    ExPaintArrow Surface, mCore, ArrowX, TextY + Line * 1.5
+    ' In the middle of the small letters, which is below the middle of the line.
+    ExPaintArrow Surface, mCore, ArrowX, TextY + Line * 1.62
 End Sub
 
 Private Sub PaintSmall(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As Single, ByVal W As Single, ByVal H As Single)
@@ -277,7 +290,7 @@ Private Function ZoneAt(ByVal X As Single, ByVal Y As Single) As Zone
     If mArrow = exRibbonArrowOnly Then ZoneAt = zoneArrow
     If mArrow <> exRibbonArrowSplit Then Exit Function
     If mLarge Then
-        If Y >= LARGE_FACE Then ZoneAt = zoneArrow
+        If Y >= FaceHeight() Then ZoneAt = zoneArrow
     ElseIf X >= mCore.Width - ARROW_WIDTH Then
         ZoneAt = zoneArrow
     End If

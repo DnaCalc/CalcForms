@@ -39,6 +39,8 @@ Public Sub OxPaintStandardControl( _
             Tw = Core.Width
             Th = Core.MeasuredHeight
             If Th > Core.Height - 0.75 Then Th = Core.Height - 0.75
+        Else
+            OxRoomForLine Core, Ty, Th
         End If
         If Th < 1 Then Th = 1
         OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, Align

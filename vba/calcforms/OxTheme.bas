@@ -363,6 +363,7 @@ Public Sub OxThemePaintToggleButton( _
         If Tw < 1 Then Tw = 1
         Th = Core.Height - 6
         If Th < 1 Then Th = 1
+        OxRoomForLine Core, Ty, Th
         OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, "center"
     End If
 
@@ -460,6 +461,14 @@ Public Sub OxThemePaintListMark(ByVal Core As OxControlCore, ByVal Surface As Ox
     End If
 End Sub
 
+' A caption's place in a control that is too low for its usual margins: all of the control's height, or
+' the letters would lose their feet.
+Public Sub OxRoomForLine(ByVal Core As OxControlCore, ByRef Y As Single, ByRef H As Single)
+    If H >= Core.MeasuredHeight Then Exit Sub
+    Y = Core.PaintTop
+    H = Core.Height
+End Sub
+
 Public Sub OxThemePaintTextRun( _
         ByVal Core As OxControlCore, _
         ByVal Surface As OxSceneBuilder, _
@@ -536,6 +545,7 @@ Public Sub OxThemePaintCheckBox( _
         If Tw < 1 Then Tw = 1
         Th = Core.Height - 6
         If Th < 1 Then Th = 1
+        OxRoomForLine Core, Ty, Th
         OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, Core.AlignName
     End If
 
@@ -579,6 +589,7 @@ Public Sub OxThemePaintOptionButton( _
         If Tw < 1 Then Tw = 1
         Th = Core.Height - 6
         If Th < 1 Then Th = 1
+        OxRoomForLine Core, Ty, Th
         OxPaintCaption Core, Surface, Tx, Ty, Tw, Th, Core.AlignName
     End If
 
