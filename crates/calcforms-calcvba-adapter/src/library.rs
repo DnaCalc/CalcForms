@@ -346,6 +346,26 @@ pub fn extra_project() -> SymbolProjectManifest {
     }
 }
 
+/// Excel's RefEdit control, as the project of that name that a workbook refers to. It refers to [`project`].
+pub fn refedit_project() -> SymbolProjectManifest {
+    let mut attributes = ModuleAttributes::named("RefEdit");
+    attributes.vb_exposed = true;
+    attributes.vb_creatable = true;
+    attributes.com_class = true;
+    SymbolProjectManifest {
+        project_name: "RefEdit".into(),
+        modules: vec![ModuleUnit {
+            module_name: "RefEdit".into(),
+            module_kind: ModuleKind::Class,
+            attributes,
+            source: include_str!("../../../vba/refedit/RefEdit.cls").into(),
+        }],
+        references: vec![reference("MSForms")],
+        reference_projects: vec![as_reference(&project())],
+        ..project()
+    }
+}
+
 /// The entry for the library `name` among a project's references.
 pub fn reference(name: &str) -> ProjectReference {
     ProjectReference::Project {

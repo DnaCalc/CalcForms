@@ -580,7 +580,53 @@ Public Function DispatchKey(ByVal Kind As String, ByVal KeyCode As Integer, ByVa
     DispatchKey = EndEffectLog(PreviousEffects)
 End Function
 
+' --- A box for a reference (RefEdit) that has the focus ---
+' Its name and what RefEdit.PickState says, or "" when another control has the focus.
+Public Property Get PickState() As String
+    Dim Box As Object
+    Set Box = PickBox()
+    If Not Box Is Nothing Then PickState = mFocusName & vbTab & Box.PickState
+End Property
+
+' What the person pointed at while the box had the focus: its text now, and where the caret stands.
+Public Sub TakePick(ByVal Text As String, ByVal Caret As Long)
+    Dim Box As Object
+    Set Box = PickBox()
+    If Box Is Nothing Then Exit Sub
+    Box.TakePick Text, Caret
+    Repaint
+End Sub
+
+Public Sub FoldPick(ByVal Folded As Boolean)
+    Dim Box As Object
+    Set Box = PickBox()
+    If Box Is Nothing Then Exit Sub
+    Box.Folded = Folded
+    Repaint
+End Sub
+
+Private Function PickBox() As Object
+    Dim Focused As IOxControl
+    If Len(mFocusName) = 0 Then Exit Function
+    Set Focused = mForm.ControlByName(mFocusName)
+    If Focused.Core.Kind = oxControlOtherField Then Set PickBox = Focused
+End Function
+
+' While only the box shows, Enter and Escape bring the form back.
+Private Function UnfoldsForm(ByVal KeyCode As Integer, ByVal Shift As Integer) As Boolean
+    Dim Box As Object
+    If KeyCode <> OX_KEY_ENTER And KeyCode <> OX_KEY_ESCAPE Then Exit Function
+    Set Box = PickBox()
+    If Box Is Nothing Then Exit Function
+    If Not Box.Folded Then Exit Function
+    Box.Unfold KeyCode
+    Repaint
+    mSwallowNextChar = KeyMayProduceCharacter(KeyCode, Shift)
+    UnfoldsForm = True
+End Function
+
 Private Sub ReduceKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer)
+    If UnfoldsForm(KeyCode, Shift) Then Exit Sub
     If Len(mFocusName) = 0 Then
         ' No control focused: a Tab moves focus to the first/last control in tab order.
         If IsTabNavigation(KeyCode, Shift) And Len(mFirstTabName) > 0 Then
@@ -1361,7 +1407,7 @@ End Sub
 
 ' The Tab key selects the text of the box that it enters (EnterFieldBehavior).
 Private Sub EnterField(ByVal Entered As IOxControl)
-    Dim Box As TextBox, Combo As ComboBox
+    Dim Box As TextBox, Combo As ComboBox, Other As Object
     Select Case Entered.Core.Kind
         Case oxControlTextBox
             Set Box = Entered
@@ -1369,6 +1415,9 @@ Private Sub EnterField(ByVal Entered As IOxControl)
         Case oxControlComboBox
             Set Combo = Entered
             Combo.EnteredByTab
+        Case oxControlOtherField
+            Set Other = Entered
+            Other.EnteredByTab
     End Select
 End Sub
 

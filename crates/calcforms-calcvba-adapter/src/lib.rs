@@ -15,6 +15,7 @@ pub mod extra;
 pub mod host_services;
 mod library;
 pub mod office;
+pub mod refedit;
 #[cfg(feature = "engine")]
 pub mod runtime;
 pub mod session;

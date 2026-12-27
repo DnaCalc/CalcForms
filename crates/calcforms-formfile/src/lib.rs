@@ -32,9 +32,26 @@ pub enum ControlKind {
     ScrollBar,
     SpinButton,
     Image,
+    /// Excel's box for a reference, of the library `RefEdit`.
+    RefEdit,
 }
 
 impl ControlKind {
+    /// The library that has the control's class.
+    pub fn library(self) -> &'static str {
+        match self {
+            Self::RefEdit => "RefEdit",
+            _ => "MSForms",
+        }
+    }
+
+    /// The control from outside MSForms that a form's class table names (MS-OFORMS 2.2.10.10.1).
+    fn outside(class: &[u8; 16]) -> Option<Self> {
+        // {00024512-0000-0000-C000-000000000046}
+        const REF_EDIT: [u8; 16] = [0x12, 0x45, 2, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46];
+        (*class == REF_EDIT).then_some(Self::RefEdit)
+    }
+
     pub fn class_name(self) -> &'static str {
         match self {
             Self::Label => "Label",
@@ -51,6 +68,7 @@ impl ControlKind {
             Self::ScrollBar => "ScrollBar",
             Self::SpinButton => "SpinButton",
             Self::Image => "Image",
+            Self::RefEdit => "RefEdit",
         }
     }
 
@@ -94,7 +112,11 @@ impl ControlKind {
 
     /// Whether the control is a `MorphData` control (MS-OFORMS 2.2.5).
     pub fn is_morph(self) -> bool {
-        self.is_check() || matches!(self, Self::TextBox | Self::ListBox | Self::ComboBox)
+        self.is_check()
+            || matches!(
+                self,
+                Self::TextBox | Self::ListBox | Self::ComboBox | Self::RefEdit
+            )
     }
 
     pub fn is_check(self) -> bool {
@@ -270,7 +292,7 @@ impl PersistedControl {
         use ControlKind as K;
         let kind = self.kind;
         let is_list = matches!(kind, K::ListBox | K::ComboBox);
-        let is_edit = matches!(kind, K::TextBox | K::ComboBox);
+        let is_edit = matches!(kind, K::TextBox | K::ComboBox | K::RefEdit);
         let is_captioned = matches!(kind, K::Label | K::CommandButton) || kind.is_check();
         let is_button = kind == K::CommandButton;
         // Each bit, the value that is not the default, and the controls that have the property.
@@ -1037,6 +1059,8 @@ pub struct Site {
     pub flags: u32,
     pub tab_index: i16,
     pub class: u32,
+    /// The control from outside MSForms that its class table entry names.
+    pub outside: Option<ControlKind>,
     pub size: usize,
     pub position: (i32, i32),
     pub tag: String,
@@ -1075,12 +1099,21 @@ pub fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
             properties.push((property, value.to_string()));
         }
     }
-    // Class table entries describe controls from outside MSForms, which the form opens without.
+    // The class table describes the controls from outside MSForms.
+    let mut classes = Vec::new();
     if flags & 1 << 15 == 0 {
         for _ in 0..bytes.packed(2)? {
             bytes.take(2)?;
             let size = bytes.packed(2)? as usize;
-            bytes.take(size)?;
+            let entry = bytes.take(size)?;
+            // The ids stand at the end, the class first.
+            let given = entry.first().copied().unwrap_or(0) & 0b1011;
+            let ids = entry.len().checked_sub(16 * given.count_ones() as usize);
+            classes.push(
+                ids.filter(|_| given & 1 != 0)
+                    .and_then(|at| entry[at..at + 16].try_into().ok())
+                    .and_then(|class| ControlKind::outside(&class)),
+            );
         }
     }
     let prefix_end = bytes.at;
@@ -1124,6 +1157,10 @@ pub fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
             tip: site.text(11),
             control_source: site.text(13),
             row_source: site.text(14),
+            outside: site
+                .number(7)
+                .filter(|class| class & 0x8000 != 0)
+                .and_then(|class| *classes.get(class as usize & 0x7fff)?),
             record: site,
         });
     }
@@ -1262,7 +1299,7 @@ fn container(
         }
         let Some(kind) = (match site.class {
             15 => Some(ControlKind::TextBox),
-            class => ControlKind::cached(class),
+            class => site.outside.or_else(|| ControlKind::cached(class)),
         }) else {
             missing.push(site.name);
             continue;
@@ -1869,7 +1906,9 @@ pub fn layout(kind: ControlKind) -> Result<(bool, &'static [(u8, Field)])> {
 /// The properties of a `MorphDataControl` (MS-OFORMS 2.2.5).
 fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
     let style = record.number(6).unwrap_or(1);
-    control.kind = ControlKind::styled(style).ok_or("unknown display style")?;
+    if control.kind != ControlKind::RefEdit {
+        control.kind = ControlKind::styled(style).ok_or("unknown display style")?;
+    }
     control.caption = record.text(23);
     control.value = record.text(22);
     control.group_name = record.text(32);
@@ -1881,7 +1920,7 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
     let is_combo = kind == ControlKind::ComboBox;
     let is_text = kind == ControlKind::TextBox;
     let number = |bit| record.number(bit).unwrap_or(0);
-    if (is_text || is_combo) && number(3) != 0 {
+    if (is_text || is_combo || kind == ControlKind::RefEdit) && number(3) != 0 {
         control
             .properties
             .push(("MaxLength", number(3).to_string()));
@@ -1907,6 +1946,12 @@ fn morph(record: &Record, control: &mut PersistedControl) -> Result<()> {
         control
             .properties
             .push(("ScrollBars", number(5).to_string()));
+    }
+    if kind == ControlKind::RefEdit {
+        for (property, bit, usual) in [("ShowDropButtonWhen", 18, 0), ("DropButtonStyle", 20, 1)] {
+            let value = record.small(bit).unwrap_or(usual);
+            control.properties.push((property, value.to_string()));
+        }
     }
     if number(17) != 0 {
         control

@@ -42,6 +42,19 @@ Public Property Get ActiveControl() As IOxControl
     Set ActiveControl = mInteraction.ActiveControl
 End Property
 
+' For a host with a sheet to point at: OxInteractionManager says what these do.
+Public Property Get PickState() As String
+    PickState = mInteraction.PickState
+End Property
+
+Public Sub TakePick(ByVal Text As String, ByVal Caret As Long)
+    mInteraction.TakePick Text, Caret
+End Sub
+
+Public Sub FoldPick(ByVal Folded As Boolean)
+    mInteraction.FoldPick Folded
+End Sub
+
 Public Property Get FocusName() As String
     FocusName = mInteraction.FocusName
 End Property

@@ -41,7 +41,7 @@ End Function
 
 Public Function OxFlatFace(ByVal Kind As OxControlKind, ByVal IsPressed As Boolean, ByVal IsEnabled As Boolean) As Long
     Select Case Kind
-        Case oxControlTextBox, oxControlListBox, oxControlComboBox, oxControlCheckBox, oxControlOptionButton
+        Case oxControlTextBox, oxControlListBox, oxControlComboBox, oxControlOtherField, oxControlCheckBox, oxControlOptionButton
             OxFlatFace = mTable(IIf(IsEnabled, oxLookField, oxLookGround))
         Case oxControlCommandButton, oxControlToggleButton, oxControlSpinButton
             OxFlatFace = mTable(IIf(IsPressed, oxLookPressedButton, oxLookButton))

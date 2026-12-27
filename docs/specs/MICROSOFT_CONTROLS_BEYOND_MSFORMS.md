@@ -72,8 +72,8 @@ CalcForms resolves this architectural friction:
 | **Version** | 1.0, 1.1, 1.2 |
 | **Control Class** | `RefEdit.Ctrl` / `RefEdit.Ctrl.1` |
 | **CLSID** | `{00024512-0000-0000-C000-000000000046}` |
-| **Primary Interface** | `_RefEdit` (`{00024511-0000-0000-C000-000000000046}`) |
-| **Event Interface** | `DIForControlEvents` (`{00024513-0000-0000-C000-000000000046}`) |
+| **Primary Interface** | `IRefDummy` (`{00024518-0000-0000-C000-000000000046}`) in Excel 16.0.20729 |
+| **Event Interface** | `RefEvents` (`{8BD21D12-EC42-11CE-9E0D-00AA006002F3}`) |
 | **Key Properties** | `Value` (default), `Text`, `SelStart`, `SelLength`, `SelText`, `Address`, `MultiLine`, `Locked` |
 | **Key Events** | `BeforeDragOver`, `BeforeDropOrPaste`, `Change`, `DblClick`, `DropButtonClick`, `KeyDown`, `KeyPress`, `KeyUp`, `MouseDown`, `MouseMove`, `MouseUp` |
 | **Host Requirement** | Excel application host (`Excel.Application`), active sheet selection hook, workbook coordinate translation |
@@ -238,6 +238,11 @@ compound file stream structure of the form.
 ## 5. Host Seams & Interaction Contracts
 
 ### 5.1 Excel RefEdit Host Seam
+
+Built as `vba/refedit`, whose README says how a host takes part. Its host is told through
+`CalcForms.Pump.Picks` rather than an `IRefEditHostProvider`; saved forms open with it (Phase 2). The rest of
+this section is the plan as it was.
+
 `RefEdit` requires bidirectional communication with the host spreadsheet engine:
 
 ```text

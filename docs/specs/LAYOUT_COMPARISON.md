@@ -234,8 +234,8 @@ selection margin on the left, and 3pt top/right insets. Text, caret, selection
 and scroll hit testing share that viewport. Its text rectangle is one measured
 font line rather than the full field interior, which places its baseline near
 the native top alignment. Measure empty TextBox runs too: clearing a field must
-retain the same font line and caret height. Configurable SelectionMargin,
-gutter-selection behavior and full multiline rendering remain W010 work.
+retain the same font line and caret height. SelectionMargin off leaves the 6pt
+out, also in a ComboBox. Gutter-selection behavior and full multiline rendering remain W010 work.
 
 The run-6 ComboBox edit line uses a 9pt left inset and a 3pt top inset, with
 one measured line height. It clips before the drop button. The measured

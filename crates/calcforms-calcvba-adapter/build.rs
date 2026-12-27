@@ -10,10 +10,12 @@ use std::{env, fs, path::Path};
 fn main() {
     println!("cargo:rerun-if-changed=../../vba/calcforms");
     println!("cargo:rerun-if-changed=../../vba/extra");
+    println!("cargo:rerun-if-changed=../../vba/refedit");
     println!("cargo:rerun-if-changed=src/library.rs");
     println!("cargo:rerun-if-changed=build.rs");
     compile("library", &library::project());
     compile("extra", &library::extra_project());
+    compile("refedit", &library::refedit_project());
 }
 
 /// Writes `<name>.image`, the compiled project, and `<name>.txt`, its declarations.
