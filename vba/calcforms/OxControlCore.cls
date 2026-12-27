@@ -220,7 +220,7 @@ Public Sub Init(ByVal Kind As OxControlKind)
             mSupportsClick = True
             mValueEditable = True
             mSpecialEffect = fmSpecialEffectSunken
-        Case oxControlComboBox
+        Case oxControlComboBox, oxControlOtherField
             mFocusable = True
             mTabStop = True
             mSupportsClick = True
@@ -661,7 +661,7 @@ Friend Function TakeTookKey() As Boolean
 End Function
 
 ' The Frame, page or form that holds the control.
-Friend Property Get Container() As Object
+Public Property Get Container() As Object
     Set Container = mHost
 End Property
 
@@ -680,7 +680,7 @@ Public Sub NoteList(ByVal List As IOxDropDown)
 End Sub
 
 ' The ZOrder method: before every other control, or behind them.
-Friend Sub SendTo(ByVal Position As Variant)
+Public Sub SendTo(ByVal Position As Variant)
     If IsMissing(Position) Then Position = 0
     ZOrder = OxNextZOrder(CLng(Position) = 0)
 End Sub
@@ -734,7 +734,7 @@ Friend Function KindName() As String
             KindName = "OptionButton"
         Case oxControlComboBox
             KindName = "ComboBox"
-        Case oxControlOther
+        Case oxControlOther, oxControlOtherField
             KindName = "Control"
         Case Else
             KindName = "Unknown"
@@ -835,10 +835,10 @@ Friend Sub NoteFontChanged(ByVal Source As Font)
 End Sub
 
 ' IControl members shared by every control (Tag, ControlTipText, HelpContextID, TabIndex).
-Friend Property Get Tag() As String
+Public Property Get Tag() As String
     Tag = mTag
 End Property
-Friend Property Let Tag(ByVal Value As String)
+Public Property Let Tag(ByVal Value As String)
     mTag = Value
 End Property
 
@@ -849,19 +849,19 @@ Public Property Let ControlTipText(ByVal Value As String)
     mControlTipText = Value
 End Property
 
-Friend Property Get HelpContextID() As Long
+Public Property Get HelpContextID() As Long
     HelpContextID = mHelpContextID
 End Property
-Friend Property Let HelpContextID(ByVal Value As Long)
+Public Property Let HelpContextID(ByVal Value As Long)
     mHelpContextID = Value
 End Property
 
 ' Public TabIndex: a write moves the control to that position among its container's tab-slot controls and
 ' renumbers the rest (native, round 14); a value past the last slot goes last, a negative one is error 380.
-Friend Property Get TabIndexValue() As Integer
+Public Property Get TabIndexValue() As Integer
     TabIndexValue = mTabIndex
 End Property
-Friend Property Let TabIndexValue(ByVal Value As Integer)
+Public Property Let TabIndexValue(ByVal Value As Integer)
     If Value < 0 Then Err.Raise 380, "CalcForms", "Could not set the TabIndex property. Invalid property value"
     If mTabPeers Is Nothing Then
         TabIndex = Value
@@ -1035,7 +1035,7 @@ End Sub
 Friend Property Get MeasureTextCount() As Long
     If Not mTextParts Is Nothing Then
         MeasureTextCount = mTextParts.Count
-    ElseIf Len(mDisplayText) > 0 Or mKind = oxControlTextBox Then
+    ElseIf Len(mDisplayText) > 0 Or mKind = oxControlTextBox Or mKind = oxControlOtherField Then
         MeasureTextCount = 1
     End If
 End Property
@@ -1159,7 +1159,7 @@ Public Property Get BackColorValue() As Long
     BackColorValue = mBackColor
     If mBackColor <> oxColorAuto Then Exit Property
     Select Case mKind
-        Case oxControlTextBox, oxControlListBox, oxControlComboBox: BackColorValue = &H80000005
+        Case oxControlTextBox, oxControlListBox, oxControlComboBox, oxControlOtherField: BackColorValue = &H80000005
         Case Else: BackColorValue = &H8000000F
     End Select
 End Property
@@ -1168,7 +1168,7 @@ Public Property Get ForeColorValue() As Long
     ForeColorValue = mForeColor
     If mForeColor <> oxColorAuto Then Exit Property
     Select Case mKind
-        Case oxControlTextBox, oxControlListBox, oxControlComboBox: ForeColorValue = &H80000008
+        Case oxControlTextBox, oxControlListBox, oxControlComboBox, oxControlOtherField: ForeColorValue = &H80000008
         Case Else: ForeColorValue = &H80000012
     End Select
 End Property
@@ -1255,7 +1255,7 @@ Friend Sub ShowInContainers()
 End Sub
 
 ' The SetFocus method of every control.
-Friend Sub SetFocus()
+Public Sub SetFocus()
     If mHost Is Nothing Then Err.Raise 91, "CalcForms", "The control is not on a form"
     mHost.OnFocusRequested mOwner
 End Sub
@@ -1265,7 +1265,7 @@ End Sub
 Public Property Get FocusShown() As Boolean
     FocusShown = mFocusShown
 End Property
-Friend Property Let FocusShown(ByVal Value As Boolean)
+Public Property Let FocusShown(ByVal Value As Boolean)
     If mFocusShown <> Value Then
         mFocusShown = Value
         MarkDirty
@@ -1372,7 +1372,7 @@ Public Property Let CellAtOnce(ByVal Value As Boolean)
 End Property
 
 ' The control has a new value, and its Change event comes next.
-Friend Sub KeepCell()
+Public Sub KeepCell()
     Dim Bound As IOxCellBound
     If mFollowing Or Not mCellAtOnce Or Len(mControlSource) = 0 Then Exit Sub
     Set Bound = mOwner

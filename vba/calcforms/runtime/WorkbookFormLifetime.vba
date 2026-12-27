@@ -11,6 +11,7 @@ Private CalcFormsHostModal As Boolean
 Private CalcFormsHostPump As Object
 Private CalcFormsHostWindow As Long
 Private CalcFormsHostPointer As Long
+Private CalcFormsHostPick As String
 
 Private Sub ICalcFormsLifecycle_LoadForm()
     CalcFormsHostLoad
@@ -434,6 +435,7 @@ End Sub
 Private Sub CalcFormsHostOpen()
     Dim Corner() As String
     CalcFormsHostPointer = 0
+    CalcFormsHostPick = ""
     CalcFormsHostWindow = CalcFormsHostPump.Opened("%FORM_NAME%", CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height), CalcFormsHostModal, CLng(CalcFormsHostPlace), CDbl(CalcFormsHostForm.Left), CDbl(CalcFormsHostForm.Top))
     If CalcFormsHostPlace <> 1 And CalcFormsHostPlace <> 2 Then Exit Sub
     Corner = Split(CalcFormsHostPump.Corner(CalcFormsHostWindow), vbTab)
@@ -465,6 +467,11 @@ Private Sub CalcFormsHostRefresh()
     If CalcFormsHostReducer.ShownPointer <> CalcFormsHostPointer Then
         CalcFormsHostPointer = CalcFormsHostReducer.ShownPointer
         CalcFormsHostPump.Pointer CalcFormsHostWindow, CalcFormsHostPointer
+    End If
+    ' A RefEdit that has the focus: the host lets the person point at cells for it.
+    If CalcFormsHostReducer.PickState <> CalcFormsHostPick Then
+        CalcFormsHostPick = CalcFormsHostReducer.PickState
+        CalcFormsHostPump.Picks CalcFormsHostWindow, CalcFormsHostPick
     End If
     ' Told after each turn, so that a host asks for the next step only when this one is done.
     If CalcFormsHostReducer.RepeatDelay > 0 Then CalcFormsHostPump.Repeat CalcFormsHostWindow, CalcFormsHostReducer.RepeatDelay
@@ -518,6 +525,11 @@ Private Sub CalcFormsHostTurn(ByVal Turn As String, ByVal Pump As Object)
             CalcFormsHostDispatchChar Mid$(Turn, 6)
         Case "enter"
             CalcFormsHostReducer.EnterControl Mid$(Turn, 7)
+        Case "pick"
+            Part = Split(Turn, vbTab, 3)
+            CalcFormsHostReducer.TakePick Part(2), CLng(Part(1))
+        Case "fold"
+            CalcFormsHostReducer.FoldPick Mid$(Turn, 6) = "1"
         Case "clipboard"
             CalcFormsHostSetClipboardText Mid$(Turn, 11)
         Case "close"

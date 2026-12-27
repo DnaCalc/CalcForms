@@ -86,8 +86,48 @@ pub enum FormInput<'a> {
     Clipboard(&'a str),
     /// The person moved the focus to this control without the mouse or a key.
     Enter(&'a str),
+    /// The person pointed at cells while a RefEdit had the focus: the box's whole text now, and
+    /// where the caret stands in it.
+    Pick {
+        text: &'a str,
+        caret: i32,
+    },
+    /// Fold the form to its RefEdit, or bring it back.
+    Fold(bool),
     /// The window's own close button.
     Close,
+}
+
+/// A RefEdit that has the focus.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picking {
+    pub name: String,
+    /// The form shows only this box, so that the person sees the cells.
+    pub folded: bool,
+    /// The first chosen letter and how many there are, in UTF-16 units.
+    pub selection: (i32, i32),
+    /// Left, top, width and height on the form, in points.
+    pub place: [f64; 4],
+    pub text: String,
+}
+
+impl Picking {
+    /// What a form tells its host at `CalcForms.Pump.Picks`; `None` when no RefEdit has the focus.
+    pub fn read(told: &str) -> Option<Self> {
+        let mut parts = told.splitn(9, '\t');
+        let name = parts.next().filter(|name| !name.is_empty())?.to_owned();
+        let folded = parts.next()? == "1";
+        let mut number = || parts.next()?.parse::<i32>().ok();
+        let selection = (number()?, number()?);
+        let place = [number()?, number()?, number()?, number()?];
+        Some(Self {
+            name,
+            folded,
+            selection,
+            place: place.map(|thousandths| f64::from(thousandths) / 1000.0),
+            text: parts.next()?.to_owned(),
+        })
+    }
 }
 
 impl FormInput<'_> {
@@ -105,6 +145,8 @@ impl FormInput<'_> {
             FormInput::Text(text) => format!("char\t{text}"),
             FormInput::Clipboard(text) => format!("clipboard\t{text}"),
             FormInput::Enter(name) => format!("enter\t{name}"),
+            FormInput::Pick { text, caret } => format!("pick\t{caret}\t{text}"),
+            FormInput::Fold(folded) => format!("fold\t{}", i32::from(*folded)),
             FormInput::Close => "close".into(),
         }
     }
@@ -128,6 +170,7 @@ struct Window {
     form: OpenForm,
     /// Each form keeps its own mouse pointer, so the outer one's comes back.
     pointer: i32,
+    picking: Option<Picking>,
 }
 
 impl Waiting {
@@ -217,6 +260,7 @@ impl PortableDispatch for Pump {
                         height: number(3),
                     },
                     pointer: 0,
+                    picking: None,
                 });
                 return Ok(Variant::from_i32(id));
             }
@@ -247,6 +291,11 @@ impl PortableDispatch for Pump {
                     open.pointer = args.get(1).and_then(Variant::as_i32).unwrap_or(0);
                 }
             }
+            "picks" => {
+                if let Some(open) = state.open.iter_mut().find(|open| open.id == window) {
+                    open.picking = Picking::read(&argument(1));
+                }
+            }
             "repeat" => state.repeats = args.get(1).and_then(Variant::as_i32),
             "answer" => state.answer = Some(argument(0)),
             "closed" => state.open.retain(|open| open.id != window),
@@ -269,6 +318,7 @@ impl PortableDispatch for Pump {
             "WaitingInput",
             "Copied",
             "Pointer",
+            "Picks",
             "Repeat",
             "Answer",
             "Closed",
@@ -398,11 +448,18 @@ impl FormSession {
             .callbacks(Arc::new(Quiet))
             .portable_objects(objects)
             .build();
-        let [_, mut project] = form.projects(None)?;
+        let mut project = form.projects(None)?.pop().expect("the form's own project");
         project.reference_projects = vec![crate::office::library_declarations()];
+        let mut images = vec![crate::office::library_image()];
+        if form.uses_refedit() {
+            project
+                .reference_projects
+                .push(crate::refedit::declarations());
+            images.push(crate::refedit::image());
+        }
         let session = Module::load_project_with_compiled_references(
             &project,
-            &[crate::office::library_image()],
+            &images,
             &calcvba_symbol::CatalogTypeLibResolver,
             calcvba_host::portability::Mode::for_project(&project),
         )
@@ -492,6 +549,11 @@ impl FormSession {
     /// The mouse pointer that the open form asks for, by the numbers of `fmMousePointer`.
     pub fn pointer(&self) -> i32 {
         self.pump.state().open.last().map_or(0, |open| open.pointer)
+    }
+
+    /// The RefEdit that has the focus in the open form.
+    pub fn picking(&self) -> Option<Picking> {
+        self.pump.state().open.last()?.picking.clone()
     }
 
     /// The text the person copied or cut since the last call, for the clipboard.

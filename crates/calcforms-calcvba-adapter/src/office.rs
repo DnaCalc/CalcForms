@@ -2,7 +2,8 @@
 //! calcvba-office, and [`crate::designer`] decodes the saved controls. This module writes the VBA
 //! that builds them. Behavior and rendering remain in the VBA library, including original handlers.
 //!
-//! A control from outside MSForms is an error, rather than silently missing from the form.
+//! Excel's RefEdit comes from the library of that name ([`crate::refedit`]). [`WorkbookForm::missing`] names the other
+//! controls from outside MSForms.
 //! [`WorkbookForm::omitted`] names the saved properties that have no effect yet.
 
 #[cfg(feature = "files")]
@@ -60,7 +61,7 @@ pub struct WorkbookForm {
     pub properties: Vec<(&'static str, String)>,
     /// In the designer's order. A Frame or MultiPage comes before the controls in it.
     pub controls: Vec<PersistedControl>,
-    /// Controls that are not MSForms' own. The form opens without them, and its code finds their names
+    /// Controls that are neither MSForms' own nor RefEdit. The form opens without them, and its code finds their names
     /// as object variables that are Nothing.
     pub missing: Vec<String>,
     /// Saved properties of the form itself that the VBA library does not have yet.
@@ -193,9 +194,16 @@ impl WorkbookForm {
         Ok((runtime, surface))
     }
 
-    /// The MSForms library and the workbook's project with this form, ready to compile. `entry`
+    /// Whether the form has Excel's RefEdit, whose library its project then refers to.
+    pub fn uses_refedit(&self) -> bool {
+        self.controls
+            .iter()
+            .any(|control| control.kind == ControlKind::RefEdit)
+    }
+
+    /// The libraries and the workbook's project with this form, ready to compile. `entry`
     /// is the procedure that the private class `CalcFormsWorkbookHost` runs.
-    pub(crate) fn projects(&self, entry: Option<&str>) -> Result<[SymbolProjectManifest; 2]> {
+    pub(crate) fn projects(&self, entry: Option<&str>) -> Result<Vec<SymbolProjectManifest>> {
         let library = library_project();
         if library
             .modules
@@ -249,17 +257,24 @@ impl WorkbookForm {
             source: format!("Option Explicit\nPrivate Sub Start()\n{entry}End Sub\nPrivate Function DefaultForm() As {}\n    Set DefaultForm = {}\nEnd Function\n", self.name, self.name),
         });
         modules.extend(support_modules([self.name.as_str()]));
+        let mut libraries = vec![library];
+        let mut references = vec![library_reference()];
+        if self.uses_refedit() {
+            libraries.push(crate::refedit::project());
+            references.push(crate::refedit::reference());
+        }
         let manifest = SymbolProjectManifest {
             project_name: "CalcFormsWorkbook".into(),
             project_kind: calcvba_symbol::manifest::ProjectKind::Library,
             modules,
-            references: vec![library_reference()],
-            reference_projects: vec![library_as_reference(&library)],
+            references,
+            reference_projects: libraries.iter().map(library_as_reference).collect(),
             conditional_constants: Default::default(),
             conditional_compilation_target: Default::default(),
             codepage: None,
         };
-        Ok([library, manifest])
+        libraries.push(manifest);
+        Ok(libraries)
     }
     /// Compose host-owned private entrypoints and persisted control fields with
     /// the original form's declarations and procedure bodies. The VBA compiler
@@ -446,13 +461,14 @@ impl WorkbookForm {
             });
         for (at, control) in self.controls.iter().enumerate() {
             let class = control.kind.class_name();
+            let library = control.kind.library();
             let new = format!("CalcFormsHostNew{class}");
             if !kinds.contains(&control.kind) {
                 kinds.push(control.kind);
-                build.push_str(&format!("    Dim {new} As MSForms.{class}\n"));
+                build.push_str(&format!("    Dim {new} As {library}.{class}\n"));
             }
             members.push_str(&format!(
-                "Public WithEvents {} As MSForms.{class}\n",
+                "Public WithEvents {} As {library}.{class}\n",
                 control.name
             ));
             // A container is made before what stands in it.
@@ -468,10 +484,12 @@ impl WorkbookForm {
                 _ => None,
             }
             .ok_or_else(|| format!("{} stands in no container", control.name))?;
-            build.push_str(&format!(
-                "    Set {new} = {owner}.Controls.Add(\"Forms.{class}.1\", {})\n",
-                literal(&control.name)
-            ));
+            let name = literal(&control.name);
+            build.push_str(&if library == "MSForms" {
+                format!("    Set {new} = {owner}.Controls.Add(\"Forms.{class}.1\", {name})\n")
+            } else {
+                format!("    Set {new} = New {library}.{class}\n    {owner}.Controls.AddControl {new}, {name}\n")
+            });
             for (property, value) in control_state(control, fonts)? {
                 build.push_str(&format!("    {new}.{property} = {value}\n"));
             }
@@ -890,6 +908,7 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
             state.push(("MultiLine", boolean(control.multi_line).into()));
             state.push(("Text", literal(&control.value)));
         }
+        K::RefEdit => state.push(("Text", literal(&control.value))),
         K::ComboBox | K::ListBox => {
             if kind == K::ComboBox && !control.value.is_empty() {
                 state.push(("Text", literal(&control.value)));

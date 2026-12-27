@@ -30,7 +30,7 @@ Public Function OxThemeFaceColor( _
             OxThemeFaceColor = &HF0F0F0
         Case oxControlTextBox
             OxThemeFaceColor = &HFFFFFF
-        Case oxControlListBox, oxControlComboBox
+        Case oxControlListBox, oxControlComboBox, oxControlOtherField
             OxThemeFaceColor = &HFFFFFF
         Case oxControlImage
             OxThemeFaceColor = &HF0F0F0
