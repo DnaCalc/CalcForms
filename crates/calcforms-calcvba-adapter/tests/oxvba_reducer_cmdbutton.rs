@@ -1808,9 +1808,10 @@ fn textbox_textservice_scrolls_and_clips_long_text_to_caret() {
     let scene = snapshot.scene.expect("scene snapshot");
     let text_node = scene.get(NodeId(1900)).expect("normal TextBox text node");
     let clip = text_node.clip.expect("TextBox text viewport clip");
+    // 1.5 points more than the line: a screen may draw it on a lower whole pixel.
     assert_rect_close(
         clip,
-        RectF::new(29.0, 23.0, 88.0, 8.0),
+        RectF::new(29.0, 23.0, 88.0, 9.5),
         "TextBox viewport clip",
     );
     let (_run_id, text_rect) = draw_text_prim(&text_node.prims).expect("long text DrawText");
@@ -1834,7 +1835,7 @@ fn textbox_textservice_scrolls_and_clips_long_text_to_caret() {
     let (_run_id, text_rect) = draw_text_prim(&text_node.prims).expect("long text DrawText");
     assert_rect_close(
         RectF::new(text_rect.x, text_rect.y, clip.w, text_rect.h),
-        RectF::new(clip.x, clip.y, clip.w, clip.h),
+        RectF::new(clip.x, clip.y, clip.w, clip.h - 1.5),
         "Home returns the scrolled text origin to the viewport",
     );
 }
