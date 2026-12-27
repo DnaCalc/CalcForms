@@ -61,6 +61,7 @@ Private Sub CalcFormsHostBuild()
     Cells.Left = 4
     Cells.Top = 4
     Cells.Width = 120
+    Cells.KeepsWidth = True
     Set R = New OxReducer
     R.Init F
     Ignored = R.Dispatch("show", 0, 0, 0, 0)
@@ -343,6 +344,13 @@ fn a_saved_form_opens_with_it_and_a_host_can_point() {
         session.input(press).unwrap();
     }
     assert!(box_now().0);
+    // As in Excel 16 it is 250 pixels wide then, and keeps to its form.
+    let folded = session.picking().unwrap().place;
+    assert_eq!(folded[2].round(), 188.0);
+    assert!(
+        folded[0] >= 0.0 && folded[0] + folded[2] <= 189.0,
+        "{folded:?}"
+    );
     let enter = FormInput::Key {
         kind: "keydown",
         code: 13,
@@ -350,6 +358,8 @@ fn a_saved_form_opens_with_it_and_a_host_can_point() {
     };
     assert_eq!(caption(session.input(enter).unwrap()), "button");
     assert!(!box_now().0);
+    let open = session.picking().unwrap().place;
+    assert_eq!(open.map(f64::round), [48.0, 60.0, 72.0, 18.0]);
 }
 
 /// Pictures to look at: `CALCFORMS_PICTURES=<folder> cargo test --test refedit`.

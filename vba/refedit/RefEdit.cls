@@ -28,12 +28,20 @@ Public Event Enter()
 Public Event [Exit](ByVal Cancel As ReturnBoolean)
 
 Private Const BUTTON_WIDTH As Single = 14.5
+' The 250 pixels at 96 dots per inch that Excel 16.0.20729 gives the box of a folded form.
+Private Const FOLDED_WIDTH As Single = 187.5
 
 Private mCore As OxControlCore
 Private mEditor As TextBox ' has the caret and the selection, over the same core values
 Private mFocused As Boolean
 Private mEditDirty As Boolean
 Private mFolded As Boolean
+' While the form is folded to this box it is wider, and before the other controls. These are its own values then.
+Private mSpread As Boolean
+Private mKeepsWidth As Boolean
+Private mOwnLeft As Single
+Private mOwnWidth As Single
+Private mOwnZOrder As Long
 Private mPressed As Boolean ' the mouse went down on the button
 Private mDropButtonStyle As Long
 Private mShowDropButtonWhen As Long
@@ -76,7 +84,37 @@ End Property
 Private Sub SetFolded(ByVal Value As Boolean)
     mFolded = Value
     mEditor.SelectionMargin = mSelectionMargin And Not mFolded
+    If mFolded Then Spread Else Gather
     mCore.MarkDirty
+End Sub
+
+' A host that gives the box its place in the folded form itself says so.
+Public Property Let KeepsWidth(ByVal Value As Boolean)
+    mKeepsWidth = Value
+End Property
+
+Private Sub Spread()
+    Dim Room As Single, Wide As Single
+    If mSpread Or mKeepsWidth Or mCore.Container Is Nothing Then Exit Sub
+    Room = mCore.Container.InsideWidth
+    Wide = FOLDED_WIDTH
+    If Wide > Room Then Wide = Room
+    If Wide <= mCore.Width Then Exit Sub
+    mSpread = True
+    mOwnLeft = mCore.Left
+    mOwnWidth = mCore.Width
+    mOwnZOrder = mCore.ZOrder
+    mCore.Width = Wide
+    If mOwnLeft + Wide > Room Then mCore.Left = Room - Wide
+    mCore.ZOrder = 1000000
+End Sub
+
+Private Sub Gather()
+    If Not mSpread Then Exit Sub
+    mSpread = False
+    mCore.Left = mOwnLeft
+    mCore.Width = mOwnWidth
+    mCore.ZOrder = mOwnZOrder
 End Sub
 
 ' What a host needs for pointing, separated by tabs: 1 while folded, the start and length of the selection, the
@@ -204,10 +242,10 @@ Public Property Get Name() As String
 End Property
 
 Public Property Get Left() As Single
-    Left = mCore.Left
+    Left = IIf(mSpread, mOwnLeft, mCore.Left)
 End Property
 Public Property Let Left(ByVal Value As Single)
-    mCore.Left = mCore.Twips(Value)
+    If mSpread Then mOwnLeft = mCore.Twips(Value) Else mCore.Left = mCore.Twips(Value)
 End Property
 
 Public Property Get Top() As Single
@@ -218,11 +256,11 @@ Public Property Let Top(ByVal Value As Single)
 End Property
 
 Public Property Get Width() As Single
-    Width = mCore.Width
+    Width = IIf(mSpread, mOwnWidth, mCore.Width)
 End Property
 Public Property Let Width(ByVal Value As Single)
     If Value < 0 Then Err.Raise 380, "CalcForms", "Could not set the Width property. Invalid property value"
-    mCore.Width = mCore.Twips(Value)
+    If mSpread Then mOwnWidth = mCore.Twips(Value) Else mCore.Width = mCore.Twips(Value)
 End Property
 
 Public Property Get Height() As Single
