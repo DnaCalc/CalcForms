@@ -36,6 +36,7 @@ Private Sub CalcFormsHostBuild()
     Box.Text = "narrow"
     Box.SelectionMargin = False
     Set Drop = F.Controls.Add("Forms.ComboBox.1", "Drop")
+    Drop.Width = 90
     Drop.Text = "drop"
     Drop.SelectionMargin = False
 End Sub
