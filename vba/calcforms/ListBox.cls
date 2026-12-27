@@ -42,6 +42,7 @@ Private mViewportHeight As Single
 Private mViewportSourceHeight As Single
 Private mHasShown As Boolean
 Private mIntegralHeight As Boolean
+Private mLastRowWhole As Boolean
 ' Two heights (native, round 13): the public Height is mCore.Height; the layout height is what the
 ' control last snapped to, and the first Show puts it back as the public height.
 Private mLayoutHeight As Single
@@ -202,6 +203,18 @@ Public Property Let IntegralHeight(ByVal Value As Boolean)
     Else
         mTopIndex = -1
     End If
+    ClampTopIndex
+    mCore.MarkDirty
+End Property
+
+' For a host's own windows; Excel has no such property and its default is Excel's behavior. In a list of any height
+' (IntegralHeight False) Excel counts a last row that is cut off as shown: no bar comes for it alone, and it never
+' scrolls into view whole. True counts whole rows only.
+Public Property Get LastRowWhole() As Boolean
+    LastRowWhole = mLastRowWhole
+End Property
+Public Property Let LastRowWhole(ByVal Value As Boolean)
+    mLastRowWhole = Value
     ClampTopIndex
     mCore.MarkDirty
 End Property
@@ -907,7 +920,7 @@ Private Function PageStep() As Long
 End Function
 
 Private Function MaximumTopIndex() As Long
-    MaximumTopIndex = mRows.Count - VisibleRows(True)
+    MaximumTopIndex = mRows.Count - VisibleRows(Not mLastRowWhole)
     If MaximumTopIndex < 0 Then MaximumTopIndex = 0
 End Function
 
@@ -923,7 +936,7 @@ End Sub
 Private Sub EnsureRowVisible(ByVal Index As Long, ByVal FromUser As Boolean)
     If Index < 0 Then Exit Sub
     Dim Rows As Long
-    Rows = VisibleRows(Not FromUser)
+    Rows = VisibleRows(Not (FromUser Or mLastRowWhole))
     If Index < mTopIndex Then mTopIndex = Index
     If Index >= mTopIndex + Rows Then mTopIndex = Index - Rows + 1
     ClampTopIndex

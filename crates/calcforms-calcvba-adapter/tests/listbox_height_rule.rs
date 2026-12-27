@@ -64,6 +64,8 @@ Public Function SeqRun(ByVal Zoom As Long, ByVal Ops As String) As String
                 L.IntegralHeight = (Arg = "1")
             Case "H"
                 L.Height = Val(Arg)
+            Case "W"
+                L.LastRowWhole = (Arg = "1")
             Case "S"
                 E = R.Dispatch("show", 0, 0, 0, 0)
             Case "T"
@@ -332,4 +334,21 @@ fn run_eight_viewport_sequence_on_a_dynamic_listbox_matches_native() {
     }
     assert_eq!(total, 72);
     assert_eq!(differing, Vec::<String>::new());
+}
+
+/// A host can ask that the last row counts only when it is whole (`LastRowWhole`); without that, a list of any height
+/// keeps Excel's rule, by which a row that is cut off counts as shown.
+#[test]
+fn a_host_can_ask_for_whole_rows() {
+    let top = |ops: &str| {
+        let mut runtime = runtime_for(HARNESS.to_string(), "ListHeightProbe");
+        let args = vec![Variant::from_i32(100), Variant::from_string(ops)];
+        let said = call_text(&mut runtime, "SeqRun", args);
+        pairs(&said).into_iter().last().unwrap().1
+    };
+    let excel = top("I0,F8.25,H60,S,T");
+    let whole = top("I0,W1,F8.25,H60,S,T");
+    let row = |top: &str| top.trim_start_matches("top").parse::<u32>().unwrap();
+    assert_eq!(row(&whole), row(&excel) + 1, "{excel} {whole}");
+    assert_eq!(top("I0,W1,W0,F8.25,H60,S,T"), excel);
 }
