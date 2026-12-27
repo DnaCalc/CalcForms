@@ -19,6 +19,9 @@ pub const SHEET_CONTROLS_MODULE: &str = "CalcFormsSheetControls";
 pub const BUILD_SHEET_CONTROLS: &str = "CalcFormsHostBuildSheets";
 /// The control `Name` on the sheet whose module is `Sheet`, or Nothing.
 pub const FIND_SHEET_CONTROL: &str = "CalcFormsHostSheetControl";
+/// Puts a new control on the sheet whose module is `Sheet` while the program runs: the class as `Forms.CheckBox.1`, its
+/// name, and its left, top, width and height in points, separated by spaces.
+pub const ADD_SHEET_CONTROL: &str = "CalcFormsHostAddSheetControl";
 /// Tells the controls of the sheet whose module is `Sheet` where their cells are now. `Moved` has a line for each control:
 /// its name, its linked cell and the cells of its list, separated by tabs.
 pub const MOVE_SHEET_CELLS: &str = "CalcFormsHostMoveSheetCells";
@@ -298,6 +301,16 @@ pub fn write_control(
     Ok(Some(storage.into_inner().into_inner()))
 }
 
+/// The state of a new control of the class ID `class`, as Excel keeps it in a file: `size` is its width and height in
+/// points. `None` where CalcForms has no such class or a sheet can't hold it.
+pub fn new_control(class: &str, size: (f64, f64)) -> Option<Result<Vec<u8>>> {
+    let class = class.trim_matches(['{', '}']);
+    let (id, kind) = CLASSES
+        .into_iter()
+        .find(|(id, _)| id.eq_ignore_ascii_case(class))?;
+    Some(new_record(kind, size).map(|record| [&class_bytes(id)[..], &record].concat()))
+}
+
 /// A class ID as a file has it: three little-endian numbers, then eight bytes.
 fn class_bytes(id: &str) -> [u8; 16] {
     let digits: Vec<_> = id.bytes().filter(|byte| *byte != b'-').collect();
@@ -351,7 +364,7 @@ impl SheetControls {
 pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
     let mut build = String::new();
     let (mut find, mut turn, mut place) = (String::new(), String::new(), String::new());
-    let (mut states, mut moves) = (String::new(), String::new());
+    let (mut states, mut moves, mut adds) = (String::new(), String::new(), String::new());
     // `members` refuses a module of another name, so it has none of these procedures.
     for sheet in sheets.iter().filter(|sheet| valid_name(&sheet.module)) {
         let module = &sheet.module;
@@ -359,6 +372,9 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
         build.push_str(&format!("    {module}.CalcFormsHostBuildControls\n"));
         find.push_str(&format!(
             "    Case LCase$({name}): Set {FIND_SHEET_CONTROL} = {module}.CalcFormsHostControl(Name)\n"
+        ));
+        adds.push_str(&format!(
+            "    Case LCase$({name}): {module}.CalcFormsHostAddControl ProgId, Name, Place\n"
         ));
         moves.push_str(&format!(
             "    Case LCase$({name}): {module}.CalcFormsHostMoveCells Moved\n"
@@ -381,6 +397,8 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
             "Option Explicit\nPublic Sub {BUILD_SHEET_CONTROLS}()\n{build}End Sub\n\
              Public Function {FIND_SHEET_CONTROL}(ByVal Sheet As String, ByVal Name As String) As Object\n    \
              Select Case LCase$(Sheet)\n{find}    End Select\nEnd Function\n\
+             Public Sub {ADD_SHEET_CONTROL}(ByVal Sheet As String, ByVal ProgId As String, ByVal Name As String, ByVal Place As String)\n    \
+             Select Case LCase$(Sheet)\n{adds}    End Select\nEnd Sub\n\
              Public Sub {MOVE_SHEET_CELLS}(ByVal Sheet As String, ByVal Moved As String)\n    \
              Select Case LCase$(Sheet)\n{moves}    End Select\nEnd Sub\n\
              Public Function {TURN_SHEET_CONTROLS}(ByVal Sheet As String, ByVal Turn As String) As String\n    \

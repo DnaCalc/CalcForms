@@ -877,7 +877,8 @@ Friend Sub NoteFontChanged(ByVal Source As Font)
     If Not Changed Then Exit Sub
     mFontId = 0
     MarkDirty
-    If mKind = oxControlListBox Then
+    ' A list that takes its container's font as it comes there has no owner yet, and no height to snap.
+    If mKind = oxControlListBox And Not mOwner Is Nothing Then
         Dim List As ListBox
         Set List = mOwner
         List.FontChanged

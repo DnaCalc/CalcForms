@@ -139,6 +139,29 @@ Private Function CalcFormsHostEscaped(ByVal Text As String) As String
     Text = Replace(Replace(Replace(Text, "\", "\\"), vbTab, "\t"), vbFormFeed, "\f")
     CalcFormsHostEscaped = Replace(Replace(Text, vbCr, "\r"), vbLf, "\n")
 End Function
+' Puts a new control of the class ProgId on the sheet, at a place in points from its corner. The sheet's
+' module gets a variable and events for it only when the project is read again.
+Public Sub CalcFormsHostAddControl(ByVal ProgId As String, ByVal Name As String, ByVal Place As String)
+    Dim Own As MSForms.IOxControl, Part() As String, States As String
+    CalcFormsHostBuildControls
+    Set Own = CalcFormsHostForm.Controls.Add(ProgId, Name)
+    Part = Split(Place, " ")
+    With Own.Core
+        .Left = Val(Part(0))
+        .Top = Val(Part(1))
+        .Width = Val(Part(2))
+        .Height = Val(Part(3))
+        .CellAtOnce = True
+    End With
+    ' How it was at first: its line comes last, as the control does.
+    States = CalcFormsHostStatesNow()
+    States = Mid$(States, InStrRev(States, vbLf) + 1)
+    If Len(CalcFormsHostFirstStates) > 0 Then States = CalcFormsHostFirstStates & vbLf & States
+    CalcFormsHostFirstStates = States
+    ' A new control on a sheet shows its name, where it has a caption.
+    On Error Resume Next
+    VBA.CallByName Own, "Caption", VBA.vbLet, Name
+End Sub
 Public Function CalcFormsHostControl(ByVal Name As String) As Object
     CalcFormsHostBuildControls
     On Error Resume Next
