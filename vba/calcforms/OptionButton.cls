@@ -142,6 +142,14 @@ Private Function IsOn() As Boolean
     End If
 End Function
 
+Public Property Get SpecialEffect() As fmButtonEffect
+    SpecialEffect = mCore.SpecialEffect
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmButtonEffect)
+    If Value <> fmButtonEffectFlat And Value <> fmButtonEffectSunken Then Err.Raise 380, "CalcForms", "Could not set the SpecialEffect property. Invalid property value"
+    mCore.SpecialEffect = Value
+End Property
+
 Public Property Get GroupName() As String
     GroupName = mGroupName
 End Property

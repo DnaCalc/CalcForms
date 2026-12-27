@@ -489,8 +489,12 @@ Private Sub PaintCheckGlyph(ByVal Core As OxControlCore, ByVal Surface As OxScen
     Const BoxSize As Single = 9.5
     Surface.FillRect BoxX, BoxY, BoxSize, BoxSize, _
         OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255
-    Surface.DrawEdge BoxX, BoxY, BoxSize, BoxSize, _
-        "sunken", OxThemeEdgeLight(), OxThemeEdgeShadow()
+    If Core.SpecialEffect = fmButtonEffectFlat Then
+        Surface.StrokeRect BoxX, BoxY, BoxSize, BoxSize, OxThemeEdgeShadow(), 255, 0.75
+    Else
+        Surface.DrawEdge BoxX, BoxY, BoxSize, BoxSize, _
+            "sunken", OxThemeEdgeLight(), OxThemeEdgeShadow()
+    End If
     If Checked Then
         Surface.Polygon OxThemeResolveText(Core), 255, _
             BoxX + 2.25, BoxY + 3.75, BoxX + 3.75, BoxY + 5.25, _
@@ -507,8 +511,10 @@ Private Sub PaintOptionGlyph(ByVal Core As OxControlCore, ByVal Surface As OxSce
     End If
     Const DotSize As Single = 4.5
     Const GlyphSize As Single = 9.75
-    Surface.Ellipse GlyphX, GlyphY, GlyphSize, GlyphSize, _
-        OxThemeEdgeLight(), 255, OxThemeEdgeLight(), 255, 0
+    If Core.SpecialEffect <> fmButtonEffectFlat Then
+        Surface.Ellipse GlyphX, GlyphY, GlyphSize, GlyphSize, _
+            OxThemeEdgeLight(), 255, OxThemeEdgeLight(), 255, 0
+    End If
     Surface.Ellipse GlyphX, GlyphY, GlyphSize - 1.5, GlyphSize - 1.5, _
         OxThemeFaceColor(Core.Kind, Core.Pressed, Core.Enabled), 255, OxThemeEdgeShadow(), 255, 0.75
     If Checked Then

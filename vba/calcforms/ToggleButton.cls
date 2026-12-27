@@ -29,6 +29,7 @@ Private mFocused As Boolean
 Private mAlignment As Long
 
 Private mTripleState As Boolean
+Private mGroupName As String
 
 Private Sub Class_Initialize()
     Set mCore = Nothing
@@ -686,6 +687,22 @@ Public Property Get Alignment() As Long
 End Property
 Public Property Let Alignment(ByVal Value As Long)
     mAlignment = Value
+End Property
+
+' Excel 16.0 takes these two of a toggle button, but does not give them.
+Public Property Get SpecialEffect() As fmButtonEffect
+    Err.Raise 394, "CalcForms", "Get not supported (write-only property)"
+End Property
+Public Property Let SpecialEffect(ByVal Value As fmButtonEffect)
+    If Value <> fmButtonEffectFlat And Value <> fmButtonEffectSunken Then Err.Raise 380, "CalcForms", "Could not set the SpecialEffect property. Invalid property value"
+    mCore.SpecialEffect = Value
+End Property
+
+Public Property Get GroupName() As String
+    Err.Raise 394, "CalcForms", "Get not supported (write-only property)"
+End Property
+Public Property Let GroupName(ByVal Value As String)
+    mGroupName = Value
 End Property
 
 Public Property Get TripleState() As Boolean

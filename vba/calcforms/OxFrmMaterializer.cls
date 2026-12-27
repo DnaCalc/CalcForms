@@ -319,10 +319,16 @@ Private Sub ApplyOptionValue(ByVal Value As Boolean)
 End Sub
 
 Private Sub ApplyGroupName(ByVal Value As String)
-    If LCase$(mCurrentType) <> "msforms.optionbutton" Then Exit Sub
-    Dim Button As OptionButton
-    Set Button = mCurrent
-    Button.GroupName = Value
+    Select Case LCase$(mCurrentType)
+        Case "msforms.optionbutton"
+            Dim Button As OptionButton
+            Set Button = mCurrent
+            Button.GroupName = Value
+        Case "msforms.checkbox"
+            Dim Box As CheckBox
+            Set Box = mCurrent
+            Box.GroupName = Value
+    End Select
 End Sub
 
 Private Sub ApplyListBoxMultiSelect(ByVal Value As Long)

@@ -931,7 +931,7 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
             }
         }
         K::CheckBox | K::OptionButton | K::ToggleButton => {
-            if kind == K::OptionButton && !control.group_name.is_empty() {
+            if kind != K::ToggleButton && !control.group_name.is_empty() {
                 state.push(("GroupName", literal(&control.group_name)));
             }
             // A third state is saved as "2".
