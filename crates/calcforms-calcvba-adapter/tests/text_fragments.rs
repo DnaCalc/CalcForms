@@ -387,6 +387,16 @@ fn list_rows_measure_separately_clip_and_rebuild_without_old_text() {
     let node = scene.nodes.iter().find(|n| n.id == NodeId(1903)).unwrap();
     let clip = node.clip.unwrap();
     assert_eq!((clip.x, clip.y, clip.w, clip.h), (13.5, 13.5, 127.0, 23.0));
+    // The band of the chosen row stands under every text: it would take the feet of the letters above it.
+    let first_text = node
+        .prims
+        .iter()
+        .position(|prim| matches!(prim, Prim::DrawText { .. }));
+    let last_band = node
+        .prims
+        .iter()
+        .rposition(|prim| matches!(prim, Prim::FillRect { .. }));
+    assert!(last_band.is_some() && last_band < first_text);
     // Points on opposite sides of the painted boundary select opposite rows.
     call("SelectAt", vec![Variant::from_i32(23)]);
     assert_eq!(call("SelectedRow", vec![]).as_i32(), Some(0));
