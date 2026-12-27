@@ -69,10 +69,15 @@ Public Property Get Folded() As Boolean
     Folded = mFolded
 End Property
 Public Property Let Folded(ByVal Value As Boolean)
-    If mFolded = Value Then Exit Property
-    mFolded = Value
-    mCore.MarkDirty
+    If mFolded <> Value Then SetFolded Value
 End Property
+
+' The folded box has no margin before its text.
+Private Sub SetFolded(ByVal Value As Boolean)
+    mFolded = Value
+    mEditor.SelectionMargin = mSelectionMargin And Not mFolded
+    mCore.MarkDirty
+End Sub
 
 ' What a host needs for pointing, separated by tabs: 1 while folded, the start and length of the selection, the
 ' box's place on the form (left, top, width and height in thousandths of a point), and the text.
@@ -294,8 +299,7 @@ Public Sub Unfold(ByVal KeyAscii As Integer)
 End Sub
 
 Private Sub PressButton()
-    mFolded = Not mFolded
-    mCore.MarkDirty
+    SetFolded Not mFolded
     RaiseEvent DropButtonClick
 End Sub
 
@@ -400,9 +404,8 @@ Private Function IOxControl_OnExit() As Boolean
     IOxControl_OnExit = Cancel.Value
     If Cancel.Value Or Not mFocused Then Exit Function
     mFocused = False
-    mFolded = False
+    SetFolded False
     TellEditorFocus False
-    mCore.MarkDirty
 End Function
 
 Private Sub TellEditorFocus(ByVal Focused As Boolean)
@@ -734,6 +737,7 @@ Public Property Get SelectionMargin() As Boolean
 End Property
 Public Property Let SelectionMargin(ByVal Value As Boolean)
     mSelectionMargin = Value
+    SetFolded mFolded
 End Property
 
 Public Property Get DragBehavior() As Long

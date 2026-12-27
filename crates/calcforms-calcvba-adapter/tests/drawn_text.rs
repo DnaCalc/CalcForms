@@ -76,5 +76,8 @@ fn a_host_says_which_letter_is_underlined_and_a_text_box_leaves_its_margin_out()
         (of("two").1, of("to").1, of("test").1),
         (None, Some(0), None)
     );
-    assert_eq!((of("wide").2 - of("narrow").2, of("drop").2 - of("narrow").2), (6.0, 0.0));
+    assert_eq!(
+        (of("wide").2 - of("narrow").2, of("drop").2 - of("narrow").2),
+        (6.0, 0.0)
+    );
 }

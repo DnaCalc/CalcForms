@@ -3,7 +3,7 @@ mod common;
 use calcforms_calcvba_adapter::{
     refedit, runtime::OxRuntime, surface::SharedShaper, surface::SurfaceFactory,
 };
-use calcforms_pal::scene::StubShaper;
+use calcforms_pal::scene::{Prim, StubShaper};
 use common::{call_text, runtime_with};
 use std::sync::Arc;
 
@@ -158,6 +158,19 @@ Public Function ShowStates() As String
     Other.Text = "other"
     F.Render 96, 96
 End Function
+Public Function ShowOpen() As String
+    Cells.Text = "Data!$A$1"
+    F.Render 96, 96
+End Function
+Public Function ShowFolded() As String
+    Cells.Folded = True
+    F.Render 96, 96
+End Function
+Public Function ShowNoMargin() As String
+    Cells.Folded = False
+    Cells.SelectionMargin = False
+    F.Render 96, 96
+End Function
 Public Function UseFlat() As String
     OxUseLook "15921906,16777215,2105376,6316128,12829635,1987894,16777215,16777215,14742015,30"
     F.Repaint
@@ -208,6 +221,29 @@ fn what_the_person_points_at_counts_as_typed() {
         call_text(&mut form, "Pointing", vec![]),
         "enter press:61 change:=|change:=Data!$B$2 change:=Data!$B$2:$C$4 press:43 change:=Data!$B$2:$C$4+|16|exit||=Data!$B$2:$C$4+"
     );
+}
+
+/// As Excel 16 draws it: the text starts at the edge of the folded box.
+#[test]
+fn the_margin_before_its_text_goes_when_the_form_is_folded() {
+    let (mut form, surface) = form(Arc::new(StubShaper));
+    let mut left = |shown: &str| {
+        call_text(&mut form, shown, vec![]);
+        let scene = surface.scene().unwrap().unwrap();
+        let texts = scene.nodes.iter().flat_map(|node| &node.prims);
+        texts
+            .filter_map(|prim| match prim {
+                Prim::DrawText { run, rect, .. } => {
+                    let run = scene.text_run(*run)?;
+                    (run.source.to_string() == "Data!$A$1").then_some(rect.x)
+                }
+                _ => None,
+            })
+            .next()
+            .unwrap()
+    };
+    let (open, folded, off) = (left("ShowOpen"), left("ShowFolded"), left("ShowNoMargin"));
+    assert_eq!((open - folded, folded), (6.0, off));
 }
 
 #[test]
