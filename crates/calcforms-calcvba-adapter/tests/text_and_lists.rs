@@ -8,6 +8,7 @@ Private R As OxReducer
 Private WithEvents Memo As TextBox
 Private WithEvents Pick As ComboBox
 Private Log As String
+Private Refuse As Boolean
 Private WithEvents Go As CommandButton
 Private WithEvents Whole As UserForm
 Private WithEvents Rows As ListBox
@@ -373,6 +374,77 @@ Public Function Clip() As String
     Clip = Clip & " " & Data.GetText
 End Function
 
+Private Sub Memo_Change()
+    Log = Log & "change "
+End Sub
+Private Sub Memo_BeforeDropOrPaste(ByVal Cancel As ReturnBoolean, ByVal Action As Integer, ByVal Shift As Integer)
+    Log = Log & "before" & Action & " "
+    If Refuse Then Cancel.Value = True
+End Sub
+Private Sub PutText(ByVal Text As String)
+    Dim Data As Object
+    Set Data = CreateObject("new:{1C3B4210-F441-11CE-B9EA-00AA006B1A69}")
+    Data.SetText Text
+    Data.PutInClipboard
+End Sub
+Private Function Try(ByVal Text As String, ByVal Start As Long, ByVal Length As Long) As String
+    Memo.Text = "abcdef"
+    Memo.SelStart = Start
+    Memo.SelLength = Length
+    PutText Text
+    Log = ""
+    Memo.Paste
+    Try = Replace(Memo.Text, vbCrLf, "/") & "," & Memo.SelStart & "," & Memo.SelLength & " " & Log & "|"
+End Function
+
+' Rows A 5 to 13 of Excel 16.0.20729's answers.
+Public Function Pasting() As String
+    Dim Was As Boolean
+    Was = Memo.MultiLine
+    Memo.MultiLine = False
+    Pasting = Try("XY", 2, 0) & Try("XY", 2, 2)
+    Refuse = True
+    Pasting = Pasting & Try("XY", 2, 2)
+    Refuse = False
+    Memo.Locked = True
+    Pasting = Pasting & Try("XY", 1, 3) & Memo.CanPaste & "|"
+    Memo.Locked = False
+    Memo.Enabled = False
+    Pasting = Pasting & Try("XY", 2, 0) & Memo.CanPaste & "|"
+    Memo.Enabled = True
+    Memo.MaxLength = 7
+    Pasting = Pasting & Try("UVWXYZ", 6, 0) & Try("UVWXYZ", 1, 3)
+    Memo.MaxLength = 0
+    Pasting = Pasting & Try("one" & vbCrLf & "two", 6, 0)
+    Memo.MultiLine = True
+    Pasting = Pasting & Try("one" & vbCrLf & "two", 6, 0)
+    Pick.Text = ""
+    PutText "one" & vbCrLf & "two"
+    Pick.Paste
+    Pasting = Pasting & Pick.Text
+End Function
+
+Public Function CaretPlace() As String
+    Memo.MultiLine = True
+    Memo.Width = 120
+    Memo.Text = "one two" & vbCrLf & "three"
+    F.Render 96, 96
+    Memo.SelStart = 0
+    CaretPlace = Memo.CurX & " " & Memo.CurY & " " & (Memo.CurTargetX = Memo.CurX)
+    Memo.SelStart = 9
+    CaretPlace = CaretPlace & "|" & Memo.CurX & " " & (Memo.CurY > 105) & " " & Memo.CurLine
+    Memo.SelStart = 3
+    CaretPlace = CaretPlace & "|" & (Memo.CurX > 317)
+    Memo.SelStart = 11
+    Memo.CurX = 0
+    CaretPlace = CaretPlace & "|" & Memo.SelStart & " " & Memo.CurLine
+    Memo.CurX = -5
+    CaretPlace = CaretPlace & " " & Memo.SelStart
+    On Error Resume Next
+    Memo.CurLine = 9
+    CaretPlace = CaretPlace & "|" & Err.Number & " " & Memo.SelStart
+End Function
+
 Public Function Members() As String
     Pick.ColumnCount = 3
     Pick.ColumnWidths = "50;0 pt;1 in"
@@ -432,6 +504,26 @@ fn a_password_box_shows_and_copies_no_letters() {
 #[test]
 fn code_copies_cuts_and_pastes_the_selected_text() {
     assert_eq!(run("Clip"), "True aXYbcdef 3 aXYbef cd d d");
+}
+
+/// Excel 16.0.20729, 27 December 2026.
+#[test]
+fn code_pastes_as_in_excel() {
+    assert_eq!(
+        run("Pasting"),
+        "abXYcdef,4,0 before2 change |abXYef,4,0 before2 change |abcdef,2,2 before2 |abcdef,1,3 before2 |False|\
+         abXYcdef,4,0 before2 change |True|abcdefU,7,0 before2 change |aUVWXef,5,0 before2 change |\
+         abcdefone,9,0 before2 change |abcdefone/two,14,0 before2 change |one"
+    );
+}
+
+/// Excel 16.0.20729: 317 and 105 at the start, setting CurX goes to the first line, CurLine past the end is error 440.
+#[test]
+fn code_reads_and_moves_the_caret() {
+    assert_eq!(
+        run("CaretPlace"),
+        "317 105 True|317 True 1|True|0 0 0|440 0"
+    );
 }
 
 #[test]

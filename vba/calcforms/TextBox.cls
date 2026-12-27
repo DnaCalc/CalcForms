@@ -1375,6 +1375,7 @@ Private Function IOxControl_OnPaste(ByVal Text As String, ByVal Action As Intege
         Exit Function
     End If
     If Not PerformBeforeDropOrPaste(Action, Shift) Then
+        If Not mMultiLine Then Text = mCore.FirstLine(Text)
         InsertText Text
     End If
     IOxControl_OnPaste = True
@@ -1410,7 +1411,7 @@ End Sub
 
 Public Property Get CanPaste() As Boolean
     Dim Text As String
-    CanPaste = mCore.TakeFromClipboard(Text)
+    If Not mCore.Locked Then CanPaste = mCore.TakeFromClipboard(Text)
 End Property
 
 ' A TextBox neither fires Click nor shows a pressed visual (it takes capture + the caret).
@@ -1840,9 +1841,53 @@ Public Property Get CurLine() As Long
 End Property
 Public Property Let CurLine(ByVal Value As Long)
     LayOutLines
-    If Not mMultiLine Or Value < 0 Or Value >= mLines Then Err.Raise 380, "CalcForms", "Could not set the CurLine property. Invalid property value."
+    If Not mMultiLine Or Value < 0 Or Value >= mLines Then Err.Raise 440, "CalcForms", "Automation error"
     CollapseSelection mLineStart(Value)
 End Property
+
+' Where the caret is from the box's corner, in hundredths of a millimeter of whole pixels. As in Excel 16.0.20729, setting CurX
+' puts the caret in the first line, wherever it was.
+Public Property Get CurX() As Long
+    If mMultiLine Then
+        LayOutLines
+        CurX = Himetric(TextInsetLeft() + LineX(LineOf(mCaret), mCaret) - mScrollX)
+    Else
+        CurX = Himetric(TextInsetLeft() + AlignOffset() + CaretX(mCaret) - mScrollX)
+    End If
+End Property
+Public Property Let CurX(ByVal Value As Long)
+    Dim X As Single
+    X = Value * 72 / 2540 - TextInsetLeft() + mScrollX
+    If mMultiLine Then
+        LayOutLines
+        CollapseSelection LineIndexFromX(0, X)
+    Else
+        CollapseSelection mTextService.IndexFromX(mCore, X - AlignOffset(), TextLength())
+    End If
+    mGoalX = -1
+End Property
+
+Public Property Get CurY() As Long
+    Dim Line As Long
+    If mMultiLine Then
+        LayOutLines
+        Line = LineOf(mCaret) - mTopLine
+    End If
+    CurY = Himetric(OX_TEXT_INSET_Y + Line * LineHeight())
+End Property
+
+' Where Up and Down keep the caret.
+Public Property Get CurTargetX() As Long
+    If mGoalX < 0 Or Not mMultiLine Then
+        CurTargetX = CurX
+    Else
+        CurTargetX = Himetric(TextInsetLeft() + mGoalX - mScrollX)
+    End If
+End Property
+
+Private Function Himetric(ByVal Points As Single) As Long
+    Himetric = Int(CLng(Points * 96 / 72) * 2540 / 96)
+End Function
 
 ' The Tab key entered the box.
 Public Sub EnteredByTab()

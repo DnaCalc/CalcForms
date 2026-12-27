@@ -484,7 +484,7 @@ Private Function IOxControl_OnPaste(ByVal Text As String, ByVal Action As Intege
     IOxControl_OnPaste = True
     Set Cancel = New ReturnBoolean
     RaiseEvent BeforeDropOrPaste(Cancel, Action, Shift)
-    If Not Cancel.Value And Not mCore.Locked Then EnterText Text
+    If Not Cancel.Value And Not mCore.Locked Then EnterText mCore.FirstLine(Text)
 End Function
 
 Private Function IOxControl_OnCopy() As String
@@ -518,9 +518,24 @@ Public Sub Paste()
     If mCore.TakeFromClipboard(Text) Then IOxControl_OnPaste Text, fmActionPaste, 0
 End Sub
 
+Public Property Get CurX() As Long
+    PlaceEditor
+    CurX = mEditor.CurX
+End Property
+Public Property Let CurX(ByVal Value As Long)
+    PlaceEditor
+    mEditor.CurX = Value
+    mCore.MarkDirty
+End Property
+
+Public Property Get CurY() As Long
+    PlaceEditor
+    CurY = mEditor.CurY
+End Property
+
 Public Property Get CanPaste() As Boolean
     Dim Text As String
-    CanPaste = mCore.TakeFromClipboard(Text)
+    If Not mCore.Locked Then CanPaste = mCore.TakeFromClipboard(Text)
 End Property
 
 ' --- For a screen reader ---

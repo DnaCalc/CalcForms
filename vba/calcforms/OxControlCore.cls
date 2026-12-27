@@ -1321,6 +1321,16 @@ Public Sub PutOnClipboard(ByVal Text As String)
     Data.PutInClipboard
 End Sub
 
+' A box of one line takes what comes before the first line end (Excel 16.0.20729).
+Public Function FirstLine(ByVal Text As String) As String
+    Dim At As Long
+    FirstLine = Text
+    At = InStr(FirstLine, vbCr)
+    If At > 0 Then FirstLine = Left$(FirstLine, At - 1)
+    At = InStr(FirstLine, vbLf)
+    If At > 0 Then FirstLine = Left$(FirstLine, At - 1)
+End Function
+
 ' False when the clipboard holds no text.
 Public Function TakeFromClipboard(ByRef Text As String) As Boolean
     Dim Data As Object

@@ -734,7 +734,7 @@ End Function
 Private Function IOxControl_OnPaste(ByVal Text As String, ByVal Action As Integer, ByVal Shift As Integer) As Boolean
     IOxControl_OnPaste = True
     If PerformBeforeDropOrPaste(Action, Shift) Or mStyle = 2 Then Exit Function
-    EnterText Text
+    EnterText mCore.FirstLine(Text)
 End Function
 
 Private Function IOxControl_OnCopy() As String
@@ -769,9 +769,19 @@ Public Sub Paste()
     If mCore.TakeFromClipboard(Text) Then IOxControl_OnPaste Text, fmActionPaste, 0
 End Sub
 
+Public Property Get CurX() As Long
+    PlaceEditor
+    CurX = mEditor.CurX
+End Property
+Public Property Let CurX(ByVal Value As Long)
+    PlaceEditor
+    mEditor.CurX = Value
+    mCore.MarkDirty
+End Property
+
 Public Property Get CanPaste() As Boolean
     Dim Text As String
-    CanPaste = mCore.TakeFromClipboard(Text)
+    If Not mCore.Locked Then CanPaste = mCore.TakeFromClipboard(Text)
 End Property
 
 Private Property Get IOxControl_AccessibilityRole() As String
