@@ -460,6 +460,29 @@ End Sub
     );
 }
 
+/// `CheckBox1.LinkedCell` and the like are the sheet's, for a control on a worksheet.
+#[test]
+fn a_control_on_a_form_has_none_of_the_members_of_a_sheet() {
+    let form = form(
+        "all-controls.xlsm",
+        "Ev",
+        r#"Private Sub UserForm_Initialize()
+    Dim Member As Variant
+    On Error Resume Next
+    For Each Member In Array("LinkedCell", "PrintObject", "Placement", "TopLeftCell")
+        Err.Clear
+        CallByName CheckBox1, Member, vbGet
+        Trail = Trail & Err.Number & ":"
+    Next Member
+    Err.Clear
+    CheckBox1.LinkedCell = "A1"
+    Trail = Trail & Err.Number
+End Sub
+"#,
+    );
+    assert_eq!(trail(&open(&form)), "438:438:438:438:438");
+}
+
 /// A worksheet of three rows and a cell, as `Application.Range(address).Value`.
 fn worksheet() -> [ModuleUnit; 2] {
     let unit = |name: &str, module_kind, source: &str| ModuleUnit {

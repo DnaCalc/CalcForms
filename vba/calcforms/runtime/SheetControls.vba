@@ -15,6 +15,19 @@ Public Sub CalcFormsHostBuildControls()
     CalcFormsHostForm.MarkInitialized
     CalcFormsHostFirstStates = CalcFormsHostStatesNow()
 End Sub
+' The cells of the controls as they are now. Moved has a line for each control: its name, its cell and its list's cells,
+' separated by tabs. The host tells them before the controls read or write a cell, and again after an End statement.
+Public Sub CalcFormsHostMoveCells(ByVal Moved As String)
+    Dim Line As Variant, Part() As String, Control As MSForms.IOxControl
+    If Moved = CalcFormsHostMoved Then Exit Sub
+    If CalcFormsHostForm Is Nothing Then CalcFormsHostBuildControls
+    CalcFormsHostMoved = Moved
+    For Each Line In Split(Moved, vbLf)
+        Part = Split(Line, vbTab)
+        Set Control = CalcFormsHostForm.Controls.Item(Part(0))
+        Control.Core.MoveSources Part(2), Part(1)
+    Next Line
+End Sub
 ' One input to the controls: its kind and arguments, separated by tabs, as for a UserForm, with places
 ' in points from the sheet's corner. Without an input the controls draw themselves (all of them again
 ' for "repaint"), and the answer has the token of the scene they made,
@@ -152,4 +165,24 @@ Private Sub CalcFormsHostForm_WriteCells(ByVal Address As String, ByVal Value As
     On Error Resume Next
     CalcFormsHostCells(Address).Value = Value
     Done = (Err.Number = 0)
+End Sub
+Private Sub CalcFormsHostForm_SheetMember(ByVal Control As String, ByVal Member As String, ByVal Kind As Long, ByRef Value As Variant, ByRef Done As Boolean)
+    Dim Own As Object
+    On Error Resume Next
+    Set Own = Me.OLEObjects(Control)
+    If Err.Number <> 0 Then Value = Array(Err.Number, Err.Description): Exit Sub
+    Select Case Kind
+        Case VBA.vbGet
+            If Member = "TopLeftCell" Or Member = "BottomRightCell" Then
+                Set Value = VBA.CallByName(Own, Member, VBA.vbGet)
+            Else
+                Value = VBA.CallByName(Own, Member, VBA.vbGet)
+            End If
+        Case VBA.vbLet
+            VBA.CallByName Own, Member, VBA.vbLet, Value
+        Case Else
+            VBA.CallByName Own, Member, VBA.vbMethod
+    End Select
+    Done = (Err.Number = 0)
+    If Not Done Then Value = Array(Err.Number, Err.Description)
 End Sub

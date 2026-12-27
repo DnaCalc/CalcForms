@@ -1358,6 +1358,12 @@ Public Sub LoadSources(ByVal Rows As String, ByVal Cell As String)
     FollowCells
 End Sub
 
+' Its cells went elsewhere, with rows or columns that were inserted or deleted: they have what they had.
+Public Sub MoveSources(ByVal Rows As String, ByVal Cell As String)
+    mRowSource = Rows
+    mControlSource = Cell
+End Sub
+
 ' Bring the rows and the value up to date with their cells.
 Public Sub FollowCells()
     Dim Cells As Variant, Bound As IOxCellBound
@@ -1428,6 +1434,36 @@ Friend Function HeadCells() As Variant
     If Len(mRowSource) = 0 Then Exit Function
     If PassReadCells(mRowSource, True, Value) Then HeadCells = Value
 End Function
+
+' What a control on a worksheet has beside the members of its class: the sheet answers for it, as Excel does.
+' A control on a form has none of them.
+Friend Function SheetValue(ByVal Member As String) As Variant
+    Dim Value As Variant
+    AskSheet Member, vbGet, Value
+    If IsObject(Value) Then Set SheetValue = Value Else SheetValue = Value
+End Function
+
+Friend Sub PutSheetValue(ByVal Member As String, ByVal Value As Variant)
+    AskSheet Member, vbLet, Value
+End Sub
+
+Friend Sub CallSheet(ByVal Member As String)
+    Dim Value As Variant
+    AskSheet Member, vbMethod, Value
+End Sub
+
+Private Sub AskSheet(ByVal Member As String, ByVal Kind As Long, ByRef Value As Variant)
+    Dim Form As UserForm, Done As Boolean
+    If Not mHost Is Nothing Then
+        If TypeOf mHost Is UserForm Then
+            Set Form = mHost
+            Form.AskSheet mName, Member, Kind, Value, Done
+            If Done Then Exit Sub
+            If IsArray(Value) Then Err.Raise Value(0), "CalcForms", Value(1)
+        End If
+    End If
+    Err.Raise 438, "CalcForms", "Object doesn't support this property or method"
+End Sub
 
 Friend Function PassReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant) As Boolean
     If Not mHost Is Nothing Then PassReadCells = mHost.ReadCells(Address, Heads, Value)

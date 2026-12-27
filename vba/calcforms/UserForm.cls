@@ -19,6 +19,9 @@ Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boole
 ' Heads asks for the row above the address instead, for column heads.
 Public Event ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant, ByRef Done As Boolean)
 Public Event WriteCells(ByVal Address As String, ByVal Value As Variant, ByRef Done As Boolean)
+' A control on a worksheet has members of the sheet's: Kind is that of CallByName. Without Done, Value may be an array of
+' the error's number and text.
+Public Event SheetMember(ByVal Control As String, ByVal Member As String, ByVal Kind As Long, ByRef Value As Variant, ByRef Done As Boolean)
 Public Event Scroll(ByVal ActionX As fmScrollAction, ByVal ActionY As fmScrollAction, ByVal RequestDx As Single, ByVal RequestDy As Single, ByVal ActualDx As ReturnSingle, ByVal ActualDy As ReturnSingle)
 
 Friend Sub OnClick()
@@ -769,6 +772,10 @@ End Sub
 
 Private Sub RecordInteractionInvalidated(ByVal Control As IOxControl)
     mInteractionRevision = mInteractionRevision + 1
+End Sub
+
+Friend Sub AskSheet(ByVal Control As String, ByVal Member As String, ByVal Kind As Long, ByRef Value As Variant, ByRef Done As Boolean)
+    RaiseEvent SheetMember(Control, Member, Kind, Value, Done)
 End Sub
 
 Private Function IOxControlHost_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant) As Boolean

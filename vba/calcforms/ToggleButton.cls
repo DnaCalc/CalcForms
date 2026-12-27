@@ -537,6 +537,53 @@ Public Property Get Parent() As Object
     Set Parent = mCore.Container
 End Property
 
+' --- On a worksheet: what the sheet knows of the control ---
+Public Property Get LinkedCell() As String
+    LinkedCell = mCore.SheetValue("LinkedCell")
+End Property
+Public Property Let LinkedCell(ByVal Value As String)
+    mCore.PutSheetValue "LinkedCell", Value
+End Property
+Public Property Get ListFillRange() As String
+    ListFillRange = mCore.SheetValue("ListFillRange")
+End Property
+Public Property Let ListFillRange(ByVal Value As String)
+    mCore.PutSheetValue "ListFillRange", Value
+End Property
+Public Property Get Placement() As Variant
+    Placement = mCore.SheetValue("Placement")
+End Property
+Public Property Let Placement(ByVal Value As Variant)
+    mCore.PutSheetValue "Placement", Value
+End Property
+Public Property Get PrintObject() As Boolean
+    PrintObject = mCore.SheetValue("PrintObject")
+End Property
+Public Property Let PrintObject(ByVal Value As Boolean)
+    mCore.PutSheetValue "PrintObject", Value
+End Property
+Public Property Get AutoLoad() As Boolean
+    AutoLoad = mCore.SheetValue("AutoLoad")
+End Property
+Public Property Let AutoLoad(ByVal Value As Boolean)
+    mCore.PutSheetValue "AutoLoad", Value
+End Property
+Public Property Get TopLeftCell() As Object
+    Set TopLeftCell = mCore.SheetValue("TopLeftCell")
+End Property
+Public Property Get BottomRightCell() As Object
+    Set BottomRightCell = mCore.SheetValue("BottomRightCell")
+End Property
+Public Sub BringToFront()
+    mCore.CallSheet "BringToFront"
+End Sub
+Public Sub SendToBack()
+    mCore.CallSheet "SendToBack"
+End Sub
+Public Sub Activate()
+    mCore.CallSheet "Activate"
+End Sub
+
 Public Property Get Object() As Object
     Set Object = Me
 End Property

@@ -19,6 +19,9 @@ pub const SHEET_CONTROLS_MODULE: &str = "CalcFormsSheetControls";
 pub const BUILD_SHEET_CONTROLS: &str = "CalcFormsHostBuildSheets";
 /// The control `Name` on the sheet whose module is `Sheet`, or Nothing.
 pub const FIND_SHEET_CONTROL: &str = "CalcFormsHostSheetControl";
+/// Tells the controls of the sheet whose module is `Sheet` where their cells are now. `Moved` has a line for each control:
+/// its name, its linked cell and the cells of its list, separated by tabs.
+pub const MOVE_SHEET_CELLS: &str = "CalcFormsHostMoveSheetCells";
 /// Gives the controls of the sheet whose module is `Sheet` the input `Turn`. With an empty one they
 /// draw themselves, with `repaint` all of them again, and the answer is a [`SheetTurn`].
 pub const TURN_SHEET_CONTROLS: &str = "CalcFormsHostSheetTurn";
@@ -329,17 +332,14 @@ impl SheetControls {
         }
         let (mut declarations, mut build) = (String::new(), String::new());
         form.build_controls(&mut declarations, &mut build)?;
-        // A linked cell takes a value that code sets at once; a form's takes only the person's.
-        for control in form
-            .controls
-            .iter()
-            .filter(|control| !control.control_source.is_empty())
-        {
+        // A linked cell takes a value that code sets at once; a form's takes only the person's. Code can link one later.
+        for control in &form.controls {
             build.push_str(&format!("    {}.Core.CellAtOnce = True\n", control.name));
         }
         declarations.push_str("Private WithEvents CalcFormsHostForm As MSForms.UserForm\n");
         declarations.push_str("Private CalcFormsHostKeys As MSForms.OxReducer\n");
         declarations.push_str("Private CalcFormsHostFirstStates As String\n");
+        declarations.push_str("Private CalcFormsHostMoved As String\n");
         let procedures = include_str!("../../../vba/calcforms/runtime/SheetControls.vba")
             .replace("%NAME%", &literal(&self.module))
             .replace("%BUILD%\n", &build);
@@ -351,7 +351,7 @@ impl SheetControls {
 pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
     let mut build = String::new();
     let (mut find, mut turn, mut place) = (String::new(), String::new(), String::new());
-    let mut states = String::new();
+    let (mut states, mut moves) = (String::new(), String::new());
     // `members` refuses a module of another name, so it has none of these procedures.
     for sheet in sheets.iter().filter(|sheet| valid_name(&sheet.module)) {
         let module = &sheet.module;
@@ -359,6 +359,9 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
         build.push_str(&format!("    {module}.CalcFormsHostBuildControls\n"));
         find.push_str(&format!(
             "    Case LCase$({name}): Set {FIND_SHEET_CONTROL} = {module}.CalcFormsHostControl(Name)\n"
+        ));
+        moves.push_str(&format!(
+            "    Case LCase$({name}): {module}.CalcFormsHostMoveCells Moved\n"
         ));
         turn.push_str(&format!(
             "    Case LCase$({name}): {TURN_SHEET_CONTROLS} = {module}.CalcFormsHostTurn(Turn)\n"
@@ -378,6 +381,8 @@ pub fn sheet_controls_module(sheets: &[SheetControls]) -> ModuleUnit {
             "Option Explicit\nPublic Sub {BUILD_SHEET_CONTROLS}()\n{build}End Sub\n\
              Public Function {FIND_SHEET_CONTROL}(ByVal Sheet As String, ByVal Name As String) As Object\n    \
              Select Case LCase$(Sheet)\n{find}    End Select\nEnd Function\n\
+             Public Sub {MOVE_SHEET_CELLS}(ByVal Sheet As String, ByVal Moved As String)\n    \
+             Select Case LCase$(Sheet)\n{moves}    End Select\nEnd Sub\n\
              Public Function {TURN_SHEET_CONTROLS}(ByVal Sheet As String, ByVal Turn As String) As String\n    \
              Select Case LCase$(Sheet)\n{turn}    End Select\nEnd Function\n\
              Public Function {PLACE_SHEET_CONTROLS}(ByVal Sheet As String) As String\n    \
