@@ -119,6 +119,17 @@ Public Function Button() As String
     Button = Button & Take()
 End Function
 
+' As Excel 16 answered: F4 is the button, and Enter in the folded form is a character without a key.
+Public Function Keys() As String
+    Press 20, 12
+    Log = ""
+    Key 115
+    Key 115
+    Keys = Take() & Cells.Folded & "|"
+    Key 13
+    Keys = Keys & Take() & Cells.Folded
+End Function
+
 Public Function Pointing() As String
     Press 20, 12
     Letter "="
@@ -168,7 +179,7 @@ fn it_is_a_text_box_to_type_in() {
     let (mut form, _) = form(Arc::new(StubShaper));
     assert_eq!(
         call_text(&mut form, "Typing", vec![]),
-        "enter press:97 change:a press:120 change:ay down:8 change:a down:8|before after exit|a|a|RefEdit|String"
+        "enter press:97 change:a press:120 change:ay down:8 change:a down:8|exit|a|a|RefEdit|String"
     );
 }
 
@@ -182,11 +193,20 @@ fn its_button_folds_the_form_and_brings_it_back() {
 }
 
 #[test]
+fn f4_is_its_button_and_enter_brings_the_form_back() {
+    let (mut form, _) = form(Arc::new(StubShaper));
+    assert_eq!(
+        call_text(&mut form, "Keys", vec![]),
+        "down:115 button:True down:115|True|press:13|False"
+    );
+}
+
+#[test]
 fn what_the_person_points_at_counts_as_typed() {
     let (mut form, _) = form(Arc::new(StubShaper));
     assert_eq!(
         call_text(&mut form, "Pointing", vec![]),
-        "enter press:61 change:=|change:=Data!$B$2 change:=Data!$B$2:$C$4 press:43 change:=Data!$B$2:$C$4+|16|before after exit||=Data!$B$2:$C$4+"
+        "enter press:61 change:=|change:=Data!$B$2 change:=Data!$B$2:$C$4 press:43 change:=Data!$B$2:$C$4+|16|exit||=Data!$B$2:$C$4+"
     );
 }
 
