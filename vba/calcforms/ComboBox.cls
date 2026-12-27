@@ -68,7 +68,6 @@ Private mMatchRequired As Boolean
 Private mIMEMode As Long
 Private mAutoTab As Boolean
 Private mAutoWordSelect As Boolean
-Private mSelectionMargin As Boolean
 Private mDragBehavior As Long
 Private mDropButtonStyle As Long
 Private mShowDropButtonWhen As Long
@@ -99,7 +98,6 @@ Private Sub Class_Initialize()
     mIMEMode = 0
     mAutoTab = False
     mAutoWordSelect = True
-    mSelectionMargin = True
     mDragBehavior = 0
     mDropButtonStyle = 1
     mShowDropButtonWhen = 2
@@ -1216,10 +1214,11 @@ Public Property Let AutoWordSelect(ByVal Value As Boolean)
 End Property
 
 Public Property Get SelectionMargin() As Boolean
-    SelectionMargin = mSelectionMargin
+    SelectionMargin = mEditor.SelectionMargin
 End Property
 Public Property Let SelectionMargin(ByVal Value As Boolean)
-    mSelectionMargin = Value
+    mEditor.SelectionMargin = Value
+    mCore.MarkDirty
 End Property
 
 Public Property Get DragBehavior() As Long

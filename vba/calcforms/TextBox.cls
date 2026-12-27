@@ -77,9 +77,9 @@ Private Const OX_KEY_A As Integer = 65
 Private Const OX_KEY_Y As Integer = 89
 Private Const OX_KEY_Z As Integer = 90
 Private Const OX_BUTTON_LEFT As Integer = 1
-' Default MSForms SelectionMargin=True: 3pt base plus a 6pt selection area.
-' Configurable SelectionMargin is still a separate public-parity task.
-Private Const OX_TEXT_INSET_LEFT As Single = 9
+' SelectionMargin, which is on at first, adds 6 points before the text.
+Private Const OX_TEXT_INSET As Single = 3
+Private Const OX_SELECTION_MARGIN As Single = 6
 Private Const OX_TEXT_INSET_RIGHT As Single = 3
 Private Const OX_TEXT_INSET_Y As Single = 3
 ' The edge around the text and the scroll bars.
@@ -208,7 +208,7 @@ Public Sub PaintUnderText(ByVal Surface As OxSceneBuilder)
     PlaceBarOfOneLine
     Surface.AddChild TextNodeId()
     Surface.AddChild SelectionOverlayNodeId()
-    mTextLeft = mCore.PaintLeft + OX_TEXT_INSET_LEFT
+    mTextLeft = mCore.PaintLeft + TextInsetLeft()
     mTextTop = mCore.PaintTop + OX_TEXT_INSET_Y
     ' A single text line starts at the inset; it is not centered in a tall field.
     mTextHeight = mCore.MeasuredHeight
@@ -271,7 +271,7 @@ End Sub
 Private Sub RenderLines(ByVal Surface As OxSceneBuilder)
     Dim I As Long, Y As Single, High As Single, Color As Long, Ty As Single, Tx As Single
     High = LineHeight()
-    Tx = mCore.PaintLeft + OX_TEXT_INSET_LEFT - mScrollX
+    Tx = mCore.PaintLeft + TextInsetLeft() - mScrollX
     Ty = mCore.PaintTop + OX_TEXT_INSET_Y
     Surface.OpenNode mCore.NodeId, True, mCore.PaintParentId, mCore.ZOrder, _
         mCore.PaintLeft, mCore.PaintTop, mCore.Width, mCore.Height, mCore.Visible
@@ -361,7 +361,7 @@ Private Sub LayOutLinesAndBars()
         For Line = 0 To mLines - 1
             If CaretX(mLineEnd(Line)) - CaretX(mLineStart(Line)) > Wide Then Wide = CaretX(mLineEnd(Line)) - CaretX(mLineStart(Line))
         Next Line
-        mScroller.ContentWidth = Wide + OX_TEXT_INSET_LEFT + OX_TEXT_INSET_RIGHT - 2 * OX_EDGE + 1
+        mScroller.ContentWidth = Wide + TextInsetLeft() + OX_TEXT_INSET_RIGHT - 2 * OX_EDGE + 1
     End If
     mScroller.ContentHeight = mLines * LineHeight() + 2 * (OX_TEXT_INSET_Y - OX_EDGE)
     If mWordWrap And mScroller.ShowsVertical Then
@@ -381,7 +381,7 @@ End Sub
 Private Sub PlaceBarOfOneLine()
     PlaceScroller
     If mScroller.Bars <> 0 Then
-        mScroller.ContentWidth = mTextService.TextWidth(mCore, TextLength()) + OX_TEXT_INSET_LEFT + OX_TEXT_INSET_RIGHT - 2 * OX_EDGE + 1
+        mScroller.ContentWidth = mTextService.TextWidth(mCore, TextLength()) + TextInsetLeft() + OX_TEXT_INSET_RIGHT - 2 * OX_EDGE + 1
     End If
     If FollowsCaret() Then EnsureCaretVisible False
     mFollowCaret = False
@@ -897,14 +897,14 @@ Private Function IndexFromPoint(ByVal X As Single, ByVal Y As Single) As Long
         Line = mTopLine + Int((Y - OX_TEXT_INSET_Y) / LineHeight())
         If Line < 0 Then Line = 0
         If Line > mLines - 1 Then Line = mLines - 1
-        IndexFromPoint = LineIndexFromX(Line, X - OX_TEXT_INSET_LEFT + mScrollX)
+        IndexFromPoint = LineIndexFromX(Line, X - TextInsetLeft() + mScrollX)
         Exit Function
     End If
-    IndexFromPoint = mTextService.IndexFromX(mCore, X - OX_TEXT_INSET_LEFT - AlignOffset() + mScrollX, TextLength())
+    IndexFromPoint = mTextService.IndexFromX(mCore, X - TextInsetLeft() - AlignOffset() + mScrollX, TextLength())
 End Function
 
 Private Function TextViewportWidth() As Single
-    TextViewportWidth = mCore.Width - OX_TEXT_INSET_LEFT - OX_TEXT_INSET_RIGHT - mScroller.RightMargin
+    TextViewportWidth = mCore.Width - TextInsetLeft() - OX_TEXT_INSET_RIGHT - mScroller.RightMargin
     If TextViewportWidth < 1 Then TextViewportWidth = 1
 End Function
 
@@ -1668,8 +1668,15 @@ Public Property Get SelectionMargin() As Boolean
     SelectionMargin = mSelectionMargin
 End Property
 Public Property Let SelectionMargin(ByVal Value As Boolean)
+    If mSelectionMargin = Value Then Exit Property
     mSelectionMargin = Value
+    mCore.MarkDirty
 End Property
+
+Private Function TextInsetLeft() As Single
+    TextInsetLeft = OX_TEXT_INSET
+    If mSelectionMargin Then TextInsetLeft = TextInsetLeft + OX_SELECTION_MARGIN
+End Function
 
 Public Property Get DragBehavior() As Long
     DragBehavior = mDragBehavior

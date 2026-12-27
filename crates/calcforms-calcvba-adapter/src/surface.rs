@@ -450,7 +450,7 @@ impl SurfaceDispatch {
     /// `MeasureBatch(requests) -> results` — the BATCHED §8 text-metrics crossing
     /// (RENDERING_ARCHITECTURE.md §6/§8). One crossing measures EVERY run a frame needs:
     /// `requests` is a `SAFEARRAY` of `OxMeasureRequest` records `(FontId, SizeMilliPt,
-    /// Caption, Accelerator)`; the return is an index-aligned `SAFEARRAY` of `OxMeasureResult` records
+    /// Caption, Underlined)`; the return is an index-aligned `SAFEARRAY` of `OxMeasureResult` records
     /// `(RunId, AdvanceMilliPt, AscentMilliPt, DescentMilliPt, LineGapMilliPt,
     /// CaretStopsMilliPtCsv)`. Captions ride as native `String` record fields
     /// (never packed/escaped); metrics return as typed `Long`s, and caret stops return as
@@ -480,7 +480,7 @@ impl SurfaceDispatch {
             let font_id = record_u32(&record, REQ_FONT_ID, "FontId", row)?;
             let size_milli_pt = record_u32(&record, REQ_SIZE_MILLI_PT, "SizeMilliPt", row)?;
             let caption = record_string(&record, REQ_CAPTION, "Caption", row)?;
-            let accelerator = record_string(&record, REQ_ACCELERATOR, "Accelerator", row)?;
+            let underlined = record_u32(&record, REQ_UNDERLINED, "Underlined", row)?;
             let rounding = match record_u32(&record, REQ_FONT_EM_ROUNDING, "FontEmRounding", row)? {
                 0 => FontEmRounding::Nearest,
                 1 => FontEmRounding::NearestTiesDown,
@@ -490,11 +490,14 @@ impl SurfaceDispatch {
                     ))
                 }
             };
-            let accelerator_index = accelerator.chars().next().and_then(|key| {
-                caption
-                    .chars()
-                    .position(|ch| ch.eq_ignore_ascii_case(&key))
-                    .map(|index| index as u32)
+            // VBA counts UTF-16 units from 1, and a run counts characters from 0.
+            let accelerator_index = underlined.checked_sub(1).map(|before| {
+                let mut units = 0;
+                let whole = |ch: &char| {
+                    units += ch.len_utf16() as u32;
+                    units <= before
+                };
+                caption.chars().take_while(whole).count() as u32
             });
             runs.push(shape_run(
                 shaper,
@@ -675,7 +678,7 @@ fn milli_pt_i32(points: f32) -> Result<i32, String> {
 const REQ_FONT_ID: usize = 0;
 const REQ_SIZE_MILLI_PT: usize = 1;
 const REQ_CAPTION: usize = 2;
-const REQ_ACCELERATOR: usize = 3;
+const REQ_UNDERLINED: usize = 3;
 const REQ_FONT_EM_ROUNDING: usize = 4;
 const RES_RUN_ID: usize = 0;
 const RES_ADVANCE: usize = 1;
@@ -1212,7 +1215,7 @@ mod tests {
                 VbaRecordFieldSpec::named("FontId", VbaRecordFieldKind::Long),
                 VbaRecordFieldSpec::named("SizeMilliPt", VbaRecordFieldKind::Long),
                 VbaRecordFieldSpec::named("Caption", VbaRecordFieldKind::String),
-                VbaRecordFieldSpec::named("Accelerator", VbaRecordFieldKind::String),
+                VbaRecordFieldSpec::named("Underlined", VbaRecordFieldKind::Long),
                 VbaRecordFieldSpec::named("FontEmRounding", VbaRecordFieldKind::Long),
             ])
             .expect("request layout"),

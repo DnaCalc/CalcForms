@@ -7,7 +7,6 @@ Option Explicit
 ' A mark's room, 17 pixels: a row with a mark is as high as that too.
 Private Const MARK_PIXELS As Long = 17
 Private Const MARK_WIDTH As Single = 12.75
-Private Const TEXT_PAD As Single = 6.75
 Private Const BAR As Single = 12.75
 
 Private mCore As OxControlCore
@@ -241,7 +240,7 @@ Private Sub PaintCells(ByVal Surface As OxSceneBuilder, ByRef Edges() As Single,
         ByVal Y As Single, ByVal High As Single, ByVal Part As Long, ByVal Color As Long)
     Dim Column As Long, At As Single, Wide As Single, RunId As String
     For Column = 0 To mColumns - 1
-        At = TextLeft + Edges(Column) + TEXT_PAD
+        At = TextLeft + Edges(Column) + mCore.RowTextInset
         Wide = TextLeft + Edges(Column + 1) - At
         If Column = mColumns - 1 Or At + Wide > Right Then Wide = Right - At
         RunId = mCore.TextPartRunId(Part + Column)

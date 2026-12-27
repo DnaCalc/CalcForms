@@ -437,7 +437,7 @@ Private Sub MeasureControls(ByVal List As Collection, ByVal Surface As Object)
             Reqs(J).FontId = Core.FontIdOn(Surface)
             Reqs(J).SizeMilliPt = CLng(Core.FontSize * 1000)
             Reqs(J).Caption = Core.MeasureText(Part)
-            Reqs(J).Accelerator = Core.Accelerator
+            Reqs(J).Underlined = Core.UnderlinedIn(Part)
             Reqs(J).FontEmRounding = FontEmRoundingFor(Control)
             J = J + 1
         Next Part

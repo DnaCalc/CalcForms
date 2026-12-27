@@ -39,6 +39,8 @@ Private mCancelButtonEligible As Boolean
 Private mMousePointer As Long
 Private mDisplayText As String
 Private mAccelerator As String
+Private mAcceleratorAt As Long
+Private mRowTextInset As Single
 Private mDirty As Boolean
 ' Transient interaction visual: True while a press is armed on this control (mouse-down
 ' inside a pressable control until the matching up). Render-affecting (the classic theme
@@ -145,6 +147,8 @@ Public Sub Init(ByVal Kind As OxControlKind)
     mDisplayText = ""
     mWordWrap = (Kind <> oxControlCommandButton)
     mAccelerator = ""
+    mAcceleratorAt = 0
+    mRowTextInset = 6.75
     mNodeId = 0
     mBackColor = oxColorAuto
     mForeColor = oxColorAuto
@@ -765,6 +769,40 @@ Friend Property Let Accelerator(ByVal Value As String)
     mAccelerator = Value
     MarkDirty
     MarkInteractionDirty
+End Property
+
+' The place in the caption of the letter to underline, from 1: for a host whose captions mark it. 0
+' underlines the first letter that is the access key, as MSForms does.
+Public Property Get AcceleratorAt() As Long
+    AcceleratorAt = mAcceleratorAt
+End Property
+Public Property Let AcceleratorAt(ByVal Value As Long)
+    If mAcceleratorAt = Value Then Exit Property
+    mAcceleratorAt = Value
+    MarkDirty
+End Property
+
+' The place of the underlined letter in one of the measured parts, from 1, or 0. Part 0 is the whole
+' caption, and the parts after it are its pieces in turn.
+Friend Function UnderlinedIn(ByVal Part As Long) As Long
+    Dim I As Long, At As Long
+    If Len(mAccelerator) = 0 Then Exit Function
+    At = mAcceleratorAt
+    If At = 0 Then At = InStr(1, UCase$(mDisplayText), UCase$(mAccelerator))
+    For I = 1 To Part - 1
+        At = At - Len(MeasureText(I))
+    Next I
+    If At > 0 And At <= Len(MeasureText(Part)) Then UnderlinedIn = At
+End Function
+
+' How far the text of a list's row stands from the row's left edge, in points.
+Public Property Get RowTextInset() As Single
+    RowTextInset = mRowTextInset
+End Property
+Public Property Let RowTextInset(ByVal Value As Single)
+    If mRowTextInset = Value Then Exit Property
+    mRowTextInset = Value
+    MarkDirty
 End Property
 
 ' Font size in points (MSForms units; default 8). Part of the text-run identity, so a

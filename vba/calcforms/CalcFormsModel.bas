@@ -364,13 +364,13 @@ Public Const oxColorAuto As Long = -1
 ' kinds MUST match the Rust-side VbaRecordLayouts in
 ' crates/calcforms-calcvba-adapter/src/surface.rs; the VBA library and the renderer are
 ' co-versioned, so the two layouts change together in one commit (no on-wire versioning).
-' Metrics are 1/1000 pt integers. RunId is the content-hash u64 as a decimal token (it does
+' Underlined is the place of the letter to underline, from 1, or 0. Metrics are 1/1000 pt integers. RunId is the content-hash u64 as a decimal token (it does
 ' not fit a Long), which VBA re-emits verbatim into the patch's DrawText run.
 Public Type OxMeasureRequest
     FontId As Long
     SizeMilliPt As Long
     Caption As String
-    Accelerator As String
+    Underlined As Long
     FontEmRounding As Long
 End Type
 
