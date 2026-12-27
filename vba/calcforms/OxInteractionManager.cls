@@ -619,7 +619,8 @@ Private Function UnfoldsForm(ByVal KeyCode As Integer, ByVal Shift As Integer) A
     Set Box = PickBox()
     If Box Is Nothing Then Exit Function
     If Not Box.Folded Then Exit Function
-    FoldPick False
+    Box.Unfold KeyCode
+    Repaint
     mSwallowNextChar = KeyMayProduceCharacter(KeyCode, Shift)
     UnfoldsForm = True
 End Function

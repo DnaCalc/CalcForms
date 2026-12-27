@@ -12,7 +12,7 @@ Implements IOxCellBound
 
 Public Event Change()
 Public Event DropButtonClick()
-Public Event DblClick(ByVal Cancel As ReturnBoolean)
+Public Event DblClick(Cancel As Boolean)
 Public Event MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 Public Event MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
@@ -21,6 +21,7 @@ Public Event KeyDown(KeyCode As Integer, ByVal Shift As Integer)
 Public Event KeyUp(KeyCode As Integer, ByVal Shift As Integer)
 Public Event KeyPress(KeyAscii As Integer)
 Public Event BeforeDropOrPaste(ByVal Cancel As ReturnBoolean, ByVal Action As Integer, ByVal Shift As Integer)
+' Excel 16 raises neither of these two, also after the text has changed.
 Public Event BeforeUpdate(ByVal Cancel As ReturnBoolean)
 Public Event AfterUpdate()
 Public Event Enter()
@@ -51,7 +52,6 @@ Private Sub Class_Initialize()
     Set mEditor = OxCreateControl("Forms.TextBox.1", "Editor")
     mDropButtonStyle = fmDropButtonStyleReduce
     mShowDropButtonWhen = fmShowDropButtonWhenAlways
-    mAutoWordSelect = True
     mSelectionMargin = True
 End Sub
 
@@ -279,11 +279,18 @@ Private Sub IOxControl_OnMouseDown(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Sub IOxControl_OnMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mPressed And Button = 1 Then
+        mPressed = False
+        mCore.MarkDirty
+        If X >= mCore.Width - ButtonWidth() And X < mCore.Width And Y >= 0 And Y < mCore.Height Then PressButton
+    End If
     RaiseEvent MouseUp(Button, Shift, X, Y)
-    If Not mPressed Or Button <> 1 Then Exit Sub
-    mPressed = False
-    mCore.MarkDirty
-    If X >= mCore.Width - ButtonWidth() And X < mCore.Width And Y >= 0 And Y < mCore.Height Then PressButton
+End Sub
+
+' Enter or Escape while only the box shows, which its code hears as a character without a key.
+Public Sub Unfold(ByVal KeyAscii As Integer)
+    RaiseEvent KeyPress(KeyAscii)
+    Folded = False
 End Sub
 
 Private Sub PressButton()
@@ -303,15 +310,14 @@ Private Sub IOxControl_OnMouseMove(ByVal Button As Integer, ByVal Shift As Integ
 End Sub
 
 Private Function IOxControl_OnDblClick(ByVal X As Single, ByVal Y As Single) As Boolean
-    Dim Cancel As ReturnBoolean
+    Dim Cancel As Boolean
     ' The second of two quick presses on the button is one more press.
     If X >= mCore.Width - ButtonWidth() Then
         mPressed = True
         Exit Function
     End If
-    Set Cancel = New ReturnBoolean
     RaiseEvent DblClick(Cancel)
-    IOxControl_OnDblClick = Cancel.Value
+    IOxControl_OnDblClick = Cancel
 End Function
 
 Private Sub IOxControl_OnClick()
@@ -325,7 +331,11 @@ End Property
 
 Private Function IOxControl_OnKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer) As Integer
     RaiseEvent KeyDown(KeyCode, Shift)
-    If KeyCode <> 0 Then EditKey KeyCode, Shift
+    If KeyCode = vbKeyF4 Then
+        If Not mFolded Then PressButton
+    ElseIf KeyCode <> 0 Then
+        EditKey KeyCode, Shift
+    End If
     IOxControl_OnKeyDown = KeyCode
 End Function
 
@@ -406,14 +416,9 @@ Private Sub TellEditorFocus(ByVal Focused As Boolean)
 End Sub
 
 Private Function IOxControl_OnBeforeUpdate() As Boolean
-    Dim Cancel As ReturnBoolean
-    Set Cancel = New ReturnBoolean
-    RaiseEvent BeforeUpdate(Cancel)
-    IOxControl_OnBeforeUpdate = Cancel.Value
 End Function
 
 Private Sub IOxControl_OnAfterUpdate()
-    RaiseEvent AfterUpdate
     mEditDirty = False
 End Sub
 
