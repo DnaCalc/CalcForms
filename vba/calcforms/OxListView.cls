@@ -58,12 +58,17 @@ End Property
 ' --- Sizes ---
 ' The height of a row's text in device pixels: the font's em in whole pixels (truncated) times the
 ' family's line-height ratio, rounded. Tahoma 8.25 gives 13px at 100% and 19px at 150%, Tahoma 10 gives
-' 16px; Arial 12 gives 18px and 27px. Tahoma and Arial are the families measured; any other family uses
-' the Tahoma ratio.
+' 16px; Arial 12 gives 18px and 27px. Tahoma and Arial are the families measured. Segoe UI has higher
+' lines: 15px for 9 points at 100%, the height that Windows dialogs count with. Any other family uses the
+' Tahoma ratio.
 Private Function TextPixels(ByVal Dpi As Single) As Long
     Dim Em As Long, Ratio As Single
     Em = Int(mCore.FontSize * Dpi / 72 + 0.0001)
-    If LCase(mCore.FontName) = "arial" Then Ratio = 1.117 Else Ratio = 1.207
+    Select Case LCase(mCore.FontName)
+        Case "arial": Ratio = 1.117
+        Case "segoe ui": Ratio = 1.25
+        Case Else: Ratio = 1.207
+    End Select
     TextPixels = Int(Em * Ratio + 0.5)
     If TextPixels < 1 Then TextPixels = 1
 End Function
@@ -198,19 +203,20 @@ Public Sub Paint(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As 
     If BandLeft < X Then BandLeft = X
     Edges = mRows.ColumnEdges(mColumns, View - MarkWidth())
     If TopRow < 0 Then TopRow = 0
+    ' The bands first: one drawn after the row above it would take the feet of that row's letters.
     RowY = Y + HeadHeight()
     For Row = TopRow To mRows.Count - 1
         If RowY >= Y + Height - 0.1 Then Exit For
-        If Len(SelectedCsv) = 0 Then
-            Selected = (Row = Current)
-        Else
-            Selected = InStr(1, SelectedCsv, "," & CStr(Row) & ",", vbBinaryCompare) > 0
-        End If
-        Color = OxThemeResolveText(mCore)
-        If Selected Then
+        If IsChosen(Row, SelectedCsv, Current) Then
             Surface.FillRect BandLeft, RowY, X + View - BandLeft, High, OxThemeSelectionBackColor(), 255
-            Color = OxThemeSelectionTextColor()
         End If
+        RowY = RowY + High
+    Next Row
+    RowY = Y + HeadHeight()
+    For Row = TopRow To mRows.Count - 1
+        If RowY >= Y + Height - 0.1 Then Exit For
+        Selected = IsChosen(Row, SelectedCsv, Current)
+        If Selected Then Color = OxThemeSelectionTextColor() Else Color = OxThemeResolveText(mCore)
         If mMarks > 0 Then OxThemePaintListMark mCore, Surface, TextLeft - MARK_WIDTH, RowY, MARK_WIDTH, High, mMarks, Selected
         PaintCells Surface, Edges, TextLeft, X + View, RowY, TextHigh, FirstPart + (Row - TopRow) * mColumns, Color
         If Row = FocusRow Then
@@ -220,6 +226,14 @@ Public Sub Paint(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal Y As 
     Next Row
     If mHeads Then PaintHeads Surface, Edges, X, Y, TextLeft, TextHigh, HeadPart
 End Sub
+
+Private Function IsChosen(ByVal Row As Long, ByVal SelectedCsv As String, ByVal Current As Long) As Boolean
+    If Len(SelectedCsv) = 0 Then
+        IsChosen = (Row = Current)
+    Else
+        IsChosen = InStr(1, SelectedCsv, "," & CStr(Row) & ",", vbBinaryCompare) > 0
+    End If
+End Function
 
 Private Sub PaintHeads(ByVal Surface As OxSceneBuilder, ByRef Edges() As Single, ByVal X As Single, ByVal Y As Single, _
         ByVal TextLeft As Single, ByVal High As Single, ByVal HeadPart As Long)
