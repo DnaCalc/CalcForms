@@ -25,10 +25,8 @@ Public Sub ExPaintFace(ByVal Surface As OxSceneBuilder, ByVal X As Single, ByVal
     End If
 End Sub
 
-' A small arrow downwards around a point.
+' A small arrow downwards around a point. It is one figure: rows of its own would come out uneven where a
+' point is no whole number of pixels.
 Public Sub ExPaintArrow(ByVal Surface As OxSceneBuilder, ByVal Core As OxControlCore, ByVal X As Single, ByVal Y As Single)
-    Dim I As Long
-    For I = 0 To 3
-        Surface.FillRect X - 2.625 + I * 0.75, Y - 1.5 + I * 0.75, 5.25 - I * 1.5, 0.75, OxThemeResolveText(Core), 255
-    Next I
+    Surface.Polygon OxThemeResolveText(Core), 255, X - 2.625, Y - 1.5, X + 2.625, Y - 1.5, X, Y + 1.5
 End Sub
