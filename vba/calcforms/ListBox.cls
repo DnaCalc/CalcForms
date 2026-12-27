@@ -219,6 +219,11 @@ Public Property Let LastRowWhole(ByVal Value As Boolean)
     mCore.MarkDirty
 End Property
 
+' How high a row is, in points: for a host that places something of its own over the rows. Not in Excel.
+Public Property Get RowHeight() As Single
+    RowHeight = mView.RowHeight()
+End Property
+
 ' The default IntegralHeight viewport is established when the workbook first
 ' shows the control. Keep its effective rows separate from the public Height:
 ' native dynamic controls report 72 while exposing seven complete 9.75pt rows.
