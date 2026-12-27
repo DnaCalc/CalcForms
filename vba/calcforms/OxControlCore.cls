@@ -41,7 +41,7 @@ Private mDisplayText As String
 Private mAccelerator As String
 Private mAcceleratorAt As Long
 Private mRowTextInset As Single
-Private mKeepsTextStart As Boolean
+Private mDialogText As Boolean
 Private mDirty As Boolean
 ' Transient interaction visual: True while a press is armed on this control (mouse-down
 ' inside a pressable control until the matching up). Render-affecting (the classic theme
@@ -806,14 +806,14 @@ Public Property Let RowTextInset(ByVal Value As Single)
     MarkDirty
 End Property
 
-' Whether a button's text that is wider than the button starts at its left edge, as in the dialogs of Windows, and
-' loses only its end. Otherwise it stands in the middle and loses both ends.
-Public Property Get KeepsTextStart() As Boolean
-    KeepsTextStart = mKeepsTextStart
+' Whether texts stand as in the dialogs of Windows: one that is wider than its button starts at the left edge and loses
+' only its end, a label's text stands two pixels higher, and the rows of a list are as low as Tahoma's in any font.
+Public Property Get DialogText() As Boolean
+    DialogText = mDialogText
 End Property
-Public Property Let KeepsTextStart(ByVal Value As Boolean)
-    If mKeepsTextStart = Value Then Exit Property
-    mKeepsTextStart = Value
+Public Property Let DialogText(ByVal Value As Boolean)
+    If mDialogText = Value Then Exit Property
+    mDialogText = Value
     MarkDirty
 End Property
 

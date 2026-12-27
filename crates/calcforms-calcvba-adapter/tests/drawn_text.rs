@@ -8,7 +8,7 @@ const FORM: &str = r#"Option Explicit
 Private F As UserForm
 
 Private Sub CalcFormsHostBuild()
-    Dim Go As CommandButton, Note As Label, Box As TextBox, Drop As ComboBox, X As IOxControl, Width As Variant
+    Dim Go As CommandButton, Note As Label, Box As TextBox, Drop As ComboBox, X As IOxControl, Width As Variant, Name As Variant, Rows As ListBox
     Set F = New UserForm
     F.Width = 200
     F.Height = 200
@@ -27,7 +27,24 @@ Private Sub CalcFormsHostBuild()
         Go.Width = Width
         Go.Caption = "Cut at " & Width & " points"
         Set X = Go
-        X.Core.KeepsTextStart = True
+        X.Core.DialogText = True
+    Next
+    For Each Name In Array("Own", "Dialog")
+        Set Note = F.Controls.Add("Forms.Label.1", Name & "Label")
+        Note.WordWrap = False
+        Note.Caption = Name & " label"
+        Set X = Note
+        X.Core.DialogText = (Name = "Dialog")
+        Set Rows = F.Controls.Add("Forms.ListBox.1", Name & "List")
+        Rows.IntegralHeight = False
+        Rows.Width = 90
+        Rows.Height = 60
+        Rows.Font.Name = "Segoe UI"
+        Rows.Font.Size = 8.25
+        Set X = Rows
+        X.Core.DialogText = (Name = "Dialog")
+        Rows.AddItem Name & " first"
+        Rows.AddItem Name & " second"
     Next
     Set Note = F.Controls.Add("Forms.Label.1", "Lines")
     Note.WordWrap = True
@@ -71,6 +88,7 @@ fn a_host_says_which_letter_is_underlined_and_where_texts_start() {
                     run.source.to_string(),
                     run.key.accelerator_index,
                     rect.x,
+                    rect.y,
                     *align,
                 ))
             }
@@ -97,10 +115,16 @@ fn a_host_says_which_letter_is_underlined_and_where_texts_start() {
     // Only a text too wide for its button leaves the middle.
     assert_eq!(
         (
-            of("Cut at 40 points").3,
-            of("Cut at 150 points").3,
-            of("Create Chart").3
+            of("Cut at 40 points").4,
+            of("Cut at 150 points").4,
+            of("Create Chart").4
         ),
         (TextAlign::Left, TextAlign::Center, TextAlign::Center)
     );
+    assert_eq!(of("Dialog label").3 - of("Own label").3, -1.5);
+    // Rows of 14 and of 13 pixels.
+    let row = |name: &str| {
+        (of(&format!("{name} second")).3 - of(&format!("{name} first")).3) * 96.0 / 72.0
+    };
+    assert_eq!((row("Own").round(), row("Dialog").round()), (14.0, 13.0));
 }

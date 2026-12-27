@@ -66,7 +66,7 @@ Private Function TextPixels(ByVal Dpi As Single) As Long
     Em = Int(mCore.FontSize * Dpi / 72 + 0.0001)
     Select Case LCase(mCore.FontName)
         Case "arial": Ratio = 1.117
-        Case "segoe ui": Ratio = 1.25
+        Case "segoe ui": If mCore.DialogText Then Ratio = 1.207 Else Ratio = 1.25
         Case Else: Ratio = 1.207
     End Select
     TextPixels = Int(Em * Ratio + 0.5)

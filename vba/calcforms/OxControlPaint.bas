@@ -36,6 +36,7 @@ Public Sub OxPaintStandardControl( _
             ' button-style padding and vertical centering move them visibly.
             Tx = Core.PaintLeft
             Ty = Core.PaintTop + 0.75
+            If Core.DialogText Then Ty = Core.PaintTop - 0.75
             Tw = Core.Width
             Th = Core.MeasuredHeight
             If Th > Core.Height - 0.75 Then Th = Core.Height - 0.75
@@ -74,7 +75,7 @@ Public Sub OxPaintCaption( _
     If Len(RunId) = 0 Then RunId = "0"
     Dim Side As String
     Side = Align
-    If Core.KeepsTextStart And Core.MeasuredWidth > W Then Side = "left"
+    If Core.DialogText And Core.MeasuredWidth > W Then Side = "left"
     OxThemePaintTextRun Core, Surface, X, Y, W, H, RunId, Side, False, True, False
 End Sub
 
