@@ -20,12 +20,12 @@ calcforms-calcvba-adapter = { path = "../calcforms-calcvba-adapter" }
 calcforms-pal-win = { path = "../calcforms-pal-win" }
 
 # CalcVBA host stack for loading + running the project closure (the bootstrap's job).
-calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
-calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
-calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
-calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
-calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
+calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
+calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
+calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
+calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
 # vm3 image pipeline: bind -> calcvba_oxir::elaborate -> OxImage -> Engine::prepare_image_session.
-calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "52421439c3b440d575d9661751b0b8d30cf9efd0" }
