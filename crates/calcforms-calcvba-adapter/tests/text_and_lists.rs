@@ -516,6 +516,36 @@ Public Function CaretPlace() As String
     CaretPlace = CaretPlace & "|" & Err.Number & " " & Memo.SelStart
 End Function
 
+' combo-values.tsv of Excel 16.0.20729: the Value and Text that code gives, for both styles, with rows and without.
+' MSForms ends its messages with a zero character, which the file leaves out.
+Public Function Given() As String
+    Dim Style As Variant, Match As Variant, Filled As Variant, T As Variant, A As String, M As String
+    For Each Style In Array(0, 2)
+    For Each Match In Array(False, True)
+    For Each Filled In Array(False, True)
+        For Each T In Array("two", "other", "", Empty, Null, 2)
+            On Error Resume Next
+            Pick.Style = 0: Pick.MatchRequired = False: Pick.Value = "": Pick.Clear
+            Pick.MatchRequired = Match: Pick.Style = Style
+            If Filled Then Pick.List = Array("one", "two", "2")
+            M = "Style " & Style & ", MatchRequired " & Match & ", " & IIf(Filled, "one, two, 2", "no items")
+            Err.Clear: Pick.Value = T
+            If Err.Number <> 0 Then A = "error " & Err.Number & " " & Err.Description Else A = "done"
+            Err.Clear: A = A & " | Value " & TypeName(Pick.Value) & " [" & Pick.Value & "] Text [" & Pick.Text & "] ListIndex " & Pick.ListIndex
+            Given = Given & M & ": Value = " & TypeName(T) & " [" & T & "]" & vbTab & A & vbLf
+            If Not IsNull(T) Then
+                Pick.ListIndex = -1: Err.Clear: Pick.Text = T
+                If Err.Number <> 0 Then A = "error " & Err.Number & " " & Err.Description Else A = "done"
+                Err.Clear: A = A & " | Text [" & Pick.Text & "] ListIndex " & Pick.ListIndex
+                Given = Given & M & ": Text = " & TypeName(T) & " [" & T & "]" & vbTab & A & vbLf
+            End If
+            On Error GoTo 0
+        Next
+    Next
+    Next
+    Next
+End Function
+
 Public Function Members() As String
     Pick.ColumnCount = 3
     Pick.ColumnWidths = "50;0 pt;1 in"
@@ -664,4 +694,17 @@ fn held_space_clicks_once_and_held_enter_at_each_repeat() {
          | 1down13 1click 1down13 1click 1up13 \
          | 3down13 2enter 2click 2down13 2click 2up13 Second"
     );
+}
+
+#[test]
+fn a_combo_box_takes_the_values_that_it_takes_in_excel() {
+    let own = run("Given");
+    let excel = include_str!("fixtures/combo-values.tsv");
+    let wrong: Vec<_> = own
+        .lines()
+        .zip(excel.lines())
+        .filter(|(own, excel)| own.trim_end() != excel.trim_end())
+        .collect();
+    assert!(wrong.is_empty(), "ours, then Excel's: {wrong:#?}");
+    assert_eq!(own.lines().count(), 88);
 }

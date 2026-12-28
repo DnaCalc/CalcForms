@@ -183,11 +183,16 @@ End Property
 ' Text that is a row, in any case, selects the row and takes its text: Change, then Click. Other
 ' text raises Change only (Excel 16.0.20625).
 Public Property Let Text(ByVal Value As String)
+    TakeText Value, "Text"
+End Property
+
+' A drop-down list takes only the text of a row. Its Value may also become empty, its Text may not.
+Private Sub TakeText(ByVal Value As String, ByVal Member As String)
     Dim Row As Long
     Row = mRows.Find(Value, ShownColumn(), vbTextCompare)
     If Row >= 0 Then Value = mRows.Text(Row, ShownColumn())
-    If mStyle = 2 And Row < 0 And Len(Value) > 0 Then
-        Err.Raise 380, "CalcForms", "Could not set the Text property. Invalid property value."
+    If mStyle = 2 And Row < 0 And (Len(Value) > 0 Or Member = "Text") Then
+        Err.Raise 380, "CalcForms", "Could not set the " & Member & " property. Invalid property value."
     End If
     mListIndex = Row
     If mCore.DisplayText = Value Then Exit Property
@@ -196,7 +201,7 @@ Public Property Let Text(ByVal Value As String)
     mCore.KeepCell
     RaiseEvent Change
     If Row >= 0 Then RaiseEvent Click
-End Property
+End Sub
 
 ' The selected row's BoundColumn, its number when BoundColumn is 0, or the text without a row.
 Public Property Get Value() As Variant
@@ -223,7 +228,7 @@ Public Property Let Value(ByVal NewValue As Variant)
             Exit Property
         End If
     End If
-    Text = NewValue & ""
+    TakeText NewValue & "", "Value"
 End Property
 
 Public Property Get ColumnCount() As Long
