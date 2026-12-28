@@ -641,6 +641,12 @@ End Sub
 Public Sub Activate()
     mCore.CallSheet "Activate"
 End Sub
+Public Sub [Select]()
+    mCore.CallSheet "Select"
+End Sub
+Public Sub Delete()
+    mCore.CallSheet "Delete"
+End Sub
 
 Public Property Get Object() As Object
     Set Object = Me
