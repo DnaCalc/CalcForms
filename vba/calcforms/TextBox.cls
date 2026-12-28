@@ -1336,6 +1336,7 @@ Private Sub CancelPendingEdit()
     ClampSelectionToText
     EnsureCaretVisible
     If Changed Then mCore.KeepCell
+    mCore.Changed = False
     If Changed Then RaiseEvent Change
 End Sub
 

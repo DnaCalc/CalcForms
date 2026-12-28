@@ -793,7 +793,8 @@ Public Sub Paste()
     End If
 End Sub
 
-' In Excel code can cut from and paste into a drop-down list, though its text is no row then. It raises no Change.
+' In Excel code can cut from and paste into a drop-down list. The row stays chosen, whatever its text is then, and no Change
+' is raised.
 Private Sub WriteOverList(ByVal Text As String)
     Dim Editor As IOxControl
     PlaceEditor
@@ -801,7 +802,6 @@ Private Sub WriteOverList(ByVal Text As String)
     If Len(Text) = 0 Then Text = Editor.OnCut() Else mEditor.InsertText Text
     mSelected = True
     mCore.DisplayText = mEditor.Text
-    mListIndex = FindItem(mEditor.Text)
     mCore.MarkDirty
     mCore.KeepCell
 End Sub

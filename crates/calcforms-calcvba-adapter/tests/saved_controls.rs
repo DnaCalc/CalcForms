@@ -317,14 +317,14 @@ fn pictures_stand_where_their_properties_put_them() {
     let file = std::env::temp_dir().join(format!("calcforms-{}.gif", std::process::id()));
     std::fs::write(&file, gif(40, 40)).unwrap();
     let code = r#"Private Sub UserForm_Initialize()
-    Trail = Image1.Picture.Height & "|" & (CommandButton1.Picture Is Nothing)
+    Trail = Image1.Picture.Height & "|" & CommandButton1.Picture.Handle
     CommandButton1.Caption = ""
     CommandButton1.Picture = Image1.Picture
     CommandButton1.PicturePosition = fmPicturePositionCenter
     Set CommandButton2.Picture = LoadPicture("%FILE%")
     CommandButton2.Caption = ""
     CommandButton2.Picture = LoadPicture("")
-    Trail = Trail & "|" & (CommandButton2.Picture Is Nothing)
+    Trail = Trail & "|" & CommandButton2.Picture.Width
     Set Frame1.Picture = LoadPicture("%FILE%")
     On Error Resume Next
     Set Frame1.Picture = LoadPicture("%FILE%.none")
@@ -362,7 +362,7 @@ End Sub
     near([0.0, 0.0, 12.0, 6.0, 312.0, 15.0, 12.0, 6.0]);
     // The Frame's, the form's, Image1's and CommandButton1's.
     assert_eq!(got.len(), 4, "{got:?}");
-    assert_eq!(trail(&session), "212|True|True|53");
+    assert_eq!(trail(&session), "212|0|0|53");
 }
 
 /// By the rules that DNA Calc's `focus.rs` took from Excel's recorded answers (lane frm1, "f5 code").
@@ -596,7 +596,7 @@ End Function
     key(9, 0);
     assert_eq!(
         trail(&session),
-        "rows=3:Green add=70 clear=-2147467259 bad=380:Sheet1!C10:C12 follow=Teal name=Ann cell=Ann typed=Bea "
+        "rows=3:Green add=70 clear=-2147467259 bad=380:Sheet1!C10:C12 follow=Teal name=Ann cell=Ann typed=code typed=Bea "
     );
 }
 
@@ -703,7 +703,7 @@ fn cursor(x: u8, y: u8) -> Vec<u8> {
 fn a_picture_is_the_mouse_pointer() {
     use calcforms_pal::picture::Picture;
     let code = r#"Private Sub UserForm_Initialize()
-    Trail = (Image1.MouseIcon Is Nothing) & "|" & (CommandButton1.MouseIcon Is Nothing)
+    Trail = Image1.MouseIcon.Kind & "|" & CommandButton1.MouseIcon.Kind
     Set CommandButton1.MouseIcon = Image1.MouseIcon
     CommandButton1.MousePointer = fmMousePointerCustom
     CommandButton2.MousePointer = fmMousePointerCustom
@@ -711,12 +711,16 @@ fn a_picture_is_the_mouse_pointer() {
     On Error Resume Next
     TextBox1.MousePointer = 55
     Trail = Trail & "|" & Err.Number & "|" & TextBox1.MousePointer
+    Err.Clear
+    TextBox1.MouseIcon = Image1.Picture
+    Trail = Trail & "|" & Err.Number & " " & TextBox1.MouseIcon.Kind
 End Sub
 "#;
     let mut form = form("all-controls.xlsm", "Ev", code);
     let (own, whole) = (cursor(3, 4), cursor(8, 8));
     let image = form.controls.last_mut().unwrap();
     image.mouse_icon = Some(own.clone());
+    image.picture = Some(gif(16, 8));
     form.mouse_icon = Some(whole.clone());
     form.properties.push(("MousePointer", "99".into()));
     assert_eq!(form.omitted(), Vec::<String>::new());
@@ -745,5 +749,5 @@ End Sub
     assert_eq!(over("CommandButton2"), (99, None));
     assert_eq!(over("CheckBox1"), (99, Some(whole)));
     assert_eq!(over("TextBox1"), (3, None));
-    assert_eq!(trail(&session), "False|True|380|0");
+    assert_eq!(trail(&session), "3|0|380|0|485 3");
 }

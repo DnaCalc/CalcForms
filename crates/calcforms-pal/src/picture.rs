@@ -131,11 +131,18 @@ impl Picture {
         })
     }
 
-    /// The number and the size in thousandths of a point, as the VBA class `OxPicture` reads them.
+    /// The number and the size in thousandths of a point, as the VBA class `OxPicture` reads them, and for all but a bitmap
+    /// the `Type` of a StdPicture.
     #[must_use]
     pub fn text(&self) -> String {
         let [width, height] = [self.width, self.height].map(|side| (side * 1000.0) as i64);
-        format!("{};{width};{height}", self.handle.0)
+        let kind = match self.kind {
+            PictureKind::Wmf => ";2",
+            PictureKind::Icon => ";3",
+            PictureKind::Emf => ";4",
+            _ => "",
+        };
+        format!("{};{width};{height}{kind}", self.handle.0)
     }
 
     /// The MIME type for a program that shows web pictures, `None` for a metafile.

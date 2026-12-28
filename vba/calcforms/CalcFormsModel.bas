@@ -453,6 +453,19 @@ Public Function ReadPicture(ByVal Value As Variant) As OxPicture
     Set ReadPicture = Reader.Read(Value)
 End Function
 
+' MouseIcon, and Picture of all but forms, frames and images, give a picture without an image, never Nothing (Excel 16.0.20729).
+Public Function SomePicture(ByVal Picture As OxPicture) As OxPicture
+    Set SomePicture = Picture
+    If Picture Is Nothing Then Set SomePicture = New OxPicture
+End Function
+
+' The picture that a MouseIcon property was given: an icon or a cursor.
+Public Function ReadMouseIcon(ByVal Value As Variant) As OxPicture
+    Set ReadMouseIcon = ReadPicture(Value)
+    If ReadMouseIcon Is Nothing Then Exit Function
+    If ReadMouseIcon.Kind <> 3 Then Err.Raise 485, "CalcForms", "Could not set the MouseIcon property. The picture type is not valid."
+End Function
+
 Public Function OxCreateControl(ByVal ProgId As String, ByVal Name As String) As IOxControl
     Dim Control As IOxControl
 

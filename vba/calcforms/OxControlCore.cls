@@ -113,6 +113,7 @@ Private mCellAtOnce As Boolean
 Private mCellSeen As Boolean
 Private mCellText As String
 Private mFollowing As Boolean
+Private mChanged As Boolean ' the value changed, by the person or by code, since the last AfterUpdate
 Private mHasChildClip As Boolean
 Private mChildClipLeft As Single
 Private mChildClipTop As Single
@@ -578,10 +579,10 @@ End Property
 
 ' The picture that is the mouse pointer over the control where MousePointer is fmMousePointerCustom.
 Public Property Get MouseIcon() As OxPicture
-    Set MouseIcon = mMouseIcon
+    Set MouseIcon = SomePicture(mMouseIcon)
 End Property
 Public Sub SetMouseIcon(ByVal Value As Variant)
-    Set mMouseIcon = ReadPicture(Value)
+    Set mMouseIcon = ReadMouseIcon(Value)
     MarkInteractionDirty
 End Sub
 
@@ -1463,6 +1464,13 @@ Friend Sub UpdateCell()
     If Not mHost Is Nothing Then mHost.WriteCells mControlSource, Value
 End Sub
 
+Public Property Get Changed() As Boolean
+    Changed = mChanged
+End Property
+Public Property Let Changed(ByVal Value As Boolean)
+    mChanged = Value
+End Property
+
 ' A control on a worksheet: its cell takes every new value at once, also one that code sets.
 Public Property Get CellAtOnce() As Boolean
     CellAtOnce = mCellAtOnce
@@ -1474,6 +1482,7 @@ End Property
 ' The control has a new value, and its Change event comes next.
 Public Sub KeepCell()
     Dim Bound As IOxCellBound
+    If Not mFollowing Then mChanged = True
     If mFollowing Or Not mCellAtOnce Or Len(mControlSource) = 0 Then Exit Sub
     Set Bound = mOwner
     If mCellSeen And mCellText = Bound.CellValue & "" Then Exit Sub

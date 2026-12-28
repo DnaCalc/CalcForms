@@ -38,6 +38,7 @@ Private mForm As UserForm
 ' through a WithEvents variable: error 438.
 Private WithEvents mFormEvents As UserForm
 Private mBarPress As Boolean       ' the form's own scroll bar has the press
+Private mShown As Boolean         ' the form was on the screen
 Private mCaptureName As String    ' control holding the mouse capture ("" = none)
 Private mOtherName As String ' has the press of another button
 Private mFormPress As Integer      ' the press began on the form itself: 1, 2 for a second click, else 0
@@ -276,11 +277,11 @@ Public Function Dispatch( _
     Select Case Kind
         Case "show"
             mForm.PrepareShown
-            If Len(mFocusName) = 0 Then
-                Dim InitialTarget As String
-                InitialTarget = FirstShowTargetIn(mForm.Controls)
-                If Len(InitialTarget) > 0 Then TransferFocusTo InitialTarget
-            End If
+            Dim InitialTarget As String
+            If Len(mFocusName) = 0 Then InitialTarget = FirstShowTargetIn(mForm.Controls)
+            mShown = True
+            ForgetChanges mForm.Controls, InitialTarget & mFocusName
+            If Len(InitialTarget) > 0 Then TransferFocusTo InitialTarget
         Case "mousedown"
             ReduceMouseDown X, Y, Button, Shift, False
         Case "dblclick"
@@ -296,7 +297,7 @@ Public Function Dispatch( _
 End Function
 
 ' SetFocus from code. A Frame passes the focus to its active control, or to its first one.
-Private Sub mFormEvents_FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean)
+Private Sub mFormEvents_FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean, ByRef Kept As Boolean)
     Dim Target As String
     EnsureInteractionIndex
     Target = Control.Core.Name
@@ -306,7 +307,8 @@ Private Sub mFormEvents_FocusRequested(ByVal Control As IOxControl, ByRef Accept
     End If
     If Not CanHoldFocus(Target) Then Exit Sub
     Accepted = True
-    If Target <> mFocusName Then TransferFocusTo Target
+    ' A handler of BeforeUpdate or Exit can keep the focus where it is.
+    If Target <> mFocusName Then Kept = Not TransferFocusTo(Target)
 End Sub
 
 ' The person moved the focus to a control without the mouse or a key, as a screen reader does.
@@ -1480,7 +1482,7 @@ Private Function TransferFocusTo(ByVal NewName As String, Optional ByVal Scrolls
         If Control Is Losing Then
             If Not UpdateControl(Losing) Then Exit Function
         Else
-            UpdateLater = Losing.IsDirty
+            UpdateLater = NeedsUpdate(Losing)
         End If
         If ExitControl(Control) Then Exit Function
         If Not Control Is Losing Then Losing.Core.FocusShown = False
@@ -1503,6 +1505,8 @@ Private Function TransferFocusTo(ByVal NewName As String, Optional ByVal Scrolls
         Control.Core.FocusShown = True
         Control.OnEnter
         Emit "enter:" & Control.Core.Name
+        ' Code changed it since the focus was last here.
+        If I = NewPath.Count And mShown And Control.Core.Changed Then UpdateControl Control
         If I < NewPath.Count Then ExitActiveChild Control, NewPath.Item(I + 1)
     Next I
     For I = 1 To NewPath.Count - 1
@@ -1569,15 +1573,31 @@ Private Function FindFocusPath(ByVal List As Controls, ByVal Name As String, ByV
     Next I
 End Function
 
+' On a shown form a change by code counts as one by the person (Excel 16.0.20729).
+Private Function NeedsUpdate(ByVal Control As IOxControl) As Boolean
+    NeedsUpdate = Control.IsDirty
+    If mShown And Not NeedsUpdate Then NeedsUpdate = Control.Core.Changed
+End Function
+
+' What code set before the form came on the screen counts only for the control that has the focus then.
+Private Sub ForgetChanges(ByVal List As Controls, ByVal Focused As String)
+    Dim Control As IOxControl
+    For Each Control In List.Members
+        If Control.Core.Name <> Focused Then Control.Core.Changed = False
+        If Control.HasChildren Then ForgetChanges Control.Children, Focused
+    Next Control
+End Sub
+
 ' BeforeUpdate and AfterUpdate of a changed control. False when BeforeUpdate cancelled.
 Private Function UpdateControl(ByVal Control As IOxControl) As Boolean
     UpdateControl = True
-    If Not Control.IsDirty Then Exit Function
+    If Not NeedsUpdate(Control) Then Exit Function
     Control.Core.UpdateCell
     UpdateControl = Not Control.OnBeforeUpdate()
     Emit "beforeupdate:" & Control.Core.Name
     If Not UpdateControl Then Exit Function
     Control.OnAfterUpdate
+    Control.Core.Changed = False
     Emit "afterupdate:" & Control.Core.Name
 End Function
 

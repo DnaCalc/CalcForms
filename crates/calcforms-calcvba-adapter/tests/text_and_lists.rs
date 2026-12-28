@@ -444,7 +444,7 @@ Public Function ListClip() As String
     Log = ""
     Pick.Cut
     Trail = Trail & Log
-    ListClip = ListClip & Pick.Text & "," & Pick.SelStart & "," & Pick.SelLength & " " & Trail
+    ListClip = ListClip & Pick.Text & "," & Pick.SelStart & "," & Pick.SelLength & "," & Pick.ListIndex & " " & Trail
     Pick.Style = fmStyleDropDownCombo
 End Function
 Private Sub Pick_BeforeDropOrPaste(ByVal Cancel As ReturnBoolean, ByVal Action As Integer, ByVal Shift As Integer)
@@ -586,7 +586,7 @@ fn code_pastes_as_in_excel() {
          abXYcdef,4,0 before2 change |True|abcdefU,7,0 before2 change |aUVWXef,5,0 before2 change |\
          abcdefone,9,0 before2 change |abcdefone/two,13,0 before2 change |one"
     );
-    assert_eq!(run("ListClip"), "6 sfirstnd,6,0 snd,1,0 before2 ");
+    assert_eq!(run("ListClip"), "6 sfirstnd,6,0 snd,1,0,1 before2 ");
 }
 
 /// SelStart, SelLength, SelText and MaxLength count a line break as one letter, Text and TextLength as two.

@@ -13,7 +13,7 @@ Public Event KeyPress(ByVal KeyAscii As ReturnInteger)
 Public Event KeyUp(ByVal KeyCode As ReturnInteger, ByVal Shift As Integer)
 
 ' For OxInteractionManager, which moves the focus and sets Accepted. The form keeps no reference to it.
-Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean)
+Public Event FocusRequested(ByVal Control As IOxControl, ByRef Accepted As Boolean, ByRef Kept As Boolean)
 
 ' The host's cells for RowSource and ControlSource. The handler sets Done when it could.
 ' Heads asks for the row above the address instead, for column heads.
@@ -735,11 +735,12 @@ Private Sub IOxControlHost_OnControlInvalidated(ByVal Control As IOxControl)
 End Sub
 
 Private Sub IOxControlHost_OnFocusRequested(ByVal Control As IOxControl)
-    Dim Accepted As Boolean
-    RaiseEvent FocusRequested(Control, Accepted)
+    Dim Accepted As Boolean, Kept As Boolean
+    RaiseEvent FocusRequested(Control, Accepted, Kept)
     If Not Accepted Then
         Err.Raise 2110, "CalcForms", "Can't move focus to the control because it is invisible, not enabled, or of a type that does not accept the focus."
     End If
+    If Kept Then Err.Raise -2147467259, "CalcForms", "Unspecified error."
 End Sub
 
 Private Function IOxControlHost_Zoom() As Long
@@ -935,13 +936,13 @@ Public Property Let MousePointer(ByVal Value As Long)
 End Property
 
 Public Property Get MouseIcon() As Variant
-    Set MouseIcon = mMouseIcon
+    Set MouseIcon = SomePicture(mMouseIcon)
 End Property
 Public Property Let MouseIcon(ByVal Value As Variant)
-    Set mMouseIcon = ReadPicture(Value)
+    Set mMouseIcon = ReadMouseIcon(Value)
 End Property
 Public Property Set MouseIcon(ByVal Value As Variant)
-    Set mMouseIcon = ReadPicture(Value)
+    Set mMouseIcon = ReadMouseIcon(Value)
 End Property
 
 Public Property Get ForeColor() As Long

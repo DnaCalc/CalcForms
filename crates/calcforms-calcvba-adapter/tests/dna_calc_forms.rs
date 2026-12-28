@@ -938,3 +938,92 @@ fn a_caption_and_names_from_a_file_stay_what_they_are() {
         assert!(form.module_and_generated_lines().is_err(), "{name:?}");
     }
 }
+
+/// Excel 16.0.20729's form-code.tsv and form-first.tsv: what code changes on a shown form counts as a change by the
+/// person, and what it sets before that only for the control that has the focus first.
+#[test]
+fn a_change_by_code_raises_the_update_events_too() {
+    let mut code = r#"Attribute VB_PredeclaredId = True
+Public Stopping As Boolean
+Private Sub Note(ByVal what As String)
+    Dim cell As Object
+    Set cell = ThisWorkbook.Worksheets(1).Range("A1")
+    cell.Value2 = cell.Value2 & what & " "
+End Sub
+Private Sub UserForm_Initialize()
+    ColourList.AddItem "Red"
+    ColourList.AddItem "Green"
+    NameBox.Text = "one"
+    RushCheck.Value = True
+    ColourList.ListIndex = 1
+End Sub
+"#
+    .to_owned();
+    for (name, letter) in [("NameBox", "N"), ("RushCheck", "R"), ("ColourList", "C")] {
+        code += &format!(
+            "Private Sub {name}_Enter()\n    Note \"{letter}.Enter\"\nEnd Sub\n\
+             Private Sub {name}_Exit(ByVal Cancel As MSForms.ReturnBoolean)\n    Note \"{letter}.Exit\"\nEnd Sub\n\
+             Private Sub {name}_BeforeUpdate(ByVal Cancel As MSForms.ReturnBoolean)\n    Note \"{letter}.Before\"\n    Cancel = Stopping\nEnd Sub\n\
+             Private Sub {name}_AfterUpdate()\n    Note \"{letter}.After\"\nEnd Sub\n"
+        );
+    }
+    let module = r#"Private Sub Part()
+    With ThisWorkbook.Worksheets(1)
+        .Range("A2").Value2 = .Range("A2").Value2 & .Range("A1").Value2 & "| "
+        .Range("A1").Value2 = ""
+    End With
+End Sub
+Public Sub Go()
+    Dim fault As Long
+    With OrderForm
+        .Show 0
+        Part
+        .RushCheck.SetFocus
+        .ColourList.SetFocus
+        .NameBox.SetFocus
+        Part
+        .NameBox.Text = "two"
+        .RushCheck.SetFocus
+        Part
+        .RushCheck.Value = False
+        .RushCheck.Value = True
+        .ColourList.ListIndex = 0
+        .ColourList.SetFocus
+        Part
+        .Hide
+        .NameBox.Text = "hidden"
+        .Show 0
+        .NameBox.SetFocus
+        .ColourList.SetFocus
+        Part
+        .NameBox.Text = "new"
+        .Stopping = True
+        .NameBox.SetFocus
+        On Error Resume Next
+        .ColourList.SetFocus
+        fault = Err.Number
+        On Error GoTo 0
+        ThisWorkbook.Worksheets(1).Range("A3").Value2 = fault & " " & .ActiveControl.Name
+        .Stopping = False
+        .ColourList.SetFocus
+        Part
+    End With
+    Unload OrderForm
+End Sub
+"#;
+    let cells = run(&order_form(&code, module), "Go", &[]);
+    let parts: Vec<_> = cells[1].split("| ").map(str::trim).collect();
+    assert_eq!(
+        parts,
+        [
+            "N.Enter N.Before N.After",
+            "N.Exit R.Enter R.Exit C.Enter C.Exit N.Enter",
+            "N.Before N.After N.Exit R.Enter",
+            "R.Before R.After R.Exit C.Enter C.Before C.After",
+            "C.Exit N.Enter N.Exit C.Enter",
+            "C.Exit N.Enter N.Before N.Before N.Before N.After N.Exit C.Enter",
+            "",
+        ]
+    );
+    assert_eq!(cells[2], "-2147467259 NameBox");
+}

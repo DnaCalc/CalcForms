@@ -599,7 +599,7 @@ Public Property Let WordWrap(ByVal Value As Boolean)
 End Property
 
 Public Property Get Picture() As Variant
-    Set Picture = mCore.Picture
+    Set Picture = SomePicture(mCore.Picture)
 End Property
 Public Property Let Picture(ByVal Value As Variant)
     mCore.SetPicture Value
