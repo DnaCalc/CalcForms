@@ -14,11 +14,11 @@ calcforms-calcvba-adapter = { path = "../calcforms-calcvba-adapter" }
 calcforms-pal = { path = "../calcforms-pal" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
-calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
-calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
-calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
-calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
-calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
-calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
-calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "41432b00d5a98e9ef88ccdd723d06bd301f33699" }
+calcvba-bind = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-bundle = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-com = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-hal = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-engine = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-oxir = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-runtime = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
+calcvba-symbol = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "e54f50dcb6ebafccb70d4585aaf09e715c9533c5" }
