@@ -191,6 +191,8 @@ pub struct PersistedControl {
     pub properties: Vec<(&'static str, String)>,
     /// The picture file that the control shows.
     pub picture: Option<Vec<u8>>,
+    /// The icon or cursor file that is the mouse pointer over it where its MousePointer is 99.
+    pub mouse_icon: Option<Vec<u8>>,
     /// Saved properties that are read, but that the VBA library does not have yet.
     pub omitted: Vec<&'static str>,
 }
@@ -257,6 +259,7 @@ impl PersistedControl {
             pages: Vec::new(),
             properties: Vec::new(),
             picture: None,
+            mouse_icon: None,
             omitted: Vec::new(),
         }
     }
@@ -363,6 +366,7 @@ pub struct SavedForm {
     pub controls: Vec<PersistedControl>,
     pub back_color: Option<u32>,
     pub picture: Option<Vec<u8>>,
+    pub mouse_icon: Option<Vec<u8>>,
     /// The form's other properties, as [`PersistedControl::properties`].
     pub properties: Vec<(&'static str, String)>,
     /// The form's own properties that the VBA library does not have yet.
@@ -426,6 +430,7 @@ pub fn read(file: &[u8], at: &Path) -> Result<SavedForm> {
         controls,
         back_color: form.back_color,
         picture: form.picture,
+        mouse_icon: form.mouse_icon,
         properties,
         omitted: form.omitted,
         missing,
@@ -984,6 +989,7 @@ pub struct Container {
     special_effect: Option<u8>,
     font: Option<Font>,
     picture: Option<Vec<u8>>,
+    mouse_icon: Option<Vec<u8>>,
     /// Of its picture, its scroll bars and the mouse, where they differ from the default.
     properties: Vec<(&'static str, String)>,
     zoom: Option<u32>,
@@ -1075,9 +1081,9 @@ pub fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
     let form_end = bytes.at;
     let flags = form.number(6).unwrap_or(4);
     let mut omitted = Vec::new();
+    let mut mouse_icon = None;
     if form.has(15) {
-        bytes.picture()?;
-        omitted.push("MouseIcon");
+        mouse_icon = Some(bytes.picture()?.to_vec());
     }
     let font = if form.has(20) {
         Some(if bytes.take(16)? == TEXT_PROPS_GUID {
@@ -1187,6 +1193,7 @@ pub fn form_control(stream: &[u8]) -> Result<(Container, Vec<Site>)> {
             special_effect: form.small(17),
             font,
             picture,
+            mouse_icon,
             properties,
             zoom: form.number(22),
             omitted,
@@ -1372,6 +1379,7 @@ fn container(
         control.border_style = own.border_style;
         control.special_effect = own.special_effect;
         control.omitted.extend(own.omitted);
+        control.mouse_icon = own.mouse_icon;
         if kind == ControlKind::Frame {
             control.picture = own.picture;
             control.properties.extend(own.properties);
@@ -1599,7 +1607,9 @@ pub fn embedded(data: &[u8], control: &mut PersistedControl) -> Result<()> {
             continue;
         }
         let picture = bytes.picture()?;
-        if property == "Picture" && !matches!(control.kind, K::CheckBox | K::OptionButton) {
+        if property == "MouseIcon" {
+            control.mouse_icon = Some(picture.to_vec());
+        } else if property == "Picture" && !matches!(control.kind, K::CheckBox | K::OptionButton) {
             control.picture = Some(picture.to_vec());
         } else {
             control.omitted.push(property);
@@ -1984,3 +1994,28 @@ mod pair;
 pub use pair::*;
 mod tabs;
 pub use tabs::Tab;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A label with a picture for the mouse: MS-OFORMS 2.2.4 has its GuidAndPicture between the properties and the font.
+    #[test]
+    fn the_picture_for_the_mouse_is_read() {
+        let made = new_record(ControlKind::Label, (72.0, 18.0)).unwrap();
+        let mut bytes = Bytes::new(&made);
+        let mut record = bytes.record(0x0200, false, LABEL).unwrap();
+        record.set_number(12, 0xffff);
+        let icon = [0, 0, 1, 0, 1, 0, 16, 16];
+        let mut data = record.write(0x0200, false, LABEL).unwrap();
+        data.extend([0; 16]);
+        data.extend(0x746cu32.to_le_bytes());
+        data.extend((icon.len() as u32).to_le_bytes());
+        data.extend(icon);
+        data.extend(&made[bytes.at..]);
+        let mut label = PersistedControl::new("Label1".into(), ControlKind::Label);
+        embedded(&data, &mut label).unwrap();
+        assert_eq!(label.mouse_icon.as_deref(), Some(&icon[..]));
+        assert_eq!((label.picture, label.omitted), (None, vec![]));
+    }
+}

@@ -82,6 +82,7 @@ Private mTabPeers As Controls
 Public Designed As Boolean
 Private mAutoSize As Boolean
 Private mPicture As OxPicture
+Private mMouseIcon As OxPicture
 Private mPicturePosition As Long
 Private mPictureSizeMode As Long
 Private mPictureAlignment As Long
@@ -176,6 +177,7 @@ Public Sub Init(ByVal Kind As OxControlKind)
     Set mTabPeers = Nothing
     mAutoSize = False
     Set mPicture = Nothing
+    Set mMouseIcon = Nothing
     mPicturePosition = 7
     mPictureSizeMode = 0
     mPictureAlignment = 2
@@ -569,9 +571,19 @@ Public Property Get MousePointer() As Long
     If mPointer <> 0 Then MousePointer = mPointer
 End Property
 Public Property Let MousePointer(ByVal Value As Long)
+    CheckMousePointer Value
     mPointer = Value
     MarkInteractionDirty
 End Property
+
+' The picture that is the mouse pointer over the control where MousePointer is fmMousePointerCustom.
+Public Property Get MouseIcon() As OxPicture
+    Set MouseIcon = mMouseIcon
+End Property
+Public Sub SetMouseIcon(ByVal Value As Variant)
+    Set mMouseIcon = ReadPicture(Value)
+    MarkInteractionDirty
+End Sub
 
 Public Property Get PointerValue() As Long
     PointerValue = mPointer
@@ -945,9 +957,7 @@ Public Property Get Picture() As OxPicture
     Set Picture = mPicture
 End Property
 Public Sub SetPicture(ByVal Value As Variant)
-    Dim Reader As OxPicture
-    Set Reader = New OxPicture
-    Set mPicture = Reader.Read(Value)
+    Set mPicture = ReadPicture(Value)
     MarkDirty
 End Sub
 

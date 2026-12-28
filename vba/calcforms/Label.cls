@@ -476,6 +476,16 @@ Public Property Let MousePointer(ByVal Value As Long)
     mCore.MousePointer = Value
 End Property
 
+Public Property Get MouseIcon() As Variant
+    Set MouseIcon = mCore.MouseIcon
+End Property
+Public Property Let MouseIcon(ByVal Value As Variant)
+    mCore.SetMouseIcon Value
+End Property
+Public Property Set MouseIcon(ByVal Value As Variant)
+    mCore.SetMouseIcon Value
+End Property
+
 Public Property Get Picture() As Variant
     Set Picture = mCore.Picture
 End Property

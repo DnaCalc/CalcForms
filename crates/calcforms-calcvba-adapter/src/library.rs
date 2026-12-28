@@ -30,6 +30,11 @@ pub(crate) fn modules() -> Vec<ModuleUnit> {
             include_str!("../../../vba/calcforms/IOxControlContainer.cls"),
         ),
         (
+            "IOxControlMaker",
+            Class,
+            include_str!("../../../vba/calcforms/IOxControlMaker.cls"),
+        ),
+        (
             "IOxDropDown",
             Class,
             include_str!("../../../vba/calcforms/IOxDropDown.cls"),
@@ -348,18 +353,27 @@ pub fn extra_project() -> SymbolProjectManifest {
 
 /// Excel's RefEdit control, as the project of that name that a workbook refers to. It refers to [`project`].
 pub fn refedit_project() -> SymbolProjectManifest {
-    let mut attributes = ModuleAttributes::named("RefEdit");
-    attributes.vb_exposed = true;
-    attributes.vb_creatable = true;
-    attributes.com_class = true;
-    SymbolProjectManifest {
-        project_name: "RefEdit".into(),
-        modules: vec![ModuleUnit {
-            module_name: "RefEdit".into(),
+    let class = |name: &str, source: &str| {
+        let mut attributes = ModuleAttributes::named(name);
+        attributes.vb_exposed = true;
+        attributes.vb_creatable = true;
+        attributes.com_class = true;
+        ModuleUnit {
+            module_name: name.into(),
             module_kind: ModuleKind::Class,
             attributes,
-            source: include_str!("../../../vba/refedit/RefEdit.cls").into(),
-        }],
+            source: source.into(),
+        }
+    };
+    SymbolProjectManifest {
+        project_name: "RefEdit".into(),
+        modules: vec![
+            class("RefEdit", include_str!("../../../vba/refedit/RefEdit.cls")),
+            class(
+                "RefEditMaker",
+                include_str!("../../../vba/refedit/RefEditMaker.cls"),
+            ),
+        ],
         references: vec![reference("MSForms")],
         reference_projects: vec![as_reference(&project())],
         ..project()

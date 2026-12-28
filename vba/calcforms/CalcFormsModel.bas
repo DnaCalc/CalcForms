@@ -439,6 +439,20 @@ End Function
 
 ' Create an unparented control for a Forms 2.0 ProgID with its Name assigned. The caller
 ' (Controls.Add) registers it on the form afterwards. Returns Nothing for an unknown ProgID.
+' Makes the controls of another library; see OxReducer.KnowControls.
+Public gOxOtherControls As IOxControlMaker
+
+Public Sub CheckMousePointer(ByVal Value As Long)
+    If (Value < 0 Or Value > 15) And Value <> fmMousePointerCustom Then Err.Raise 380, "CalcForms", "Could not set the MousePointer property. Invalid property value.  Enter a value between 0 and 15."
+End Sub
+
+' The picture that a property was given, or Nothing.
+Public Function ReadPicture(ByVal Value As Variant) As OxPicture
+    Dim Reader As OxPicture
+    Set Reader = New OxPicture
+    Set ReadPicture = Reader.Read(Value)
+End Function
+
 Public Function OxCreateControl(ByVal ProgId As String, ByVal Name As String) As IOxControl
     Dim Control As IOxControl
 
@@ -471,6 +485,8 @@ Public Function OxCreateControl(ByVal ProgId As String, ByVal Name As String) As
             Set Control = New ToggleButton
         Case oxControlOptionButton
             Set Control = New OptionButton
+        Case Else
+            If Not gOxOtherControls Is Nothing Then Set Control = gOxOtherControls.MakeControl(ProgId)
     End Select
 
     If Not Control Is Nothing Then

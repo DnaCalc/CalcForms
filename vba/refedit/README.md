@@ -14,5 +14,6 @@ The control knows no sheet. Its host does the pointing:
 
 Without such a host it is a text box, and its button raises `DropButtonClick`.
 
-Names and members are those of `REFEDIT.DLL` (Excel 16.0.20729). `MouseIcon`, `CurX`, `CurY`,
-`CanPaste`, `Copy`, `Cut`, `Paste` and `RowSource` are missing, as is `Controls.Add("RefEdit.Ctrl")`.
+Names and members are those of `REFEDIT.DLL` (Excel 16.0.20729). `OxReducer.KnowControls` with a `RefEditMaker` lets
+`Controls.Add("RefEdit.Ctrl")` make one.
+

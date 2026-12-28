@@ -66,7 +66,7 @@ Public Function CalcFormsHostTurn(ByVal Turn As String) As String
     End If
     CalcFormsHostForm.Render 96, 96
     If Not CalcFormsHostForm.OpenList Is Nothing Then List = CalcFormsHostForm.OpenList.ListNodeId
-    CalcFormsHostTurn = CalcFormsHostForm.LastSceneToken & vbTab & CalcFormsHostKeys.FocusName & vbTab & List & vbTab & CalcFormsHostKeys.ShownPointer & vbTab & CalcFormsHostKeys.RepeatDelay & vbTab & CalcFormsHostKeys.TakeCopied
+    CalcFormsHostTurn = CalcFormsHostForm.LastSceneToken & vbTab & CalcFormsHostKeys.FocusName & vbTab & List & vbTab & CalcFormsHostKeys.ShownPointer & ";" & CalcFormsHostKeys.ShownPointerPicture & vbTab & CalcFormsHostKeys.RepeatDelay & vbTab & CalcFormsHostKeys.TakeCopied
 End Function
 ' A line for each control: its name, scene node, left, top, width, height, and whether it is shown.
 Public Function CalcFormsHostPlaces() As String

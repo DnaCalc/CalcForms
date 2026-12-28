@@ -689,3 +689,61 @@ fn a_control_of_another_library_is_an_object_that_is_nothing() {
         .into();
     assert_eq!(trail(&open(&form)), "True TextBox1 91");
 }
+
+/// A cursor file of 16 by 16 pixels whose point is at `x`, `y`, without any pixels.
+fn cursor(x: u8, y: u8) -> Vec<u8> {
+    let mut file = vec![0, 0, 2, 0, 1, 0, 16, 16, 0, 0, x, 0, y, 0];
+    file.extend([0; 8]);
+    file
+}
+
+/// A picture is the mouse pointer where MousePointer is fmMousePointerCustom: the control's own, or the form's over a
+/// control that asks for nothing. Without a picture that is an arrow.
+#[test]
+fn a_picture_is_the_mouse_pointer() {
+    use calcforms_pal::picture::Picture;
+    let code = r#"Private Sub UserForm_Initialize()
+    Trail = (Image1.MouseIcon Is Nothing) & "|" & (CommandButton1.MouseIcon Is Nothing)
+    Set CommandButton1.MouseIcon = Image1.MouseIcon
+    CommandButton1.MousePointer = fmMousePointerCustom
+    CommandButton2.MousePointer = fmMousePointerCustom
+    Set TextBox1.MouseIcon = Image1.MouseIcon
+    On Error Resume Next
+    TextBox1.MousePointer = 55
+    Trail = Trail & "|" & Err.Number & "|" & TextBox1.MousePointer
+End Sub
+"#;
+    let mut form = form("all-controls.xlsm", "Ev", code);
+    let (own, whole) = (cursor(3, 4), cursor(8, 8));
+    let image = form.controls.last_mut().unwrap();
+    image.mouse_icon = Some(own.clone());
+    form.mouse_icon = Some(whole.clone());
+    form.properties.push(("MousePointer", "99".into()));
+    assert_eq!(form.omitted(), Vec::<String>::new());
+    let session = open(&form);
+    let rows = session.accessibility().unwrap();
+    let shown = calcforms_pal::accessibility::AccessibilitySnapshot::parse(&rows).unwrap();
+    let over = |name: &str| {
+        let place = shown.by_name(name).unwrap().place;
+        let step = session.input(FormInput::Mouse {
+            kind: "mousemove",
+            x: place[0] + 4,
+            y: place[1] + 4,
+            button: 0,
+            shift: 0,
+        });
+        step.unwrap();
+        let picture = session
+            .pointer_picture()
+            .map(|handle| Picture::of(handle).unwrap());
+        (
+            session.pointer(),
+            picture.map(|picture| picture.bytes.clone()),
+        )
+    };
+    assert_eq!(over("CommandButton1"), (99, Some(own)));
+    assert_eq!(over("CommandButton2"), (99, None));
+    assert_eq!(over("CheckBox1"), (99, Some(whole)));
+    assert_eq!(over("TextBox1"), (3, None));
+    assert_eq!(trail(&session), "False|True|380|0");
+}

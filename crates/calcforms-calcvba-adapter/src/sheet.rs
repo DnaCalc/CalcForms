@@ -4,6 +4,7 @@
 
 use crate::designer::{embedded, new_record, rewritten, stream, ControlKind, PersistedControl};
 use crate::office::{literal, valid_name, WorkbookForm};
+use calcforms_pal::scene::ImageHandle;
 use calcvba_symbol::manifest::{ModuleAttributes, ModuleKind, ModuleUnit};
 use std::{
     io::{Cursor, Write},
@@ -45,6 +46,8 @@ pub struct SheetTurn {
     pub list: Option<u64>,
     /// The mouse pointer, as MousePointer numbers them.
     pub pointer: i32,
+    /// The picture that is the pointer where that is 99, if it has one.
+    pub pointer_picture: Option<ImageHandle>,
     /// After how many ms the arrow that the mouse holds goes a step further.
     pub repeat: Option<u32>,
     /// The text that Ctrl+C or Ctrl+X took.
@@ -58,7 +61,9 @@ impl SheetTurn {
         let scene = parts.next()?.parse().ok()?;
         let focus = parts.next()?.to_owned();
         let list = parts.next()?.parse().ok().filter(|node| *node != 0);
-        let pointer = parts.next()?.parse().ok()?;
+        let (pointer, picture) = parts.next()?.split_once(';')?;
+        let pointer = pointer.parse().ok()?;
+        let pointer_picture = picture.parse().ok().map(ImageHandle);
         let repeat = parts.next()?.parse().ok().filter(|delay| *delay != 0);
         let copied = parts
             .next()
@@ -69,6 +74,7 @@ impl SheetTurn {
             focus,
             list,
             pointer,
+            pointer_picture,
             repeat,
             copied,
         })

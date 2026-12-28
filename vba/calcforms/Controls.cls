@@ -56,7 +56,11 @@ End Function
 ' MSForms knows them by class string, and this library only knows its own.
 Public Sub AddControl(ByVal Control As IOxControl, Optional ByVal Name As String = "")
     If Len(Name) = 0 Then
-        Name = FreeName(Control.Core.KindName())
+        If Control.Core.Kind = oxControlOtherField Then
+            Name = FreeName(TypeName(Control))
+        Else
+            Name = FreeName(Control.Core.KindName())
+        End If
     End If
     Control.Core.Name = Name
     ' Native FM20 gives an Image no TabIndex, so it takes no slot in the sequence (measured,

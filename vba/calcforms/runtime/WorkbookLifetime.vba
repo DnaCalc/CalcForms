@@ -25,6 +25,11 @@ Public Sub Unload(ByVal Form As Object)
     Lifecycle.UnloadForm 1
 End Sub
 
+' Before a form is built: class strings of other libraries that Controls.Add is to know.
+Public Sub CalcFormsHostKnowControls()
+    ' CalcFormsHostOtherControls
+End Sub
+
 ' Without a file, an empty picture: it takes the picture of a control away.
 Public Function LoadPicture(Optional ByVal FileName As String, Optional ByVal WidthDesired As Variant, _
         Optional ByVal HeightDesired As Variant, Optional ByVal Flags As Variant) As Object

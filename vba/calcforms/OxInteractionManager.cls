@@ -71,6 +71,7 @@ Private mReconciled As String ' the names that ReconcileInteractionState has che
 Private mPointerRepaint As Boolean ' the control that the pointer left looks different now
 Private mCursorTargetName As String
 Private mCursorPointer As Long
+Private mCursorIcon As OxPicture ' the picture for fmMousePointerCustom
 Private mAccelA As String
 Private mAccelB As String
 Private mAccelC As String
@@ -200,6 +201,11 @@ Public Property Get ShownPointer() As Long
     If Control.Core.Kind <> oxControlTextBox Then Exit Property
     Set Box = Control
     If Box.PointerOnBar Then ShownPointer = fmMousePointerDefault
+End Property
+
+' The number of the picture that is the pointer, or "" where it is no picture.
+Public Property Get ShownPointerPicture() As String
+    If mCursorPointer = fmMousePointerCustom And Not mCursorIcon Is Nothing Then ShownPointerPicture = mCursorIcon.Number
 End Property
 
 Public Property Get InteractionIndexBuildCount() As Long
@@ -1194,13 +1200,19 @@ Private Sub ResolvePointerTarget(ByVal Control As IOxControl)
     If Control Is Nothing Then
         mHoverName = ""
         mCursorTargetName = ""
-        mCursorPointer = mForm.MousePointer
+        TakeFormPointer
     Else
         mHoverName = Control.Core.Name
         mCursorTargetName = Control.Core.Name
         mCursorPointer = Control.Core.MousePointer
-        If mCursorPointer = 0 Then mCursorPointer = mForm.MousePointer
+        Set mCursorIcon = Control.Core.MouseIcon
+        If mCursorPointer = 0 Then TakeFormPointer
     End If
+End Sub
+
+Private Sub TakeFormPointer()
+    mCursorPointer = mForm.MousePointer
+    Set mCursorIcon = mForm.MouseIcon
 End Sub
 
 ' THE VBA REDUCE for a drag-drop text drop, routed to the focused control: BeforeDropOrPaste ->

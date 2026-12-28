@@ -91,6 +91,15 @@ Public Property Get ShownPointer() As Long
     ShownPointer = mInteraction.ShownPointer
 End Property
 
+' From now on Controls.Add makes the controls that Maker knows too.
+Public Sub KnowControls(ByVal Maker As IOxControlMaker)
+    Set gOxOtherControls = Maker
+End Sub
+
+Public Property Get ShownPointerPicture() As String
+    ShownPointerPicture = mInteraction.ShownPointerPicture
+End Property
+
 Public Property Get RepeatDelay() As Long
     RepeatDelay = mInteraction.RepeatDelay
 End Property

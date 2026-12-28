@@ -57,6 +57,8 @@ pub struct WorkbookForm {
     pub back_color: Option<u32>,
     /// The picture file behind the controls.
     pub picture: Option<Vec<u8>>,
+    /// The icon or cursor file that is the mouse pointer over the form where its MousePointer is 99.
+    pub mouse_icon: Option<Vec<u8>>,
     /// How the form shows its picture, as [`PersistedControl::properties`].
     pub properties: Vec<(&'static str, String)>,
     /// In the designer's order. A Frame or MultiPage comes before the controls in it.
@@ -85,6 +87,7 @@ impl WorkbookForm {
             start_up_position: 1,
             back_color: None,
             picture: None,
+            mouse_icon: None,
             properties: vec![],
             controls: vec![],
             missing: vec![],
@@ -120,9 +123,15 @@ impl WorkbookForm {
         if unread(&self.picture) {
             omitted.push(format!("{}.Picture", self.name));
         }
+        if unread(&self.mouse_icon) {
+            omitted.push(format!("{}.MouseIcon", self.name));
+        }
         for control in &self.controls {
             if unread(&control.picture) {
                 omitted.push(format!("{}.Picture", control.name));
+            }
+            if unread(&control.mouse_icon) {
+                omitted.push(format!("{}.MouseIcon", control.name));
             }
             omitted.extend(
                 control
@@ -194,11 +203,17 @@ impl WorkbookForm {
         Ok((runtime, surface))
     }
 
-    /// Whether the form has Excel's RefEdit, whose library its project then refers to.
+    /// Whether the form or the code has Excel's RefEdit, whose library its project then refers to.
     pub fn uses_refedit(&self) -> bool {
+        let names_it = |source: &str| source.to_ascii_lowercase().contains("refedit");
         self.controls
             .iter()
             .any(|control| control.kind == ControlKind::RefEdit)
+            || names_it(&self.original_source)
+            || self
+                .project_modules
+                .iter()
+                .any(|module| names_it(&module.source))
     }
 
     /// The libraries and the workbook's project with this form, ready to compile. `entry`
@@ -260,6 +275,7 @@ impl WorkbookForm {
         let mut libraries = vec![library];
         let mut references = vec![library_reference()];
         if self.uses_refedit() {
+            crate::refedit::let_code_add(&mut modules);
             libraries.push(crate::refedit::project());
             references.push(crate::refedit::reference());
         }
@@ -307,7 +323,7 @@ impl WorkbookForm {
         let declarations = lines[..procedure].join("\n");
         let procedures = lines[procedure..].join("\n");
         let mut members = String::from("Implements ICalcFormsLifecycle\n");
-        let mut build = format!("    Set CalcFormsHostForm = New MSForms.UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), points(self.width)?, points(self.height)?);
+        let mut build = format!("    CalcFormsHostKnowControls\n    Set CalcFormsHostForm = New MSForms.UserForm\n    CalcFormsHostForm.Name = {}\n    CalcFormsHostForm.Caption = {}\n    CalcFormsHostForm.Width = {}\n    CalcFormsHostForm.Height = {}\n", literal(&self.name), literal(&self.caption), points(self.width)?, points(self.height)?);
         if let Some(color) = self.back_color {
             build.push_str(&format!(
                 "    CalcFormsHostForm.BackColor = {}\n",
@@ -315,7 +331,8 @@ impl WorkbookForm {
             ));
         }
         let picture = self.picture.as_deref().and_then(picture_state);
-        for (property, value) in picture.iter().chain(&self.properties) {
+        let icon = self.mouse_icon.as_deref().and_then(icon_state);
+        for (property, value) in picture.iter().chain(&icon).chain(&self.properties) {
             build.push_str(&format!("    CalcFormsHostForm.{property} = {value}\n"));
         }
         build.push_str(&format!(
@@ -672,6 +689,7 @@ impl WorkbookForm {
             missing: saved.missing,
             back_color: saved.back_color,
             picture: saved.picture,
+            mouse_icon: saved.mouse_icon,
             properties: saved.properties,
             form_omitted: saved.omitted,
             cells: false,
@@ -966,6 +984,7 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
     }
     state.extend(control.properties.iter().cloned());
     state.extend(control.picture.as_deref().and_then(picture_state));
+    state.extend(control.mouse_icon.as_deref().and_then(icon_state));
     Ok(state)
 }
 
@@ -973,6 +992,10 @@ fn control_state(control: &PersistedControl, fonts: bool) -> Result<Vec<(&'stati
 fn picture_state(file: &[u8]) -> Option<(&'static str, String)> {
     let (_, picture) = calcforms_pal::picture::Picture::keep(file)?;
     Some(("Picture", literal(&picture.text())))
+}
+
+fn icon_state(file: &[u8]) -> Option<(&'static str, String)> {
+    picture_state(file).map(|(_, picture)| ("MouseIcon", picture))
 }
 
 fn boolean(value: bool) -> &'static str {

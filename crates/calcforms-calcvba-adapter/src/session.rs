@@ -6,6 +6,7 @@
 
 use crate::office::WorkbookForm;
 use crate::surface::{register_surface, SharedShaper, SurfaceFactory};
+use calcforms_pal::scene::ImageHandle;
 use calcvba_com::platform::portable::{PortableDispatch, PortableObjectFactory};
 use calcvba_com::PortableComProjection;
 use calcvba_hal::adapters::builder::HostBuilder;
@@ -170,6 +171,7 @@ struct Window {
     form: OpenForm,
     /// Each form keeps its own mouse pointer, so the outer one's comes back.
     pointer: i32,
+    pointer_picture: Option<ImageHandle>,
     picking: Option<Picking>,
 }
 
@@ -260,6 +262,7 @@ impl PortableDispatch for Pump {
                         height: number(3),
                     },
                     pointer: 0,
+                    pointer_picture: None,
                     picking: None,
                 });
                 return Ok(Variant::from_i32(id));
@@ -289,6 +292,9 @@ impl PortableDispatch for Pump {
             "pointer" => {
                 if let Some(open) = state.open.iter_mut().find(|open| open.id == window) {
                     open.pointer = args.get(1).and_then(Variant::as_i32).unwrap_or(0);
+                    let picture = args.get(2).and_then(Variant::as_bstr);
+                    open.pointer_picture =
+                        picture.and_then(|number| number.to_string().parse().ok().map(ImageHandle));
                 }
             }
             "picks" => {
@@ -549,6 +555,11 @@ impl FormSession {
     /// The mouse pointer that the open form asks for, by the numbers of `fmMousePointer`.
     pub fn pointer(&self) -> i32 {
         self.pump.state().open.last().map_or(0, |open| open.pointer)
+    }
+
+    /// The picture that is the mouse pointer where that is `fmMousePointerCustom`, if it has one.
+    pub fn pointer_picture(&self) -> Option<ImageHandle> {
+        self.pump.state().open.last()?.pointer_picture
     }
 
     /// The RefEdit that has the focus in the open form.

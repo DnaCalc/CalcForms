@@ -50,6 +50,7 @@ Private mEditDirty As Boolean
 ' The text's caret, selection and editing are a TextBox's. It is on no form and its events reach nobody.
 Private mEditor As TextBox
 Private mStyle As Long ' 0 drop-down combo, 2 drop-down list: the text is always a row
+Private mSelected As Boolean ' code chose letters in a drop-down list, which otherwise has its whole text selected
 Private mMatchEntry As Long ' 0 first letter, 1 complete, 2 none
 Private mTyped As String ' the letters that a drop-down list matched so far
 Private mListRows As Long
@@ -579,11 +580,12 @@ Private Sub PlaceEditor()
     Edit.FocusShown = mCore.FocusShown
     If mEditor.Text <> mCore.DisplayText Then
         mEditor.Text = mCore.DisplayText
+        mSelected = False
         mEditor.SelStart = 0
         mEditor.SelLength = 0
         If mFocused Then mEditor.SelLength = Len(mCore.DisplayText)
     End If
-    If mStyle = 2 Then
+    If mStyle = 2 And Not mSelected Then
         mEditor.SelStart = 0
         mEditor.SelLength = Len(mCore.DisplayText)
     End If
@@ -772,13 +774,36 @@ End Sub
 
 Public Sub Cut()
     Dim Text As String
-    Text = IOxControl_OnCut()
+    If mStyle = 2 Then
+        Text = IOxControl_OnCopy()
+        If Len(Text) > 0 And Not mCore.Locked Then WriteOverList ""
+    Else
+        Text = IOxControl_OnCut()
+    End If
     If Len(Text) > 0 Then mCore.PutOnClipboard Text
 End Sub
 
 Public Sub Paste()
     Dim Text As String
-    If mCore.TakeFromClipboard(Text) Then IOxControl_OnPaste Text, fmActionPaste, 0
+    If Not mCore.TakeFromClipboard(Text) Then Exit Sub
+    If mStyle <> 2 Then
+        IOxControl_OnPaste Text, fmActionPaste, 0
+    ElseIf Not PerformBeforeDropOrPaste(fmActionPaste, 0) And Not mCore.Locked Then
+        WriteOverList mCore.FirstLine(Text)
+    End If
+End Sub
+
+' In Excel code can cut from and paste into a drop-down list, though its text is no row then. It raises no Change.
+Private Sub WriteOverList(ByVal Text As String)
+    Dim Editor As IOxControl
+    PlaceEditor
+    Set Editor = mEditor
+    If Len(Text) = 0 Then Text = Editor.OnCut() Else mEditor.InsertText Text
+    mSelected = True
+    mCore.DisplayText = mEditor.Text
+    mListIndex = FindItem(mEditor.Text)
+    mCore.MarkDirty
+    mCore.KeepCell
 End Sub
 
 Public Property Get CurX() As Long
@@ -1264,6 +1289,16 @@ Public Property Let MousePointer(ByVal Value As Long)
     mCore.MousePointer = Value
 End Property
 
+Public Property Get MouseIcon() As Variant
+    Set MouseIcon = mCore.MouseIcon
+End Property
+Public Property Let MouseIcon(ByVal Value As Variant)
+    mCore.SetMouseIcon Value
+End Property
+Public Property Set MouseIcon(ByVal Value As Variant)
+    mCore.SetMouseIcon Value
+End Property
+
 ' --- Kept, without an effect yet ---
 Public Property Get ColumnHeads() As Boolean
     ColumnHeads = mView.Heads
@@ -1436,6 +1471,7 @@ End Property
 Public Property Let SelStart(ByVal Value As Long)
     PlaceEditor
     mEditor.SelStart = Value
+    mSelected = True
     mCore.MarkDirty
 End Property
 
@@ -1446,6 +1482,7 @@ End Property
 Public Property Let SelLength(ByVal Value As Long)
     PlaceEditor
     mEditor.SelLength = Value
+    mSelected = True
     mCore.MarkDirty
 End Property
 

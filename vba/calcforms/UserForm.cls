@@ -121,6 +121,7 @@ Private mPictureTiling As Boolean
 Private mScroller As OxScroller
 Private mEnabled As Boolean
 Private mMousePointer As Long
+Private mMouseIcon As OxPicture ' shown where MousePointer is fmMousePointerCustom
 Private mBorderColor As Long
 Private mBorderStyle As Long
 Private mSpecialEffect As Long
@@ -929,7 +930,18 @@ Public Property Get MousePointer() As Long
     MousePointer = mMousePointer
 End Property
 Public Property Let MousePointer(ByVal Value As Long)
+    CheckMousePointer Value
     mMousePointer = Value
+End Property
+
+Public Property Get MouseIcon() As Variant
+    Set MouseIcon = mMouseIcon
+End Property
+Public Property Let MouseIcon(ByVal Value As Variant)
+    Set mMouseIcon = ReadPicture(Value)
+End Property
+Public Property Set MouseIcon(ByVal Value As Variant)
+    Set mMouseIcon = ReadPicture(Value)
 End Property
 
 Public Property Get ForeColor() As Long

@@ -394,6 +394,35 @@ fn a_saved_form_opens_with_it_and_a_host_can_point() {
     assert_eq!(open.map(f64::round), [48.0, 60.0, 72.0, 18.0]);
 }
 
+/// Code puts one on a form by its class string, which is not one of MSForms' own.
+#[test]
+fn code_adds_one_to_a_form() {
+    use calcforms_calcvba_adapter::office::WorkbookForm;
+    use calcforms_calcvba_adapter::session::{FormInput, FormSession, Step};
+    let mut form = WorkbookForm::new("Ask", 200.0, 100.0);
+    form.original_source = "Private WithEvents Box As RefEdit.RefEdit\nPublic Trail As String\n\
+        Private Sub UserForm_Initialize()\n    Set Box = Me.Controls.Add(\"RefEdit.Ctrl\", \"Cells\")\n    \
+        Trail = TypeName(Box) & Me.Controls.Count & Me.Controls(\"Cells\").Name\n    \
+        Me.Controls(\"Cells\").Text = \"B2\"\n    \
+        Trail = Trail & \" \" & Me.Controls.Add(\"RefEdit.Ctrl\").Name\n    \
+        On Error Resume Next\n    Me.Controls.Add \"No.Such.1\"\n    Me.Caption = Trail & \" \" & Err.Number\nEnd Sub\n\
+        Private Sub Box_Change()\n    Trail = Trail & \" change:\" & Box.Text\nEnd Sub\n"
+        .into();
+    form.project_modules = vec![calcvba_symbol::manifest::ModuleUnit {
+        module_name: "Macros".into(),
+        module_kind: calcvba_symbol::manifest::ModuleKind::Procedural,
+        attributes: calcvba_symbol::manifest::ModuleAttributes::named("Macros"),
+        source: "Public Function Go() As String\n    Ask.Show\nEnd Function\n".into(),
+    }];
+    let session = FormSession::new(&form, Arc::new(StubShaper)).unwrap();
+    session.start("Macros", "Go").unwrap();
+    let Step::Form(open) = session.input(FormInput::Enter("Cells")).unwrap() else {
+        panic!("the form closed")
+    };
+    assert_eq!(open.caption, "RefEdit1Cells change:B2 RefEdit1 -2147221005");
+    assert_eq!(session.picking().unwrap().text, "B2");
+}
+
 /// Pictures to look at: `CALCFORMS_PICTURES=<folder> cargo test --test refedit`.
 #[test]
 fn pictures_of_the_box() {

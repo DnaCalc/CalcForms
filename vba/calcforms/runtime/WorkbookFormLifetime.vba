@@ -11,6 +11,7 @@ Private CalcFormsHostModal As Boolean
 Private CalcFormsHostPump As Object
 Private CalcFormsHostWindow As Long
 Private CalcFormsHostPointer As Long
+Private CalcFormsHostPointerPicture As String
 Private CalcFormsHostPick As String
 
 Private Sub ICalcFormsLifecycle_LoadForm()
@@ -435,6 +436,7 @@ End Sub
 Private Sub CalcFormsHostOpen()
     Dim Corner() As String
     CalcFormsHostPointer = 0
+    CalcFormsHostPointerPicture = ""
     CalcFormsHostPick = ""
     CalcFormsHostWindow = CalcFormsHostPump.Opened("%FORM_NAME%", CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height), CalcFormsHostModal, CLng(CalcFormsHostPlace), CDbl(CalcFormsHostForm.Left), CDbl(CalcFormsHostForm.Top))
     If CalcFormsHostPlace <> 1 And CalcFormsHostPlace <> 2 Then Exit Sub
@@ -464,9 +466,10 @@ Private Sub CalcFormsHostRefresh()
     If CBool(CalcFormsHostPump.Changed(CalcFormsHostWindow, CalcFormsHostForm.Caption, CDbl(CalcFormsHostForm.Width), CDbl(CalcFormsHostForm.Height))) Then
         CalcFormsHostPump.Described CalcFormsHostWindow, CalcFormsHostAccessibilitySnapshot
     End If
-    If CalcFormsHostReducer.ShownPointer <> CalcFormsHostPointer Then
+    If CalcFormsHostReducer.ShownPointer <> CalcFormsHostPointer Or CalcFormsHostReducer.ShownPointerPicture <> CalcFormsHostPointerPicture Then
         CalcFormsHostPointer = CalcFormsHostReducer.ShownPointer
-        CalcFormsHostPump.Pointer CalcFormsHostWindow, CalcFormsHostPointer
+        CalcFormsHostPointerPicture = CalcFormsHostReducer.ShownPointerPicture
+        CalcFormsHostPump.Pointer CalcFormsHostWindow, CalcFormsHostPointer, CalcFormsHostPointerPicture
     End If
     ' A RefEdit that has the focus: the host lets the person point at cells for it.
     If CalcFormsHostReducer.PickState <> CalcFormsHostPick Then

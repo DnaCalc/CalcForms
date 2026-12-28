@@ -424,6 +424,33 @@ Public Function Pasting() As String
     Pasting = Pasting & Pick.Text
 End Function
 
+' Part C of the same answers: a drop-down list.
+Public Function ListClip() As String
+    Dim Trail As String
+    Pick.Style = fmStyleDropDownList
+    Pick.List = Array("first", "second")
+    Pick.Text = "second"
+    ListClip = Pick.SelLength & " "
+    Pick.SelStart = 1
+    Pick.SelLength = 3
+    PutText "first"
+    Log = ""
+    Pick.Paste
+    Trail = Log
+    ListClip = ListClip & Pick.Text & "," & Pick.SelStart & "," & Pick.SelLength & " "
+    Pick.Text = "second"
+    Pick.SelStart = 1
+    Pick.SelLength = 3
+    Log = ""
+    Pick.Cut
+    Trail = Trail & Log
+    ListClip = ListClip & Pick.Text & "," & Pick.SelStart & "," & Pick.SelLength & " " & Trail
+    Pick.Style = fmStyleDropDownCombo
+End Function
+Private Sub Pick_BeforeDropOrPaste(ByVal Cancel As ReturnBoolean, ByVal Action As Integer, ByVal Shift As Integer)
+    Log = Log & "before" & Action & " "
+End Sub
+
 Private Function Codes(ByVal Text As String) As String
     Codes = Replace(Replace(Text, vbCr, "r"), vbLf, "n")
 End Function
@@ -559,6 +586,7 @@ fn code_pastes_as_in_excel() {
          abXYcdef,4,0 before2 change |True|abcdefU,7,0 before2 change |aUVWXef,5,0 before2 change |\
          abcdefone,9,0 before2 change |abcdefone/two,13,0 before2 change |one"
     );
+    assert_eq!(run("ListClip"), "6 sfirstnd,6,0 snd,1,0 before2 ");
 }
 
 /// SelStart, SelLength, SelText and MaxLength count a line break as one letter, Text and TextLength as two.
