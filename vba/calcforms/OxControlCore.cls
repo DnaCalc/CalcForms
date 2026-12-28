@@ -1454,6 +1454,9 @@ Friend Sub UpdateCell()
 End Sub
 
 ' A control on a worksheet: its cell takes every new value at once, also one that code sets.
+Public Property Get CellAtOnce() As Boolean
+    CellAtOnce = mCellAtOnce
+End Property
 Public Property Let CellAtOnce(ByVal Value As Boolean)
     mCellAtOnce = Value
 End Property

@@ -40,6 +40,14 @@ Private Sub F_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef V
         Cells(I, 2) = "b" & (I + 1)
     Next I
     If Heads Then Value = Above Else Value = Cells
+    If Address = "Mixed" Then
+        Value = Array(0)
+        ReDim Value(1 To 5, 1 To 1)
+        Value(1, 1) = 1#
+        Value(2, 1) = "b"
+        Value(3, 1) = #1/1/2000#
+        Value(4, 1) = 2.5
+    End If
     Done = True
 End Sub
 
@@ -393,6 +401,27 @@ Public Function Flat() As String
     Flat = Flat & Hex$(OxThemeFaceColor(oxControlTextBox, False, True))
 End Function
 
+' A list on a sheet over the cells 1, b, 1 January 2000, 2.5 and an empty one.
+Public Function SheetLists() As String
+    Dim I As Long, Each_ As Variant, Own As Object
+    NewRows 0
+    Set Pick = F.Controls.Add("Forms.ComboBox.1", "Pick")
+    For Each Each_ In Array(Rows, Pick)
+        Set Own = Each_
+        Own.Core.CellAtOnce = True
+        Own.RowSource = "Mixed"
+        For I = 0 To 4
+            Own.ListIndex = I
+            SheetLists = SheetLists & TypeName(Own.List(I)) & Own.List(I) & "/" & TypeName(Own.Value) & Own.Value & " "
+        Next I
+        Own.Value = 2.5
+        SheetLists = SheetLists & Own.ListIndex & TypeName(Own.List()(2, 0)) & " | "
+    Next Each_
+    Rows.RowSource = ""
+    Rows.AddItem 7
+    SheetLists = SheetLists & TypeName(Rows.List(0))
+End Function
+
 ' The opened list of a ComboBox with heads, marks and a bar along its bottom.
 Public Function PickHeads() As String
     F.Height = 200
@@ -649,6 +678,17 @@ fn lists_have_excels_heights_with_marks_heads_and_a_bottom_bar() {
     assert_eq!(
         run_class(FORM.into(), "ScrollForm", "ListHeads"),
         "66.75 25 71.25 50Head one 0 76.5 1 down down change click down change click | 74.25 []0 24"
+    );
+}
+
+/// Excel 16.0.20729, `OLEObject.ListFillRange`: a list box gives the cells' numbers and Empty, a combo box's Value is
+/// always a text.
+#[test]
+fn lists_on_a_sheet_give_the_values_of_their_cells() {
+    assert_eq!(
+        run_class(FORM.into(), "ScrollForm", "SheetLists"),
+        "Double1/Double1 Stringb/Stringb Double36526/Double36526 Double2.5/Double2.5 Empty/Empty 3Double | \
+         Double1/String1 Stringb/Stringb Double36526/String36526 Double2.5/String2.5 Empty/String 3Double | String"
     );
 }
 

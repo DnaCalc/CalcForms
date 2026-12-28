@@ -7,6 +7,8 @@ Private mRows() As Variant ' each a String array of its cells
 Private mCount As Long
 Private mWidths As String
 Private mHeads As Variant
+' The cells of a sheet's ListFillRange as they are, beside their texts in mRows. Empty without one.
+Private mCells As Variant
 ' AddItem's rows have ten columns to write to, whatever ColumnCount is (Excel 16.0).
 Private Const MAX_COLUMNS As Long = 10
 
@@ -31,6 +33,25 @@ Public Function Text(ByVal Row As Long, ByVal Column As Long) As String
     Dim Found As Variant
     Found = Cell(Row, Column)
     If Not IsNull(Found) Then Text = Found
+End Function
+
+' What code gets: a list on a sheet gives a number of its cells as a Double, a date too, and an empty cell as
+' Empty (Excel 16.0.20729). Every other cell is a text.
+Public Function Given(ByVal Row As Long, ByVal Column As Long) As Variant
+    Given = Cell(Row, Column)
+    If IsNull(Given) Or IsEmpty(mCells) Then Exit Function
+    If IsArray(mCells) Then
+        Given = mCells(LBound(mCells, 1) + Row, LBound(mCells, 2) + Column)
+    Else
+        Given = mCells
+    End If
+    If IsError(Given) Then Given = Cell(Row, Column)
+End Function
+
+' A sheet's cell as its list has it: dates and currency are plain numbers.
+Public Function Plain(ByVal Value As Variant) As Variant
+    Plain = Value
+    If VarType(Value) = vbDate Or VarType(Value) = vbCurrency Then Plain = CDbl(Value)
 End Function
 
 ' The column heads: the cells above a RowSource, or Empty.
@@ -83,6 +104,7 @@ Public Function Add(ByVal Item As Variant, ByVal Index As Variant, ByVal Columns
     If Not IsMissing(Index) Then At = CLng(Index)
     If At < 0 Or At > mCount Then Err.Raise -2147024809, "CalcForms", "Invalid argument."
     If Columns < 1 Then Columns = 1
+    mCells = Empty
     ReDim Cells(0 To Columns - 1)
     If Not IsMissing(Item) Then Cells(0) = CStr(Item)
     Grow mCount + 1
@@ -100,10 +122,12 @@ Public Sub Remove(ByVal Index As Long)
         mRows(Row) = mRows(Row + 1)
     Next Row
     mCount = mCount - 1
+    mCells = Empty
 End Sub
 
 Public Sub Clear()
     mCount = 0
+    mCells = Empty
 End Sub
 
 ' List(Row, Column) = Value
@@ -117,6 +141,7 @@ Public Sub SetCell(ByVal Row As Long, ByVal Column As Long, ByVal Value As Strin
     End If
     Cells(Column) = Value
     mRows(Row) = Cells
+    mCells = Empty
 End Sub
 
 ' All rows from an array: one dimension is one column, two are rows by columns.
@@ -124,7 +149,7 @@ Public Sub Assign(ByVal Values As Variant)
     Dim Cells() As String, Row As Long, Column As Long, Columns As Long
     If Not IsArray(Values) Then RaiseBadIndex
     Columns = SecondCount(Values)
-    mCount = 0
+    Clear
     Grow UBound(Values, 1) - LBound(Values, 1) + 1
     For Row = 0 To mCount - 1
         If Columns = 0 Then
@@ -141,15 +166,26 @@ Public Sub Assign(ByVal Values As Variant)
 End Sub
 
 ' A range's Value: an array, or one cell's value. False when these are the rows already.
-Public Function AssignRange(ByVal Value As Variant) As Boolean
-    Dim Before As String
+' A list on a sheet keeps the cells' own values too.
+Public Function AssignRange(ByVal Value As Variant, ByVal KeepCells As Boolean) As Boolean
+    Dim Before As String, Row As Long, Column As Long
     Before = Joined("|", vbLf)
+    If KeepCells And IsArray(Value) Then
+        For Row = LBound(Value, 1) To UBound(Value, 1)
+            For Column = LBound(Value, 2) To UBound(Value, 2)
+                Value(Row, Column) = Plain(Value(Row, Column))
+            Next Column
+        Next Row
+    ElseIf KeepCells Then
+        Value = Plain(Value)
+    End If
     If IsArray(Value) Then
         Assign Value
     Else
         Clear
         Add CellText(Value), 0, 1
     End If
+    If KeepCells Then mCells = Value
     AssignRange = (Joined("|", vbLf) <> Before)
 End Function
 
@@ -162,7 +198,7 @@ Public Function ToArray(ByVal Columns As Long) As Variant
     ReDim Values(0 To mCount - 1, 0 To Columns - 1)
     For Row = 0 To mCount - 1
         For Column = 0 To Columns - 1
-            Values(Row, Column) = Cell(Row, Column)
+            Values(Row, Column) = Given(Row, Column)
         Next Column
     Next Row
     ToArray = Values

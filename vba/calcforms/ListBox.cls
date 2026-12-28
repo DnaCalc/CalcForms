@@ -362,7 +362,7 @@ End Property
 ' Null while no row is selected.
 Public Property Get Value() As Variant
     mCore.FollowCells
-    Value = mRows.Cell(mListIndex, mBoundColumn - 1)
+    Value = mRows.Given(mListIndex, mBoundColumn - 1)
 End Property
 Attribute Value.VB_UserMemId = 0
 Public Property Let Value(ByVal NewValue As Variant)
@@ -393,7 +393,7 @@ Public Property Get List(Optional ByVal Row As Variant, Optional ByVal Column As
     If CLng(Row) < 0 Or CLng(Row) >= mRows.Count Or CLng(Column) < 0 Then
         Err.Raise 381, "CalcForms", "Could not get the List property. Invalid property array index."
     End If
-    List = mRows.Cell(CLng(Row), CLng(Column))
+    List = mRows.Given(CLng(Row), CLng(Column))
 End Property
 Public Property Let List(Optional ByVal Row As Variant, Optional ByVal Column As Variant, ByVal Value As Variant)
     RefuseBoundRows
@@ -417,7 +417,7 @@ Public Property Get Column(Optional ByVal ColumnIndex As Variant, Optional ByVal
         Exit Property
     End If
     If IsMissing(Row) Then Row = mListIndex
-    Column = mRows.Cell(CLng(Row), CLng(ColumnIndex))
+    Column = mRows.Given(CLng(Row), CLng(ColumnIndex))
 End Property
 Public Property Let Column(Optional ByVal ColumnIndex As Variant, Optional ByVal Row As Variant, ByVal Value As Variant)
     If IsMissing(ColumnIndex) And IsMissing(Row) Then
@@ -1291,7 +1291,7 @@ Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
     If IsEmpty(Value) Then
         mRows.Clear
         mListIndex = -1
-    ElseIf Not mRows.AssignRange(Value) And Not NewHeads Then
+    ElseIf Not mRows.AssignRange(Value, mCore.CellAtOnce) And Not NewHeads Then
         Exit Sub
     End If
     If mListIndex >= mRows.Count Then mListIndex = -1
@@ -1299,11 +1299,12 @@ Private Sub IOxCellBound_TakeRows(ByVal Value As Variant)
 End Sub
 
 Private Property Get IOxCellBound_CellValue() As Variant
-    IOxCellBound_CellValue = mRows.Cell(mListIndex, mBoundColumn - 1)
+    IOxCellBound_CellValue = mRows.Given(mListIndex, mBoundColumn - 1)
 End Property
 
 Private Function IOxCellBound_TakeCell(ByVal Value As Variant) As Boolean
     Dim Row As Long
+    If mCore.CellAtOnce Then Value = mRows.Plain(Value)
     Row = mRows.Find(CStr(Value & ""), mBoundColumn - 1, vbBinaryCompare)
     If Row = mListIndex Then Exit Function
     mListIndex = Row
