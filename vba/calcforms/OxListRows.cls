@@ -168,6 +168,31 @@ Public Function ToArray(ByVal Columns As Long) As Variant
     ToArray = Values
 End Function
 
+' The same array with rows and columns changed over, for the Column property. One dimension is one row.
+Public Function Turned(ByVal Values As Variant) As Variant
+    Dim Cells() As Variant, Row As Long, Column As Long, Columns As Long
+    If IsNull(Values) Then
+        Turned = Null
+        Exit Function
+    End If
+    If Not IsArray(Values) Then RaiseBadIndex
+    Columns = SecondCount(Values)
+    If Columns = 0 Then
+        ReDim Cells(0 To 0, 0 To UBound(Values, 1) - LBound(Values, 1))
+        For Column = 0 To UBound(Cells, 2)
+            Cells(0, Column) = Values(LBound(Values, 1) + Column)
+        Next Column
+    Else
+        ReDim Cells(0 To Columns - 1, 0 To UBound(Values, 1) - LBound(Values, 1))
+        For Row = 0 To Columns - 1
+            For Column = 0 To UBound(Cells, 2)
+                Cells(Row, Column) = Values(LBound(Values, 1) + Column, LBound(Values, 2) + Row)
+            Next Column
+        Next Row
+    End If
+    Turned = Cells
+End Function
+
 Public Function Joined(ByVal BetweenRows As String, ByVal BetweenCells As String) As String
     Dim Row As Long, Cells() As String
     For Row = 0 To mCount - 1

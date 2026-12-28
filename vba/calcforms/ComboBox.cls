@@ -277,11 +277,23 @@ Public Property Let List(Optional ByVal Row As Variant, Optional ByVal Column As
     RowsChanged
 End Property
 
-' Without a row this is the selected row. Null where there is no cell.
+' Without a row this is the selected row, without either the whole list, columns by rows. Null where there is no cell.
 Public Property Get Column(Optional ByVal ColumnIndex As Variant, Optional ByVal Row As Variant) As Variant
     mCore.FollowCells
+    If IsMissing(ColumnIndex) And IsMissing(Row) Then
+        Column = mRows.Turned(mRows.ToArray(mColumnCount))
+        Exit Property
+    End If
     If IsMissing(Row) Then Row = mListIndex
     Column = mRows.Cell(CLng(Row), CLng(ColumnIndex))
+End Property
+Public Property Let Column(Optional ByVal ColumnIndex As Variant, Optional ByVal Row As Variant, ByVal Value As Variant)
+    If IsMissing(ColumnIndex) And IsMissing(Row) Then
+        List = mRows.Turned(Value)
+    Else
+        If IsMissing(Row) Then Row = mListIndex
+        List(Row, ColumnIndex) = Value
+    End If
 End Property
 
 Public Property Get TextColumn() As Long

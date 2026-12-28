@@ -630,6 +630,11 @@ fn lists_have_columns_and_rows_that_code_can_insert_and_remove() {
         .List = Rows
         .Value = 2
         Trail = Trail & ":" & .Text & ":" & .Value
+        .Column = Rows
+        .Column(1, 1) = "last"
+        Trail = Trail & ":" & .List(0, 0) & .List(0, 1) & .List(1, 0) & .List(1, 1) & ":" & .Column()(1, 0)
+        .Column = Array("one", "row")
+        Trail = Trail & ":" & .ListCount & .List(0, 1)
     End With
     On Error Resume Next
     ListBox1.List(5) = "z"
@@ -639,7 +644,7 @@ End Sub
     );
     assert_eq!(
         trail(&open(&form)),
-        "3:2:b:1:b:1:1:2:-1:True:1:1:y:y:b:2:381"
+        "3:2:b:1:b:1:1:2:-1:True:1:1:y:y:b:2:ab1last:b:1row:381"
     );
 }
 
