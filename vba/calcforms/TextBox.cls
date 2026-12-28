@@ -568,6 +568,7 @@ Public Property Get Text() As String
     Text = mCore.DisplayText
 End Property
 Public Property Let Text(ByVal Value As String)
+    Value = WithBreaks(Value)
     If mCore.DisplayText = Value Then Exit Property
     mCore.DisplayText = Value
     ClampSelectionToText
@@ -586,32 +587,68 @@ Public Property Let Value(ByVal NewValue As String)
 End Property
 
 Public Property Get SelStart() As Long
-    SelStart = SelectionStart()
+    SelStart = Letters(mCore.DisplayText, SelectionStart())
 End Property
 Public Property Let SelStart(ByVal Value As Long)
-    SetSelection Value, SelectionLength()
+    Dim Length As Long
+    Length = SelLength
+    SetSelection Place(mCore.DisplayText, Value), 0
+    If Length > 0 Then SelLength = Length
 End Property
 
 Public Property Get SelLength() As Long
-    SelLength = SelectionLength()
+    Dim Text As String
+    Text = mCore.DisplayText
+    SelLength = Letters(Text, SelectionStart() + SelectionLength()) - Letters(Text, SelectionStart())
 End Property
 Public Property Let SelLength(ByVal Value As Long)
-    SetSelection SelectionStart(), Value
+    Dim Rest As String
+    Rest = Mid$(mCore.DisplayText, SelectionStart() + 1)
+    SetSelection SelectionStart(), Place(Rest, Value)
 End Property
 
 Public Property Get SelText() As String
-    Dim Start As Long, Length As Long
-    Start = SelectionStart()
-    Length = SelectionLength()
-    If Length <= 0 Then
-        SelText = ""
-    Else
-        SelText = Mid$(mCore.DisplayText, Start + 1, Length)
-    End If
+    SelText = Replace(ChosenText(), vbCrLf, vbCr)
 End Property
 Public Property Let SelText(ByVal Value As String)
     ReplaceSelection Value, False
 End Property
+
+Private Function ChosenText() As String
+    ChosenText = Mid$(mCore.DisplayText, SelectionStart() + 1, SelectionLength())
+End Function
+
+' Excel counts a line break as one letter in SelStart, SelLength and MaxLength, though Text and TextLength have two for it.
+' Letters is the count for the first Index characters of a text, Place the characters for a count.
+Private Function Letters(ByVal Text As String, ByVal Index As Long) As Long
+    Dim At As Long
+    Letters = Index
+    At = InStr(Text, vbCrLf)
+    Do While At > 0 And At < Index
+        Letters = Letters - 1
+        At = InStr(At + 2, Text, vbCrLf)
+    Loop
+End Function
+
+Private Function Place(ByVal Text As String, ByVal Count As Long) As Long
+    Dim At As Long
+    If Count > Len(Text) Then Count = Len(Text)
+    At = InStr(Text, vbCrLf)
+    Do While At > 0 And At <= Count
+        Count = Count + 1
+        At = InStr(At + 2, Text, vbCrLf)
+    Loop
+    If Count > Len(Text) Then Count = Len(Text)
+    Place = Count
+End Function
+
+' With several lines each line break is CR LF, whatever it was before.
+Private Function WithBreaks(ByVal Text As String) As String
+    WithBreaks = Text
+    If Not mMultiLine Then Exit Function
+    If InStr(Text, vbCr) = 0 And InStr(Text, vbLf) = 0 Then Exit Function
+    WithBreaks = Replace(Replace(Replace(Text, vbCrLf, vbLf), vbCr, vbLf), vbLf, vbCrLf)
+End Function
 
 Public Property Get HideSelection() As Boolean
     HideSelection = mHideSelection
@@ -749,6 +786,7 @@ End Property
 ' User edit path: set the text from a real keystroke/paste and raise Change.
 Public Sub ApplyUserText(ByVal NewText As String)
     If Not mEditDirty Then mEditOriginalText = mCore.DisplayText
+    NewText = WithBreaks(NewText)
     mCore.DisplayText = NewText
     CollapseSelection Len(NewText)
     mEditDirty = True
@@ -761,9 +799,10 @@ End Sub
 Public Sub InsertText(ByVal NewText As String)
     Dim Room As Long
     If mMaxLength > 0 Then
-        Room = mMaxLength - (TextLength() - SelectionLength())
+        NewText = WithBreaks(NewText)
+        Room = mMaxLength - (Letters(mCore.DisplayText, TextLength()) - SelLength)
         If Room < 0 Then Room = 0
-        NewText = Mid$(NewText, 1, Room)
+        NewText = Left$(NewText, Place(NewText, Room))
     End If
     If Len(NewText) = 0 Then Exit Sub
     ReplaceSelection NewText, True
@@ -839,6 +878,7 @@ Private Sub ReplaceSelection(ByVal NewText As String, ByVal IsUserEdit As Boolea
     Dim Start As Long, Length As Long
     Dim OldText As String, NextText As String
     If IsUserEdit And mCore.Locked Then Exit Sub
+    NewText = WithBreaks(NewText)
     Start = SelectionStart()
     Length = SelectionLength()
     OldText = mCore.DisplayText
@@ -1382,12 +1422,12 @@ Private Function IOxControl_OnPaste(ByVal Text As String, ByVal Action As Intege
 End Function
 
 Private Function IOxControl_OnCopy() As String
-    If Len(mCore.MaskChar) = 0 Then IOxControl_OnCopy = SelText
+    If Len(mCore.MaskChar) = 0 Then IOxControl_OnCopy = ChosenText()
 End Function
 
 Private Function IOxControl_OnCut() As String
     If Len(mCore.MaskChar) > 0 Or mCore.Locked Then Exit Function
-    IOxControl_OnCut = SelText
+    IOxControl_OnCut = ChosenText()
     If Len(IOxControl_OnCut) > 0 Then ReplaceSelection "", True
 End Function
 

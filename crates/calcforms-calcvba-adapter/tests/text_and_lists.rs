@@ -424,6 +424,50 @@ Public Function Pasting() As String
     Pasting = Pasting & Pick.Text
 End Function
 
+Private Function Codes(ByVal Text As String) As String
+    Codes = Replace(Replace(Text, vbCr, "r"), vbLf, "n")
+End Function
+Private Function Chosen(ByVal Start As Long, ByVal Length As Long) As String
+    Memo.SelStart = Start
+    Memo.SelLength = Length
+    Chosen = Memo.SelStart & "," & Memo.SelLength & "," & Codes(Memo.SelText) & " "
+End Function
+
+' form-breaks.tsv of Excel 16.0.20729: a line break in a text box of several lines.
+Public Function Breaks() As String
+    Dim Break As Variant
+    Memo.MultiLine = True
+    For Each Break In Array(vbCrLf, vbLf, vbCr)
+        Memo.Text = "ab" & Break & "cd" & Break & "ef"
+        Breaks = Breaks & Codes(Memo.Text) & " " & Memo.TextLength & " " & Memo.LineCount & " " & _
+            Chosen(2, 1) & Chosen(2, 2) & Chosen(2, 3) & Chosen(0, 99) & Chosen(99, 0) & "|"
+    Next
+    Memo.SelStart = 1
+    Memo.SelLength = 3
+    Log = ""
+    Memo.SelText = "X"
+    Breaks = Breaks & Codes(Memo.Text) & " " & Memo.SelStart & "," & Memo.SelLength & " " & Log & "|"
+    Memo.Text = "ab" & vbLf & "cd" & vbLf & "ef"
+    F.Render 96, 96
+    Memo.SelStart = 2
+    Breaks = Breaks & Memo.CurLine & " "
+    Memo.SelStart = 3
+    Breaks = Breaks & Memo.CurLine & " " & Memo.CurX & " "
+    Memo.SelStart = 5
+    Breaks = Breaks & Memo.CurLine & " "
+    Memo.SelStart = 6
+    Breaks = Breaks & Memo.CurLine & " " & Memo.CurX & "|"
+    Memo.Text = "ab"
+    Memo.MaxLength = 4
+    Memo.SelStart = 2
+    PutText vbCrLf & "cd"
+    Log = ""
+    Memo.Paste
+    Breaks = Breaks & Codes(Memo.Text) & " " & Memo.SelStart & " " & Log
+    Memo.Text = "ab" & vbCrLf & "cd"
+    Breaks = Breaks & Memo.TextLength
+End Function
+
 Public Function CaretPlace() As String
     Memo.MultiLine = True
     Memo.Width = 120
@@ -431,7 +475,7 @@ Public Function CaretPlace() As String
     F.Render 96, 96
     Memo.SelStart = 0
     CaretPlace = Memo.CurX & " " & Memo.CurY & " " & (Memo.CurTargetX = Memo.CurX)
-    Memo.SelStart = 9
+    Memo.SelStart = 8
     CaretPlace = CaretPlace & "|" & Memo.CurX & " " & (Memo.CurY > 105) & " " & Memo.CurLine
     Memo.SelStart = 3
     CaretPlace = CaretPlace & "|" & (Memo.CurX > 317)
@@ -468,10 +512,10 @@ fn run(member: &str) -> String {
 
 #[test]
 fn a_text_box_with_several_lines_wraps_moves_and_edits_by_line() {
-    // Lines: "one two three " (0), "four" (14), "five" (20).
+    // Lines: "one two three " (0), "four" (14), "five" (19).
     assert_eq!(
         run("Lines"),
-        "lines=3 down2=20 line=2 end=24 up=18 enter=24 behavior=26 click=0 locked=26"
+        "lines=3 down2=19 line=2 end=23 up=18 enter=24 behavior=26 click=0 locked=26"
     );
 }
 
@@ -513,7 +557,17 @@ fn code_pastes_as_in_excel() {
         run("Pasting"),
         "abXYcdef,4,0 before2 change |abXYef,4,0 before2 change |abcdef,2,2 before2 |abcdef,1,3 before2 |False|\
          abXYcdef,4,0 before2 change |True|abcdefU,7,0 before2 change |aUVWXef,5,0 before2 change |\
-         abcdefone,9,0 before2 change |abcdefone/two,14,0 before2 change |one"
+         abcdefone,9,0 before2 change |abcdefone/two,13,0 before2 change |one"
+    );
+}
+
+/// SelStart, SelLength, SelText and MaxLength count a line break as one letter, Text and TextLength as two.
+#[test]
+fn code_counts_a_line_break_as_excel_does() {
+    let picked = "abrncdrnef 10 3 2,1,r 2,2,rc 2,3,rcd 0,8,abrcdref 8,0, |";
+    assert_eq!(
+        run("Breaks"),
+        picked.repeat(3) + "aXdrnef 2,0 change |0 1 317 1 2 317|abrnc 4 before2 change 6"
     );
 }
 

@@ -38,6 +38,10 @@ End Sub
 Private Sub Cells_BeforeUpdate(ByVal Cancel As ReturnBoolean)
     Log = Log & "before "
 End Sub
+Private Sub Cells_BeforeDropOrPaste(Cancel As Boolean, ByVal Action As Integer, ByVal Shift As Integer)
+    Log = Log & "paste" & Action & " "
+    Cancel = True
+End Sub
 Private Sub Cells_AfterUpdate()
     Log = Log & "after "
 End Sub
@@ -156,6 +160,13 @@ Public Function Clip() As String
     Cells.RowSource = ""
     Cells.Paste
     Clip = Clip & " " & Cells.Text
+    ' As in Excel 16.0.20729 the text goes in though the event sets Cancel.
+    Cells.Text = "abcdef"
+    Cells.SelStart = 2
+    Cells.SelLength = 2
+    Log = ""
+    Cells.Paste
+    Clip = Clip & "|" & Cells.Text & " " & Cells.SelStart & " " & Cells.SelLength & " " & Log
 End Function
 
 Public Function Tabs() As String
@@ -262,7 +273,10 @@ fn the_margin_before_its_text_goes_when_the_form_is_folded() {
 #[test]
 fn code_cuts_and_pastes_in_it() {
     let (mut form, _) = form(Arc::new(StubShaper));
-    assert_eq!(call_text(&mut form, "Clip", vec![]), "Data! True $A$1Data!");
+    assert_eq!(
+        call_text(&mut form, "Clip", vec![]),
+        "Data! True $A$1Data!|ab$A$1ef 6 0 paste2 change:ab$A$1ef "
+    );
 }
 
 #[test]

@@ -20,7 +20,7 @@ Public Event MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X 
 Public Event KeyDown(KeyCode As Integer, ByVal Shift As Integer)
 Public Event KeyUp(KeyCode As Integer, ByVal Shift As Integer)
 Public Event KeyPress(KeyAscii As Integer)
-Public Event BeforeDropOrPaste(ByVal Cancel As ReturnBoolean, ByVal Action As Integer, ByVal Shift As Integer)
+Public Event BeforeDropOrPaste(Cancel As Boolean, ByVal Action As Integer, ByVal Shift As Integer)
 ' Excel 16 raises neither of these two, also after the text has changed.
 Public Event BeforeUpdate(ByVal Cancel As ReturnBoolean)
 Public Event AfterUpdate()
@@ -480,11 +480,11 @@ Private Function IOxControl_TryKeyboardActivate(ByVal KeyCode As Integer, ByVal 
 End Function
 
 Private Function IOxControl_OnPaste(ByVal Text As String, ByVal Action As Integer, ByVal Shift As Integer) As Boolean
-    Dim Cancel As ReturnBoolean
+    Dim Cancel As Boolean
     IOxControl_OnPaste = True
-    Set Cancel = New ReturnBoolean
     RaiseEvent BeforeDropOrPaste(Cancel, Action, Shift)
-    If Not Cancel.Value And Not mCore.Locked Then EnterText mCore.FirstLine(Text)
+    ' In Excel 16.0.20729 the text goes in even where the event sets Cancel.
+    If Not mCore.Locked Then EnterText mCore.FirstLine(Text)
 End Function
 
 Private Function IOxControl_OnCopy() As String

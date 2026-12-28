@@ -1565,7 +1565,7 @@ fn textbox_multiline_enter_home_end_and_crlf_delete_are_vba_owned() {
     );
     assert_eq!(enter, "keydown:T1|repaint");
     assert_eq!(string_get(&mut session, &form, "T1Text"), "ab\r\n");
-    assert_eq!(i32_get(&mut session, &form, "T1SelStart"), 4);
+    assert_eq!(i32_get(&mut session, &form, "T1SelStart"), 3);
 
     dispatch_char(&mut session, &form, "cd");
     assert_eq!(string_get(&mut session, &form, "T1Text"), "ab\r\ncd");
@@ -1573,14 +1573,14 @@ fn textbox_multiline_enter_home_end_and_crlf_delete_are_vba_owned() {
     assert_eq!(home, "keydown:T1|repaint");
     assert_eq!(
         i32_get(&mut session, &form, "T1SelStart"),
-        4,
+        3,
         "Home in multiline mode should move to the current logical line start"
     );
     let end = dispatch_key(&mut session, &form, "keydown", KEY_END);
     assert_eq!(end, "keydown:T1|repaint");
-    assert_eq!(i32_get(&mut session, &form, "T1SelStart"), 6);
+    assert_eq!(i32_get(&mut session, &form, "T1SelStart"), 5);
 
-    set_t1_selection(&mut session, &form, 4, 0);
+    set_t1_selection(&mut session, &form, 3, 0);
     let backspace = dispatch_key(&mut session, &form, "keydown", KEY_BACKSPACE);
     assert_eq!(backspace, "keydown:T1|repaint");
     assert_eq!(
