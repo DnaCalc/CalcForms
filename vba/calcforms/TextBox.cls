@@ -737,6 +737,9 @@ End Sub
 Public Property Get Name() As String
     Name = mCore.Name
 End Property
+Public Property Let Name(ByVal Value As String)
+    mCore.Rename Value
+End Property
 
 Public Property Get Left() As Single
     Left = mCore.Left

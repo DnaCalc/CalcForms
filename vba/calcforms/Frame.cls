@@ -165,6 +165,11 @@ Attribute Controls.VB_UserMemId = 0
     Set Controls = mControls
 End Property
 
+' As Controls.Add (Excel 16.0.20729: a Frame has it, a UserForm has not).
+Public Function Add(ByVal ProgId As String, Optional ByVal Name As Variant, Optional ByVal Visible As Variant) As Object
+    Set Add = mControls.Add(ProgId, Name, Visible)
+End Function
+
 Public Property Get Caption() As String
     Caption = mCore.DisplayText
 End Property
@@ -174,6 +179,9 @@ End Property
 
 Public Property Get Name() As String
     Name = mCore.Name
+End Property
+Public Property Let Name(ByVal Value As String)
+    mCore.Rename Value
 End Property
 
 Public Property Get Left() As Single

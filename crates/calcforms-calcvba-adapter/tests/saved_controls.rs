@@ -178,6 +178,57 @@ End Sub
     );
 }
 
+/// Excel 16.0.20729, 28 Dec 2026 (form-types Q09, Q11, Q12): a Frame takes controls by its own Add, and a new name is
+/// for controls that code has added.
+#[test]
+fn a_frame_adds_controls_and_an_added_control_takes_a_name() {
+    let form = form(
+        "all-controls.xlsm",
+        "Ev",
+        r#"Private Sub UserForm_Initialize()
+    Dim L As MSForms.Label, O As MSForms.Label
+    Set L = Frame1.Add("Forms.Label.1", "Inside", True)
+    Trail = L.Name & " " & Frame1.Controls.Count & " " & L.Parent.Name
+    L.Name = "D1"
+    Trail = Trail & "|" & Me.Controls("D1").Name & " " & L.Name
+    Set O = Label1
+    On Error Resume Next
+    O.Name = "Other"
+    Trail = Trail & "|" & Err.Number & " " & Err.Description & "|" & O.Name
+End Sub
+"#,
+    );
+    let session = open(&form);
+    assert_eq!(
+        trail(&session),
+        "Inside 3 Frame1|D1 D1|382 Could not set the Name property. Can not set property at runtime. |Label1"
+    );
+}
+
+/// Real forms have a page with the name of a text box on it, and pages of the same name in two
+/// MultiPages: the name means the control, and each page stays in its own `Pages`.
+#[test]
+fn a_page_can_have_the_name_of_a_control() {
+    let mut form = form(
+        "all-controls.xlsm",
+        "Ev",
+        r#"Private Sub UserForm_Initialize()
+    CheckBox3.Value = True
+    Trail = TypeName(CheckBox3) & ":" & CheckBox3.Parent.Name & ":" & CheckBox3.Parent.Caption _
+        & ":" & MultiPage1.Pages("CheckBox3").Index & ":" & MultiPage1.Pages.Count
+End Sub
+"#,
+    );
+    let book = form
+        .controls
+        .iter_mut()
+        .find(|control| control.name == "MultiPage1")
+        .unwrap();
+    book.pages[1].name = "CheckBox3".into();
+    let session = open(&form);
+    assert_eq!(trail(&session), "CheckBox:CheckBox3:Page2:1:2");
+}
+
 #[test]
 fn values_set_from_code_raise_the_events_that_excel_raises() {
     let form = form(

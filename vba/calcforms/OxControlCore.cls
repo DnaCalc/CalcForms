@@ -355,6 +355,12 @@ Public Property Let Name(ByVal Value As String)
     End If
 End Property
 
+' A new name from code: only a control that code has added takes one (Excel 16.0.20729).
+Friend Sub Rename(ByVal Value As String)
+    If Designed Then Err.Raise 382, "CalcForms", "Could not set the Name property. Can not set property at runtime. "
+    Name = Value
+End Sub
+
 Public Property Get Left() As Single
     Left = mLeft
 End Property

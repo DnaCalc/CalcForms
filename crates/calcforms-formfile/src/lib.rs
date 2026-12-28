@@ -385,12 +385,17 @@ pub fn read(file: &[u8], at: &Path) -> Result<SavedForm> {
     let form = container(&mut storage, at, None, None, &mut controls, &mut missing, 0)?;
     let mut names = HashSet::new();
     for control in &controls {
+        // A page can have the name of a control or of a page elsewhere: only its own `Pages` lists it.
         let pages = (control.kind == ControlKind::MultiPage).then_some(&control.pages);
-        let pages = pages.into_iter().flatten().map(|page| &page.name);
-        for name in pages.chain([&control.name]) {
-            if !valid_name(name) || !names.insert(name.to_lowercase()) {
-                return Err(format!("invalid or duplicate control name {name:?}"));
-            }
+        let mut pages = pages.into_iter().flatten().map(|page| &page.name);
+        if let Some(name) = pages.find(|name| !valid_name(name)) {
+            return Err(format!("invalid page name {name:?}"));
+        }
+        if !valid_name(&control.name) || !names.insert(control.name.to_lowercase()) {
+            return Err(format!(
+                "invalid or duplicate control name {:?}",
+                control.name
+            ));
         }
     }
     let mut properties = form.properties;

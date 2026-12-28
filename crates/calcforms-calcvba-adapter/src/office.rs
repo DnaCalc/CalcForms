@@ -6,6 +6,7 @@
 //! controls from outside MSForms.
 //! [`WorkbookForm::omitted`] names the saved properties that have no effect yet.
 
+use std::collections::HashSet;
 #[cfg(feature = "files")]
 use std::path::Path;
 
@@ -422,6 +423,12 @@ impl WorkbookForm {
             };
             host = host.replace(&format!("%{token}%"), &call);
         }
+        for control in &self.controls {
+            hide_member(&mut host, &control.name);
+            for page in &control.pages {
+                hide_member(&mut host, &page.name);
+            }
+        }
         let input = self
             .controls
             .iter()
@@ -452,6 +459,35 @@ impl WorkbookForm {
         ))
     }
 
+    /// The variable of each page, by control and page: its own name, or a private one where a control or
+    /// an earlier page has that name.
+    fn page_variables(&self) -> Vec<Vec<String>> {
+        let mut taken: HashSet<String> = self
+            .controls
+            .iter()
+            .map(|control| control.name.to_lowercase())
+            .collect();
+        self.controls
+            .iter()
+            .enumerate()
+            .map(|(at, control)| {
+                if control.kind != ControlKind::MultiPage {
+                    return Vec::new();
+                }
+                let pages = control.pages.iter().enumerate();
+                pages
+                    .map(|(index, page)| {
+                        if taken.insert(page.name.to_lowercase()) {
+                            page.name.clone()
+                        } else {
+                            format!("CalcFormsHostPage{at}x{index}")
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     /// Declares each control and writes the statements that make it. A control gets its saved state
     /// before its variable is set, so that its handlers do not run: loading a form raises no events.
     pub(crate) fn build_controls(&self, members: &mut String, build: &mut String) -> Result<()> {
@@ -463,6 +499,7 @@ impl WorkbookForm {
                 return Err(format!("invalid control name {bad:?}"));
             }
         }
+        let page_variables = self.page_variables();
         let mut kinds: Vec<ControlKind> = Vec::new();
         let own_font = self.properties.iter().any(|(property, value)| {
             property.starts_with("Font.") && *property != "Font.Size" && *value != literal(FACES[0])
@@ -489,14 +526,16 @@ impl WorkbookForm {
                 control.name
             ));
             // A container is made before what stands in it.
-            let parent = control.parent.map(|parent| self.controls[..at].get(parent));
+            let parent = control
+                .parent
+                .map(|parent| (parent, self.controls[..at].get(parent)));
             let owner = match (parent, control.page) {
                 (None, _) => Some("CalcFormsHostForm"),
-                (Some(Some(parent)), None) if parent.kind == ControlKind::Frame => {
+                (Some((_, Some(parent))), None) if parent.kind == ControlKind::Frame => {
                     Some(parent.name.as_str())
                 }
-                (Some(Some(parent)), Some(page)) if parent.kind == ControlKind::MultiPage => {
-                    parent.pages.get(page).map(|page| page.name.as_str())
+                (Some((parent, Some(_))), Some(page)) => {
+                    page_variables[parent].get(page).map(String::as_str)
                 }
                 _ => None,
             }
@@ -522,17 +561,21 @@ impl WorkbookForm {
                 ControlKind::ListBox => build.push_str(&format!("    {new}.MarkFromDesigner\n")),
                 ControlKind::MultiPage => {
                     build.push_str(&format!("    {new}.Pages.Clear\n"));
-                    for page in &control.pages {
-                        members.push_str(&format!("Public {} As MSForms.Page\n", page.name));
+                    for (page, variable) in control.pages.iter().zip(&page_variables[at]) {
+                        let scope = if *variable == page.name {
+                            "Public"
+                        } else {
+                            "Private"
+                        };
+                        members.push_str(&format!("{scope} {variable} As MSForms.Page\n"));
                         build.push_str(&format!(
-                            "    Set {page} = {new}.Pages.Add({}, {})\n",
+                            "    Set {variable} = {new}.Pages.Add({}, {})\n",
                             literal(&page.name),
                             literal(&page.caption),
-                            page = page.name,
                         ));
                         let picture = page.picture.as_deref().and_then(picture_state);
                         for (property, value) in picture.iter().chain(&page.properties) {
-                            build.push_str(&format!("    {}.{property} = {value}\n", page.name));
+                            build.push_str(&format!("    {variable}.{property} = {value}\n"));
                         }
                     }
                 }
@@ -799,6 +842,22 @@ pub fn support_modules<'f>(forms: impl IntoIterator<Item = &'f str>) -> [ModuleU
     let [.., user_forms] = &mut modules;
     user_forms.source.push_str(&new_form);
     modules
+}
+
+/// Takes the public procedures of this name out of `host`: a control hides the form's own member of its
+/// name, so with a control "Font" `Me.Font` is that control.
+fn hide_member(host: &mut String, name: &str) {
+    let mut hidden = false;
+    let mut kept = String::with_capacity(host.len());
+    for line in host.split_inclusive('\n') {
+        hidden |= line.starts_with("Public ")
+            && procedure_name(line).is_some_and(|own| own.eq_ignore_ascii_case(name));
+        if !hidden {
+            kept.push_str(line);
+        }
+        hidden &= !line.starts_with("End ");
+    }
+    *host = kept;
 }
 
 /// The name of the procedure that starts on `line`.
