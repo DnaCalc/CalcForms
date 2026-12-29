@@ -12,4 +12,4 @@ serde_json = "1"
 
 [dev-dependencies]
 image = {version="0.25.9",default-features=false,features=["bmp","gif","ico","png","jpeg"]}
-calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "c95f5e977e47ec21530ec2fbcb1a7b094c2be265" }
+calcvba-office = { git = "https://github.com/DnaCalc/CalcVBA.git", rev = "7b168006edfd7f666313d02928dfe567da9fc30f" }
