@@ -124,7 +124,7 @@ dependencies = [
 [[package]]
 name = "calcvba-automation"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "rkyv",
  "serde",
@@ -134,7 +134,7 @@ dependencies = [
 [[package]]
 name = "calcvba-bind"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-com",
@@ -149,7 +149,7 @@ dependencies = [
 [[package]]
 name = "calcvba-bundle"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-com",
  "calcvba-runtime",
@@ -159,7 +159,7 @@ dependencies = [
 [[package]]
 name = "calcvba-com"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-diagnostics",
  "calcvba-host-api",
@@ -175,7 +175,7 @@ dependencies = [
 [[package]]
 name = "calcvba-diagnostics"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "serde",
  "serde_json",
@@ -184,7 +184,7 @@ dependencies = [
 [[package]]
 name = "calcvba-eval"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-runtime",
@@ -193,7 +193,7 @@ dependencies = [
 [[package]]
 name = "calcvba-hal"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-com",
@@ -216,7 +216,7 @@ dependencies = [
 [[package]]
 name = "calcvba-host"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bind",
  "calcvba-bundle",
@@ -239,7 +239,7 @@ dependencies = [
 [[package]]
 name = "calcvba-host-api"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-runtime",
  "thiserror",
@@ -248,7 +248,7 @@ dependencies = [
 [[package]]
 name = "calcvba-ir"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-com",
@@ -259,7 +259,7 @@ dependencies = [
 [[package]]
 name = "calcvba-lib"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-com",
@@ -272,7 +272,7 @@ dependencies = [
 [[package]]
 name = "calcvba-project"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-diagnostics",
  "calcvba-runtime",
@@ -285,7 +285,7 @@ dependencies = [
 [[package]]
 name = "calcvba-rt-abi"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-com",
@@ -301,7 +301,7 @@ dependencies = [
 [[package]]
 name = "calcvba-runtime"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-automation",
  "codepage",
@@ -317,7 +317,7 @@ dependencies = [
 [[package]]
 name = "calcvba-symbol"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-com",
@@ -331,7 +331,7 @@ dependencies = [
 [[package]]
 name = "calcvba-syntax"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-diagnostics",
  "thiserror",
@@ -340,7 +340,7 @@ dependencies = [
 [[package]]
 name = "calcvba-vm3"
 version = "0.1.2"
-source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=030592048d5cd71af98b51e1d21168991abb361b#030592048d5cd71af98b51e1d21168991abb361b"
+source = "git+https://github.com/DnaCalc/CalcVBA.git?rev=5d7083fb84148762dcb0fcd52b08416243b6150e#5d7083fb84148762dcb0fcd52b08416243b6150e"
 dependencies = [
  "calcvba-bundle",
  "calcvba-com",
