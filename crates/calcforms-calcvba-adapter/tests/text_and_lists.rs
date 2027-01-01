@@ -567,6 +567,15 @@ fn run(member: &str) -> String {
     run_class(FORM.to_owned(), "TextAndLists", member)
 }
 
+/// On Windows the clipboard is the machine's own, which every test shares.
+fn run_with_clipboard(member: &str) -> String {
+    static CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _alone = CLIPBOARD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    run(member)
+}
+
 #[test]
 fn a_text_box_with_several_lines_wraps_moves_and_edits_by_line() {
     // Lines: "one two three " (0), "four" (14), "five" (19).
@@ -599,24 +608,27 @@ fn the_constants_of_the_forms_library_are_known() {
 
 #[test]
 fn a_password_box_shows_and_copies_no_letters() {
-    assert_eq!(run("Password"), "secr 4 0 True []");
+    assert_eq!(run_with_clipboard("Password"), "secr 4 0 True []");
 }
 
 #[test]
 fn code_copies_cuts_and_pastes_the_selected_text() {
-    assert_eq!(run("Clip"), "True aXYbcdef 3 aXYbef cd d d");
+    assert_eq!(run_with_clipboard("Clip"), "True aXYbcdef 3 aXYbef cd d d");
 }
 
 /// Excel 16.0.20729, 27 December 2026.
 #[test]
 fn code_pastes_as_in_excel() {
     assert_eq!(
-        run("Pasting"),
+        run_with_clipboard("Pasting"),
         "abXYcdef,4,0 before2 change |abXYef,4,0 before2 change |abcdef,2,2 before2 |abcdef,1,3 before2 |False|\
          abXYcdef,4,0 before2 change |True|abcdefU,7,0 before2 change |aUVWXef,5,0 before2 change |\
          abcdefone,9,0 before2 change |abcdefone/two,13,0 before2 change |one"
     );
-    assert_eq!(run("ListClip"), "6 sfirstnd,6,0 snd,1,0,1 before2 ");
+    assert_eq!(
+        run_with_clipboard("ListClip"),
+        "6 sfirstnd,6,0 snd,1,0,1 before2 "
+    );
 }
 
 /// SelStart, SelLength, SelText and MaxLength count a line break as one letter, Text and TextLength as two.
@@ -624,7 +636,7 @@ fn code_pastes_as_in_excel() {
 fn code_counts_a_line_break_as_excel_does() {
     let picked = "abrncdrnef 10 3 2,1,r 2,2,rc 2,3,rcd 0,8,abrcdref 8,0, |";
     assert_eq!(
-        run("Breaks"),
+        run_with_clipboard("Breaks"),
         picked.repeat(3) + "aXdrnef 2,0 change |0 1 317 1 2 317|abrnc 4 before2 change 6"
     );
 }
