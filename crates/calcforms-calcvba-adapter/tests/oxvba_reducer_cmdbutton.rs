@@ -1756,7 +1756,8 @@ fn textbox_selection_geometry_uses_shaped_caret_stops_and_recolors_text() {
     );
     assert_rect_close(
         overlay.clip.expect("selection overlay clip"),
-        expected,
+        // 1.5 points more than the line, as the box's own text has.
+        RectF::new(expected.x, expected.y, expected.w, expected.h + 1.5),
         "selection overlay clip",
     );
     let (overlay_run, overlay_rect) =
