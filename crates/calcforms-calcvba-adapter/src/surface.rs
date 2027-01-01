@@ -237,11 +237,14 @@ impl TextRuns {
     fn insert(&mut self, run: TextRun) -> Result<(), String> {
         let id = run.id.0;
         if let Some(known) = self.get(id) {
-            return if *known == run {
-                Ok(())
-            } else {
-                Err(format!("two texts have the number {id}"))
-            };
+            if known.key != run.key || known.source != run.source {
+                return Err(format!("two texts have the number {id}"));
+            }
+            // The same text has other widths when the page has measured its letters anew while a form is open.
+            let before = room(known);
+            self.glyphs = self.glyphs - before + room(&run);
+            self.runs.insert(id, (run, self.turn));
+            return Ok(());
         }
         self.glyphs += room(&run);
         self.runs.insert(id, (run, self.turn));
@@ -1139,6 +1142,39 @@ mod tests {
             first.split(':').next(),
             "different captions get distinct ids"
         );
+    }
+
+    /// A browser page tells better letter widths some seconds after it has loaded. An open form goes on drawing.
+    #[test]
+    fn a_text_is_measured_anew_when_the_shaper_has_other_widths() {
+        #[derive(Debug)]
+        struct Widening(std::sync::atomic::AtomicBool);
+        impl TextShaper for Widening {
+            fn shape(&self, key: &TextKey, text: &str) -> TextRun {
+                let mut run = StubShaper.shape(key, text);
+                if self.0.load(std::sync::atomic::Ordering::Relaxed) {
+                    run.metrics.advance += 3.0;
+                }
+                run
+            }
+        }
+        let shaper = Arc::new(Widening(false.into()));
+        let factory = Arc::new(SurfaceFactory::with_shaper(shaper.clone()));
+        let disp = factory.create();
+        let parts = |line: String| -> Vec<u64> {
+            line.split(':').map(|part| part.parse().unwrap()).collect()
+        };
+        let first = parts(measure(&*disp, 1, 12_000, "OK"));
+        shaper.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        let wider = parts(measure(&*disp, 1, 12_000, "OK"));
+        assert_eq!(first[0], wider[0]);
+        assert_eq!(wider[1], first[1] + 3_000);
+
+        let base = begin(&*disp, 64, 32);
+        submit(&*disp, &text_patch(base, TextRunId(wider[0])));
+        let scene = factory.scene().unwrap().unwrap();
+        let drawn = scene.text.values().next().unwrap().metrics.advance;
+        assert_eq!((drawn * 1000.0).round() as u64, wider[1]);
     }
 
     #[test]
