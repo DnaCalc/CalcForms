@@ -192,6 +192,8 @@ End Function
     let host = HostBuilder::new()
         .profile(if cfg!(windows) {
             HalProfileId::Windows
+        } else if cfg!(target_os = "macos") {
+            HalProfileId::MacOs
         } else {
             HalProfileId::Linux
         })

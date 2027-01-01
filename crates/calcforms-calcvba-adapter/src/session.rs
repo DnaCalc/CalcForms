@@ -447,6 +447,8 @@ impl FormSession {
                 HalProfileId::Wasm
             } else if cfg!(windows) {
                 HalProfileId::Windows
+            } else if cfg!(target_os = "macos") {
+                HalProfileId::MacOs
             } else {
                 HalProfileId::Linux
             })
