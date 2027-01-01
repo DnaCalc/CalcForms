@@ -743,12 +743,24 @@ impl WorkbookForm {
 }
 
 /// The form's cells, through the workbook's own `Application`.
-const CELLS: &str = r#"Private Sub CalcFormsHostForm_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant, ByRef Done As Boolean)
+const CELLS: &str = r#"' A list of whole columns goes as far down as its sheet has cells: it can't have a million rows.
+Private Function CalcFormsHostListed(ByVal Cells As Object) As Object
+    Dim Last As Long
+    Set CalcFormsHostListed = Cells
+    On Error Resume Next
+    If Cells.Rows.Count < Cells.Worksheet.Rows.Count Then Exit Function
+    With Cells.Worksheet.UsedRange
+        Last = .Row + .Rows.Count - 1
+    End With
+    Set CalcFormsHostListed = Cells.Resize(Last)
+    Err.Clear
+End Function
+Private Sub CalcFormsHostForm_ReadCells(ByVal Address As String, ByVal Heads As Boolean, ByRef Value As Variant, ByRef Done As Boolean)
     On Error Resume Next
     If Heads Then
         Value = Application.Range(Address).Rows(1).Offset(-1, 0).Value
     Else
-        Value = Application.Range(Address).Value
+        Value = CalcFormsHostListed(Application.Range(Address)).Value
     End If
     Done = (Err.Number = 0)
 End Sub
