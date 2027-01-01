@@ -1,3 +1,5 @@
+# LF on every system: the forms' code is put together by its lines, and a checkout with CRLF breaks it.
+* text=auto eol=lf
 /.gitattributes text eol=lf
 
 # Run 9 hashes UTF-8/LF text and exact binary captures; keep both on checkout.
